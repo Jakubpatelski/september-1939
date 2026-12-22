@@ -67,7 +67,7 @@ export function createPhotos() {
   }
 
   return {
-    wall: (c, t, w) => run(c, t, w, 0, 34), cutaway: (c, t, w) => run(c, t, w, 50, 86), late: (c, t, w) => run(c, t, w, 118, 999), portraits,
+    cutaway: (c, t, w) => run(c, t, w, 50, 86), portraits,
     // Behind the title, before the film starts.
     cover: (c, w) => show(c, 'wielun_air', 0, [0.5, 0.5, 1], [0.5, 0.5, 1], 1, w),
   };

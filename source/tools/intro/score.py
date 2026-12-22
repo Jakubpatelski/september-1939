@@ -1,7 +1,7 @@
 # Run after say.py and sfx.mjs in the same folder. Then: ffmpeg -i mix.wav -af loudnorm=I=-17:TP=-1.5:LRA=14 -c:a libmp3lame -b:a 96k intro.mp3, and put it in sound.js as base64.
 import numpy as np, json, soundfile as sf
 from scipy.signal import fftconvolve, butter, sosfilt, resample_poly
-R=44100; T=158; N=T*R; rng=np.random.default_rng(39)
+R=44100; T=147.5; N=int(T*R); rng=np.random.default_rng(39)
 dry=np.zeros((N,2),'f4'); wet=np.zeros((N,2),'f4')
 hz=lambda m:440*2**((m-69)/12)
 def put(x,t,g,pan=0,send=.5):
@@ -65,10 +65,9 @@ for i,t in enumerate(np.arange(93,117.5,1.3)): put(piano([74,69,65,69,77,74,70,6
 # 7 end of the war
 for t,d,ch in [(120.6,5,(38,50,57)),(125.6,4.6,(34,50,57)),(130.4,5,(43,50,55,58))]:
     for j,m in enumerate(ch): put(strings(m,d,1.6,2.6,500),t,.1,(0,-.4,.4,.1)[j],.8)
-# 8 dawn again, left open
-put(strings(38,18,3,4,350),135.5,.13); put(strings(45,17,4,4,400),137,.08,.3)
-for t,m in [(136,62),(137.6,69),(140,65),(142.4,64),(144.6,69),(147.6,76),(150.6,74)]: put(piano(m,7),t,.17,.1,1)
-put(strings(64,8,2.5,5,900),145,.05,-.2,1)
+# 8 dawn again, and home
+put(strings(38,8.4,3,3.4,350),135.5,.13); put(strings(45,7,4,3.2,400),137,.08,.3)
+for t,m in [(136,62),(137.6,69),(140,65),(142,62)]: put(piano(m,5.4),t,.17,.1,1)
 # hall
 L=int(3.6*R); tt=np.arange(L)/R
 ir=np.stack([lp(rng.normal(0,1,L),4200)*np.exp(-tt*1.9)*np.clip(tt/.02,0,1) for _ in range(2)],1); ir/=np.sqrt((ir**2).sum(0))

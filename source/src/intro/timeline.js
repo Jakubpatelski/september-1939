@@ -1,7 +1,6 @@
 // Everything that has a time in the film: narration, battle events, length. The sound mix was built from this
 // same list (tools/intro), so if a time changes here, the sound file must be built again.
-export const LENGTH = 158;
-export const QUESTION_AT = 144.2;
+export const LENGTH = 147.5;
 
 // [id, start, seconds, subtitle]
 export const LINES = [
@@ -25,21 +24,16 @@ export const LINES = [
   ['g1', 121.0, 9.04, 'On the eighth of May 1945, Germany surrenders. The war in Europe is over, after almost six years.'],
   ['g2', 130.6, 3.6, 'Around the world, about sixty million people are dead.'],
   ['h1', 137.0, 4.07, 'It began on one quiet morning, in places like this.'],
-  ['h2', 141.4, 2.67, 'If you could stand here, on that morning,'],
-  ['h3', 144.4, 2.76, 'would you change the course of history?'],
 ];
 
-// The photographs: [picture, from, to, start frame, end frame, caption, what is above it]. A frame is [centre x, centre y, zoom],
+// The film footage: [from, to, second in the footage video, ...captions as [from, to, text]].
+export const REEL = [
+  [0.5, 15.7, 0, [1, 14.9, 'German planes attack Poland. Footage from the US Army film “The Nazis Strike”, 1943']],
+  [120.6, 135.9, 15.215, [121, 125.7, 'Nuremberg, April 1945: American soldiers blow up the swastika above the Nazi party stadium'], [126.3, 129.7, 'New York celebrates the end of the war in Europe'], [130.3, 135.4, 'Poland in ruins. Footage from “The Nazis Strike”, 1943']],
+];
+
+// The photographs: [picture, from, to, start frame, end frame, caption, where a tall picture stands]. A frame is [centre x, centre y, zoom],
 // with 0 to 1 across the picture; zoom 1 fills the screen. Every caption says only what the source says.
 export const PHOTOS = [
-  ['wielun_air', 0.5, 9.0, [0.5, 0.5, 1.0], [0.52, 0.46, 1.14], 'Wieluń, Poland, after the German bombing of 1 September 1939'],
-  ['heinkel', 8.4, 12.2, [0.5, 0.42, 1.0], [0.5, 0.56, 1.08], 'A German bomber over Warsaw, September 1939', 800],
-  ['wielun_centre', 11.5, 16.6, [0.46, 0.5, 1.18], [0.54, 0.52, 1.02], 'The centre of Wieluń, 1939'],
-  ['train', 16.0, 21.0, [0.5, 0.5, 1.0], [0.52, 0.55, 1.1], 'A car of the armoured train Śmiały, which fought at Mokra'],
-  ['infantry', 20.4, 25.9, [0.5, 0.42, 1.02], [0.5, 0.5, 1.16], 'Polish infantry, 1939'],
-  ['graves', 25.4, 33.0, [0.5, 0.48, 1.0], [0.7, 0.45, 1.4], 'Miedźno, next to Mokra: graves of soldiers who fell in the battle'],
   ['gate', 77.2, 82.2, [0.5, 0.5, 1.0], [0.5, 0.4, 1.12], 'Auschwitz-Birkenau from the inside, photographed after liberation in 1945'],
-  ['keitel', 120.6, 126.4, [0.5, 0.42, 1.0], [0.5, 0.4, 1.1], 'Berlin, 8 May 1945: the German surrender is signed'],
-  ['oldtown', 125.8, 136.2, [0.46, 0.5, 1.0], [0.52, 0.48, 1.18], 'The Old Town of Warsaw, 1945'],
-  ['mokra', 135.4, 999, [0.5, 0.4, 1.0], [0.5, 0.36, 1.1], 'Mokra: the monument to the battle', 1240],
 ];

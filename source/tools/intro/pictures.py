@@ -4,20 +4,15 @@ import base64, io, json, os, sys
 from PIL import Image
 
 # id: longest side in pixels
-SIZES = {'wielun_air': 1280, 'heinkel': 720, 'wielun_centre': 1280, 'train': 1280, 'infantry': 1280, 'graves': 1440, 'pilecki': 800, 'pilecki_camp': 1375,
-         'gate': 1280, 'keitel': 1280, 'oldtown': 1600, 'mokra': 1600}
+SIZES = {'wielun_air': 1280, 'pilecki': 800, 'pilecki_camp': 1375, 'gate': 1280}
 CREDITS = [
-    'Wieluń after the bombing, 1 September 1939 (two photographs): unknown authors, public domain',
-    'German bomber over Warsaw, September 1939: unknown author, public domain',
-    'Armoured train Śmiały: unknown author, public domain',
-    'Polish infantry, 1939: unknown author, public domain',
-    'Graves at Miedźno, 2008: Matek151992, public domain',
+    'Planes and bombs over Poland, ruined city: “The Nazis Strike”, US Army, 1943 (National Archives), public domain. It uses German wartime footage.',
+    'Nuremberg and New York, 1945: “The War Ends in Europe”, United News, US Office of War Information, 1945 (National Archives), public domain',
+    'Wieluń after the bombing, 1 September 1939: unknown author, public domain',
     'Witold Pilecki before the war and in Auschwitz: unknown authors, public domain',
     'Gatehouse of Auschwitz-Birkenau, 1945: Stanisław Mucha, public domain',
-    'German surrender, Berlin, 8 May 1945: public domain, restored by Adam Cuerden',
-    'Warsaw Old Town, 1945: Polish Press Agency, public domain',
-    'Monument at Mokra: public domain',
-    'All photographs from Wikimedia Commons. They are cropped to fit the screen.',
+    'Mokra: drawn for this film',
+    'All footage and photographs from Wikimedia Commons, cropped to fit the screen.',
 ]
 
 folder, out = sys.argv[1:3]

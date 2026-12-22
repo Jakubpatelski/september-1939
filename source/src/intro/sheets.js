@@ -1,5 +1,7 @@
 // The drawn scenes: the map of September 1939, Witold Pilecki, the camps, and one light for every thousand victims.
 // Everything is laid out on a 1600 x 900 frame and depends only on the time.
+import { REEL } from './timeline.js';
+import { createMokra } from './mokra.js';
 import { LAND, GERMANY, SLOVAKIA, USSR, POLAND, ROMANIA_HUNGARY, LINE, VISTULA, PLACES as P } from './mapdata.js';
 
 const SERIF = 'Poltawski, Georgia, serif', SANS = '"Sofia Semi", "Arial Narrow", sans-serif';
@@ -33,7 +35,7 @@ const BANDS = [
   { n: 250, at: 113.6, to: 115.2, name: 'People with disabilities', count: 'at least 250,000', low: 1 },
 ];
 
-export function createSheets() {
+export function createSheets(reel) {
   const path = (d) => new Path2D(d);
   const shapes = { land: path(LAND), germany: path(GERMANY), slovakia: path(SLOVAKIA), ussr: path(USSR), poland: path(POLAND), other: path(ROMANIA_HUNGARY), line: path(LINE), vistula: path(VISTULA) };
   const west = path(`${LINE}L1350 1150L700 1150L700 450L1346 450Z`), east = path(`${LINE}L1350 1150L1900 1150L1900 300L1346 300Z`);
@@ -207,17 +209,43 @@ export function createSheets() {
     big(121.4, 126, '8 May 1945', 'Germany surrenders'); big(126.3, 130.3, '1939–1945', 'Almost six years of war in Europe'); big(130.8, 135.8, '60,000,000', 'people dead around the world, most of them civilians');
   }
 
+  const mokra = createMokra({ text, pencil }), veil = (c, w, k) => { if (k > 0) { c.fillStyle = `rgba(6,8,7,${k})`; c.fillRect(-w, -100, w * 3, 1100); } };
+
+  function notes(c, t, w) {
+    for (const [from, to, , ...all] of REEL) for (const [a, b, note] of all) if (t >= from && t < to) caption(c, note, w, between(t, a, b, 0.45));
+  }
+  // The end: a last title over the quiet village, then black, then the game's menu.
+  function closing(c, t, w) {
+    const k = between(t, 141.6, 146.2, 0.9), g = c.createRadialGradient(800, 360, 60, 800, 360, 760); g.addColorStop(0, `rgba(9,12,12,${0.6 * k})`); g.addColorStop(1, 'rgba(9,12,12,0)'); c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900);
+    text(c, 'Mokra, 1 September 1939', 800, 360, 84, { alpha: k, align: 'center' }); text(c, 'The first morning of the war', 800, 412, 32, { font: SANS, weight: 400, alpha: k, align: 'center' });
+    veil(c, w, ease((t - 145.8) / 1.3));
+  }
+  function footage(c, t, w, photos) {
+    if (!reel.draw(c, t, w) && t < 16) photos.cover(c, w); // the photograph stands in until the footage has loaded
+  }
+
   // Draws the frame for time t over the photographs. c is scaled so that the 1600 x 900 frame sits in the middle.
   return function draw(c, t, w, h, unit, photos) {
-    photos.wall(c, t, w);
+    if (t < 17) footage(c, t, w, photos);
     if (t < 9.2) {
       const k = between(t, 2.6, 8.4, 0.9), g = c.createLinearGradient(0, 0, 1350, 0); g.addColorStop(0, `rgba(8,11,10,${0.86 * k})`); g.addColorStop(0.55, `rgba(8,11,10,${0.66 * k})`); g.addColorStop(1, 'rgba(8,11,10,0)');
       c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900); text(c, '1 September 1939', 118, 640, 84, { alpha: k }); text(c, 'The first day of the Second World War in Europe', 121, 688, 30, { font: SANS, weight: 400, alpha: k });
     }
-    if (t > 31.4 && t < 89.4) { const k = ease((t - 31.6) / 1.1); c.save(); if (k < 1) { const layer = buffer(c.canvas); const g = layer.getContext('2d'); g.setTransform(c.getTransform()); map(g, t, w, h, unit); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = k; c.drawImage(layer, 0, 0); c.restore(); } else map(c, t, w, h, unit); c.restore(); }
+    if (t > 15.4 && t < 24.9) { mokra.village(c, t, 15.4, 9.5, 1); veil(c, w, 1 - ease((t - 15.4) / 0.7)); caption(c, 'Drawn scene: Mokra under attack, 1 September 1939', w, between(t, 16.4, 20.4, 0.5)); }
+    if (t > 24.2 && t < 33) fadeOver(c, ease((t - 24.2) / 0.7), (g) => mokra.battle(g, t, w));
+    if (t > 31.4 && t < 89.4) fadeOver(c, ease((t - 31.6) / 1.1), (g) => map(g, t, w, h, unit));
     photos.portraits(c, t); photos.cutaway(c, t, w);
     if (t > 87.4 && t < 122) lights(c, t, w, h, unit, t < 89.4);
-    if (t > 120) { photos.late(c, t, w); endOfWar(c, t, w); }
+    if (t > 135.3) fadeOver(c, ease((t - 135.3) / 1.2), (g) => { mokra.village(g, t, 135.3, 12.2, 0); caption(g, 'Drawn scene: the village of Mokra, before the attack', w, between(t, 136.6, 141.2, 0.6)); closing(g, t, w); });
+    if (t > 120) { footage(c, t, w, photos); endOfWar(c, t, w); }
+    if (t < 15.7 || t > 120) notes(c, t, w);
   };
+  function caption(c, s, w, alpha) { text(c, s, Math.max(60, 800 - w / 2 + 60), 793, 24, { font: SANS, weight: 400, color: '#f3efe2', alpha }); }
+  // Draws a scene over what is already there, at strength k.
+  function fadeOver(c, k, scene) {
+    if (k >= 1) return scene(c); if (k <= 0) return undefined;
+    const layer = buffer(c.canvas), g = layer.getContext('2d'); g.setTransform(c.getTransform()); scene(g);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = k; c.drawImage(layer, 0, 0); return c.restore();
+  }
   function buffer(like) { buffer.c ??= document.createElement('canvas'); if (buffer.c.width !== like.width || buffer.c.height !== like.height) { buffer.c.width = like.width; buffer.c.height = like.height; } else buffer.c.getContext('2d').clearRect(0, 0, 1e5, 1e5); return buffer.c; }
 }

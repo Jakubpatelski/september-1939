@@ -1,34 +1,32 @@
 # intro: the opening film
 About two and a half minutes, played when the game opens (after a click, so that the browser allows sound) or on `intro:play`.
-It ends with "Would you change the course of history?" and then emits `intro:done {side?}`. "Yes" preselects Poland; both sides stay open in the menu.
+It ends at dawn in Mokra and opens the menu by itself (`intro:done`). Skipping it goes straight to the menu.
 
-The film uses real photographs and maps, with its own fonts and styles. It shows nothing from the game world and takes nothing from `src/ui`, so changes to the game or its menus don't touch it.
+The film uses wartime film footage, photographs, maps and drawn scenes, with its own fonts and styles. It shows nothing from the game world and takes nothing from `src/ui`, so changes to the game or its menus don't touch it.
 
-- `timeline.js`: narration lines, photographs with their captions, and all shared times.
-- `photos.js`: shows the photographs. `pictures.js`: the photographs themselves and their credits, built by `tools/intro/pictures.py`.
+- `timeline.js`: narration lines, footage and photographs with their captions, and all shared times.
+- `reel.js`: plays the footage in step with the film. `footage.js`: the clips as one silent MP4, built by `tools/intro/footage.sh`.
+- `mokra.js`: the drawn village (quiet and under attack) and the sketch map of the battle. Bomb times are shared by hand with `tools/intro/sfx.mjs`.
+- `photos.js`: shows the photographs. `pictures.js`: the photographs themselves and all credits, built by `tools/intro/pictures.py`.
 - `sheets.js`: titles, map, Pilecki, camps, lights. `fonts.js`: the film's own copy of its fonts.
 - `mapdata.js`: Europe in 1939. Coasts and modern outlines from Natural Earth (public domain). The 1939 Polish border and the demarcation line are hand-drawn and approximate. Built by `tools/intro/map.mjs`.
 - `sound.js`: the finished mix as MP3. Built by `tools/intro/` (`lines.json` + `say.py` voice, `sfx.mjs` battle sounds from src/fx, `score.py` music and mix). A changed time in timeline.js needs a new mix.
 - `intro.time = x` moves the clock by hand and turns the sound off; used for tests and for the video file.
 - While active it hides `ctx.ui.root` and puts it back at the end.
 
-## Photographs
-All from Wikimedia Commons. Only public domain and CC BY files, so that the game can be published freely. Captions say no more than the source does.
+## Footage and photographs
+All from Wikimedia Commons and all marked public domain there. Captions say no more than the source does.
 
-| In the film | File on Commons | Licence |
+| In the film | File on Commons | Clips |
 |---|---|---|
-| Wieluń from the air | Zniszczenia1939 0.jpg | Public domain |
-| Bombers over Warsaw | German Heinkel He 111 bombing Warsaw 1939.jpg | Public domain |
-| Centre of Wieluń | Wielun zbombardowaneCentrum.jpg | Public domain |
-| Armoured train Śmiały (date unknown, not taken at Mokra) | Panzerzug Smialy, Sturmwagen mit Rahmenantenne.jpg | Public domain |
-| Polish infantry (place unknown, not Mokra) | Polish infantry marching 1939.jpg | Public domain |
-| Graves at Miedźno, 2008 | Miedźno-groby po Bitwie pod Mokra.jpg | Public domain |
-| Pilecki before the war | Witold Pilecki in b&w.jpg | Public domain |
-| Pilecki in Auschwitz | Witold Pilecki KL Auschwitz.jpg | Public domain |
-| Gatehouse of Auschwitz-Birkenau, 1945 (built after Pilecki arrived, so not shown with his arrival) | Bundesarchiv B 285 Bild-04413, KZ Auschwitz, Einfahrt.jpg (Stanisław Mucha) | Public domain |
-| German surrender | Field Marshal Keitel signs German surrender terms in Berlin 8 May 1945 - Restoration.jpg | Public domain |
-| Old Town, 1945 | Warsaw Old Town 1945.jpg | Public domain |
-| Monument at Mokra | Mokra.jpg | Public domain |
+| Planes, bombs, burning city, city in ruins | Why We Fight- The Nazis Strike.webm (US Army, 1943, National Archives) | 29:01.7, 30:22.3, 30:34, 31:22.3, 34:44.7, 37:45 |
+| Nuremberg and New York, 1945 | The War Ends in Europe.webm (United News, 1945, National Archives 38936) | 3:46, 0:24 |
+| Wieluń from the air (title card, and until the footage has loaded) | Zniszczenia1939 0.jpg | |
+| Pilecki before the war; in Auschwitz | Witold Pilecki in b&w.jpg; Witold Pilecki KL Auschwitz.jpg | |
+| Gatehouse of Auschwitz-Birkenau, 1945 (built after Pilecki arrived, so not shown with his arrival) | Bundesarchiv B 285 Bild-04413, KZ Auschwitz, Einfahrt.jpg (Stanisław Mucha) | |
+
+"The Nazis Strike" is an American propaganda film that reuses German wartime footage. It is public domain as a US government work; the German parts could still be claimed in some countries. The film doesn't name the towns, so the captions don't either.
+The village of Mokra is a drawing, not a likeness of particular houses. The bombing by Ju 87s, the burning houses, the armoured train Śmiały and the retreat towards Łobodno at night are described in https://en.wikipedia.org/wiki/Battle_of_Mokra . The sketch map is not to scale.
 
 ## Facts and sources (checked 22 December 2026)
 | In the film | Source |
