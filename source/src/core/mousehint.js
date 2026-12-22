@@ -1,7 +1,7 @@
 // Shown only while the window cannot capture the mouse: says how to turn, and lights the edge in use.
 export function createMouseHint(ctx) {
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none;font:15px/1.4 system-ui,sans-serif;color:#e8e6d8';
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none;font:14px/1.4 system-ui,sans-serif;color:#e8e6d8';
   const edge = (side, mark) => {
     const d = document.createElement('div');
     d.textContent = mark;
@@ -11,8 +11,8 @@ export function createMouseHint(ctx) {
   };
   const left = edge('left', '\u2039'), right = edge('right', '\u203a');
   const note = document.createElement('div');
-  note.style.cssText = 'position:absolute;left:50%;bottom:20%;transform:translateX(-50%);width:min(440px,52vw);box-sizing:border-box;padding:9px 14px;background:rgba(20,25,22,.86);text-align:center';
-  note.textContent = 'Turn: move the mouse to the left or right edge, or hold \u2190 \u2192. For normal mouse aiming, open the downloaded file in Chrome or Edge.';
+  note.style.cssText = 'position:absolute;left:50%;bottom:24%;transform:translateX(-50%);width:min(400px,46vw);box-sizing:border-box;padding:9px 14px;background:rgba(20,25,22,.86);text-align:center';
+  note.textContent = 'Turn: move the mouse to the left or right edge, or hold \u2190 \u2192. Aiming is easier with the game open in its own browser tab.';
   box.append(note);
   document.body.append(box);
   let shown = 0;

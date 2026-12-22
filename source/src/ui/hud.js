@@ -1,4 +1,5 @@
 import { MAP, contourPath } from './staffmap.js';
+import { TEXT } from './theme.js';
 
 const NAMES = { kar98k: 'Karabiner 98k', mp38: 'MP 38', mg34: 'MG 34', p08: 'Pistole 08', stielhandgranate: 'Stielhandgranate',
   wz29: 'Karabinek wz. 29', mors: 'Mors wz. 39', wz28: 'Browning wz. 28', vis35: 'Vis wz. 35', wz33: 'Granat wz. 33' };
@@ -14,7 +15,7 @@ export const el = (tag, cls, ...kids) => {
 const text = (node, value) => { value = String(value); if (node.__t !== value) { node.__t = value; node.textContent = value; } };
 export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-export function createHud(ctx) {
+export function createHud(ctx, art) {
   const now = () => performance.now() / 1000;
   const weaponName = (id) => ctx.weapons?.DEFS?.[id]?.name || NAMES[id] || id;
   const isMe = (a) => !!a && (a === ctx.player || (a.id != null && a.id === ctx.player?.id));
@@ -33,8 +34,8 @@ export function createHud(ctx) {
   const hpText = el('b'), hpFill = el('i'), hpRow = el('div', 'ui-health', hpText, el('div', 'ui-bar', hpFill));
   hpRow.setAttribute('aria-label', 'Health');
   const status = el('div', 'ui-status', canvas, hpRow);
-  const rounds = el('div', 'ui-rounds'), ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), slots = el('div', 'ui-slots');
-  const arms = el('div', 'ui-arms', rounds, el('div', 'ui-count', ammo, reserve), gun, slots);
+  const gunpic = el('img', 'ui-gunpic'), ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), slots = el('div', 'ui-slots');
+  const arms = el('div', 'ui-arms', el('div', 'ui-count', ammo, reserve), gunpic, gun, slots);
   const orders = el('div', 'ui-orders');
   const own = el('span', 'own'), time = el('time'), foe = el('span', 'foe');
   const clockRow = el('div', 'ui-clock', own, time, foe);
@@ -42,16 +43,16 @@ export function createHud(ctx) {
   note.setAttribute('role', 'status');
   const noteText = el('span'), noteSub = el('small'); note.append(noteText, noteSub);
   const nade = el('div', 'ui-nade', el('b', '', 'Grenade'), el('i'));
-  const deadLine = el('p'), deadWait = el('p'), dead = el('div', 'ui-dead', el('h2', '', 'You were killed'), deadLine, deadWait);
+  const deadLine = el('p'), deadWait = el('p'), dead = el('div', 'ui-dead', el('h2', '', TEXT.dead), deadLine, deadWait);
   const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, hint, nade, dead);
   root.hidden = true;
 
-  let stats, spread, hitLife, noteUntil, hurtFlash, seen, lastWeapon, deadAt, roundsKey, slotsKey, ordersKey, base, baseTries, rows, marks, maxAmmo;
+  let stats, spread, hitLife, noteUntil, hurtFlash, seen, lastWeapon, deadAt, shownGun, slotsKey, ordersKey, base, baseTries, rows, marks, maxAmmo;
   function reset() {
     stats = { kills: 0, headshots: 0, shots: 0, hits: 0, deaths: 0, seconds: 0 };
     spread = 0; hitLife = 0; noteUntil = 0; hurtFlash = 0; deadAt = 0;
     seen = new Map(); lastWeapon = new Map(); maxAmmo = {};
-    roundsKey = slotsKey = ordersKey = ''; base = null; baseTries = 0; rows = []; marks = new Map();
+    shownGun = slotsKey = ordersKey = ''; base = null; baseTries = 0; rows = []; marks = new Map();
     goals.replaceChildren(); orders.replaceChildren(); feed.replaceChildren();
     froms.forEach((f) => { f.life = 0; f.style.opacity = 0; });
     note.style.opacity = 0; hit.style.opacity = 0; dead.hidden = true; hint.hidden = true;
@@ -92,9 +93,9 @@ export function createHud(ctx) {
     const mine = isMe(by) && !isMe(actor);
     if (mine && !isOwn(actor)) { stats.kills++; if (headshot) stats.headshots++; }
     const weapon = lastWeapon.get(by);
-    const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : 'foe', nameOf(a));
-    const row = el('p', mine || isMe(actor) ? 'me' : '', by ? who(by) : null,
-      `${by ? ' ' : ''}${weapon ? weaponName(weapon) : by ? 'killed' : ''}${headshot ? ' (headshot)' : ''} `, who(actor), by ? null : ' died');
+    const src = weapon && by && art.gun(weapon);
+    const how = src ? Object.assign(el('img'), { src, alt: weaponName(weapon) }) : el('small', '', by ? (weapon ? weaponName(weapon) : 'killed') : 'died');
+    const row = el('p', mine || isMe(actor) ? 'me' : '', ...(by ? [el('span', '', nameOf(by)), how, el('span', '', nameOf(actor))] : [el('span', '', nameOf(actor)), how]), headshot ? el('small', '', 'Headshot') : null);
     row.until = now() + 6; feed.append(row);
     while (feed.children.length > 5) feed.firstChild.remove();
     if (isMe(actor)) {
@@ -144,7 +145,10 @@ export function createHud(ctx) {
   function drawMinimap() {
     const p = ctx.player?.position; if (!p) return;
     const count = ctx.map?.colliders?.length || 0;
-    if (!base || (count !== base.count && baseTries < 6)) { base = buildBase(); base.count = count; baseTries++; }
+    const spots = ctx.map?.colliders;
+    if (!base || base.map !== ctx.map || base.spots !== spots || (count !== base.count && baseTries < 6)) {
+      base = Object.assign(buildBase(), { map: ctx.map, spots, count }); baseTries++;
+    }
     const yaw = heading(), t = now(), mid = SIZE / 2;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#b9c0b0'; g.fillRect(0, 0, SIZE, SIZE);
@@ -183,7 +187,8 @@ export function createHud(ctx) {
     }
     g.fillStyle = MAP.ink; g.strokeStyle = MAP.paper; g.lineWidth = 2;
     g.beginPath(); g.moveTo(mid, mid - 9); g.lineTo(mid + 6.5, mid + 7); g.lineTo(mid, mid + 3); g.lineTo(mid - 6.5, mid + 7); g.closePath(); g.stroke(); g.fill();
-    const [nx, ny] = place({ x: p.x, z: p.z - 1e4 }, 11);
+    const [ex, ez] = ctx.map?.north || [0, -1]; // where north lies on this battlefield, as [x, z]
+    const [nx, ny] = place({ x: p.x + ex * 1e4, z: p.z + ez * 1e4 }, 11);
     g.font = '600 15px "Sofia Semi", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 4; g.strokeText('N', nx, ny); g.fillText('N', nx, ny);
   }
@@ -223,7 +228,7 @@ export function createHud(ctx) {
       let x = behind ? -v3.x : v3.x, y = behind ? -1 : v3.y;
       if (behind) x = x < 0 ? -1 : 1;
       x = Math.max(70, Math.min(W - 70, (x * 0.5 + 0.5) * W));
-      const small = W <= 1180 || H <= 640;
+      const small = W <= 1100 || H <= 600;
       y = Math.max(small ? 178 : 90, Math.min(H - (small ? 170 : 270), (0.5 - y * 0.5) * H));
       m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       const near = Math.hypot(x - W / 2, y - H / 2) < 90;
@@ -241,12 +246,10 @@ export function createHud(ctx) {
     const def = ctx.weapons.DEFS?.[s.id] || {}, grenade = GRENADES.has(s.id);
     maxAmmo[s.id] = Math.max(maxAmmo[s.id] || 0, s.ammo || 0);
     const size = s.magSize ?? def.mag ?? maxAmmo[s.id];
-    const key = `${s.id}|${s.ammo}|${size}`;
-    if (key !== roundsKey) {
-      roundsKey = key;
-      rounds.classList.toggle('many', size > 12);
-      rounds.hidden = grenade || !(size > 0 && size <= 100);
-      if (!rounds.hidden) rounds.replaceChildren(...Array.from({ length: size }, (_, i) => el('i', i < size - s.ammo ? 'spent' : '')));
+    if (s.id !== shownGun) {
+      shownGun = s.id;
+      const src = art.gun(s.id);
+      gunpic.hidden = !src; if (src) gunpic.src = src;
     }
     text(ammo, (grenade ? s.grenades : s.ammo) ?? ''); text(reserve, grenade ? '' : s.reserve ?? ''); text(gun, weaponName(s.id));
     const low = !grenade && s.ammo <= size * 0.25;
@@ -254,7 +257,7 @@ export function createHud(ctx) {
     const list = ctx.weapons.loadout?.(ctx.side) || [], sk = list.join() + s.id + s.grenades;
     if (sk !== slotsKey) {
       slotsKey = sk; let n = 0;
-      slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G  Grenades ${s.grenades ?? ''}` : `${++n}  ${weaponName(id)}`)));
+      slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G Grenades ${s.grenades ?? ''}` : `${++n} ${ctx.weapons.DEFS?.[id]?.slot === 'secondary' ? 'Pistol' : 'Main gun'}`)));
     }
     const message = !ctx.player?.alive ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
     hint.hidden = !message; text(hint, message);
@@ -288,18 +291,24 @@ export function createHud(ctx) {
     if (key !== ordersKey) {
       ordersKey = key;
       rows = list.map((o) => {
-        const fill = el('i'), row = el('div', o.done || o.failed ? 'done' : o.active === false ? 'later' : '', o.text || o.name || '', !o.done && o.progress > 0 ? el('div', 'ui-bar', fill) : null);
+        const fill = el('i'), row = el('div', o.done || o.failed || o.active === false ? 'done' : 'lead', o.text || o.name || '', !o.done && o.progress > 0 ? el('div', 'ui-bar', fill) : null);
         return { row, fill };
       });
       orders.replaceChildren(...rows.map((r) => r.row));
+      orders.hidden = !rows.some((r) => r.row.className === 'lead');
+      rows.filter((r) => r.row.className === 'lead').slice(1).forEach((r) => { r.row.className = ''; });
     }
     list.forEach((o, i) => { rows[i].fill.style.width = `${Math.max(0, Math.min(1, o.progress > 1 ? o.progress / 100 : o.progress || 0)) * 100}%`; });
-    time.hidden = !Number.isFinite(cur?.timeLeft); if (!time.hidden) text(time, `${cur.phase === 'lull' ? 'Next attack in ' : ''}${clock(cur.timeLeft)}`);
+    time.hidden = !Number.isFinite(cur?.timeLeft); if (!time.hidden) {
+      const label = cur.phase === 'lull' ? 'to next attack' : 'left', value = clock(cur.timeLeft);
+      if (time.dataset.v !== value + label) { time.dataset.v = value + label; time.replaceChildren(value, el('small', '', label)); }
+    }
     const k = cur?.tickets, split = k && typeof k === 'object';
     own.hidden = k == null; foe.hidden = !split;
     if (k != null) {
       const other = ctx.side === 'poland' ? 'germany' : 'poland', label = { poland: 'Poland', germany: 'Germany' };
-      text(own, split ? `${label[ctx.side]} ${k[ctx.side] ?? 0}` : `Reinforcements ${k}`);
+      if (split) text(own, `${label[ctx.side]} ${k[ctx.side] ?? 0}`);
+      else if (own.dataset.v !== String(k)) { own.dataset.v = String(k); own.replaceChildren(String(k), el('small', '', 'men in reserve')); }
       if (split) text(foe, `${label[other]} ${k[other] ?? 0}`);
     }
   }
