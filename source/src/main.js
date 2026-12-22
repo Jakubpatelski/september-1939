@@ -123,7 +123,7 @@ async function boot() {
 
   const auto = query.get('auto');
   if (auto === 'poland' || auto === 'germany') {
-    ctx.events.emit('game:start', { side: auto, difficulty: query.get('difficulty') || 'normal' });
+    ctx.events.emit('game:start', { side: auto, difficulty: query.get('difficulty') || 'normal', battle: query.get('battle') || 'mokra' });
   }
 }
 
@@ -132,7 +132,9 @@ function wireFlow(ctx, guard) {
   const parts = Object.keys(PARTS);
   const resetAll = () => { for (const n of parts) if (ctx[n]?.reset) guard(n, () => ctx[n].reset()); };
 
-  events.on('game:start', ({ side = 'poland', difficulty = 'normal' }) => {
+  events.on('game:start', ({ side = 'poland', difficulty = 'normal', battle = 'mokra' }) => {
+    ctx.battle = battle;
+    if (ctx.map?.use && ctx.map.id !== battle) guard('map', () => ctx.map.use(battle));
     ctx.side = player.side = side;
     ctx.difficulty = difficulty;
     input.clear();
@@ -155,7 +157,7 @@ function wireFlow(ctx, guard) {
     input.clear();
     input.lock();
   });
-  events.on('game:restart', () => events.emit('game:start', { side: ctx.side, difficulty: ctx.difficulty }));
+  events.on('game:restart', () => events.emit('game:start', { side: ctx.side, difficulty: ctx.difficulty, battle: ctx.battle }));
   events.on('game:end', () => {
     ctx.state = 'ended';
     input.clear();

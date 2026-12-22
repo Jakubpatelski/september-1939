@@ -1,4 +1,8 @@
-# map: Mokra, 1 September 1939
+# map: the battlefields
+Each battlefield is one data file in `layouts/` with the same names. `layout.js` exports the one in use as live bindings; `ctx.map.use(id)` builds (once) and switches, and replaces `ctx.map`. Optional names for a layout: LAND (ground shape and cover), DRESS (own scenery), BLOCKS, WATER, NORTH, SCENE. `ctx.map` also has `id`, `north` [x, z] and `scene`.
+Westerplatte: objectives `outpost` (Prom, z 38), `guardhouse` (z -6), `barracks` (z -50); +X is north, the beach; -X is the canal. Barbed wire stops walking but not bullets.
+
+# Mokra, 1 September 1939
 A compressed 200 x 200 m version of the village. Germans attack from the woods at +Z over stubble fields; Poles hold a trench, the village and the railway embankment.
 
 `ctx.map` has everything in CONTRACT.md, plus:

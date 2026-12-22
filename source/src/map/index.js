@@ -1,5 +1,6 @@
-// The first battlefield: Mokra, 1 September 1939. See README.md for what other parts can use.
-import { HALF, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES } from './layout.js';
+// The battlefields. See README.md for what other parts can use.
+import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, LAYOUTS, useLayout } from './layout.js';
+import { waterMesh } from './water.js';
 import { Terrain, cover } from './terrain.js';
 import { Builder } from './builder.js';
 import { Nav } from './nav.js';
@@ -10,7 +11,20 @@ import { rng } from './util.js';
 
 const GRASS = { high: [75, 1], medium: [50, 0.6], low: [28, 0.35] };
 
+// Maps are built when first needed and kept. use(id) makes one the current ctx.map and hides the other.
 export function create(ctx) {
+  const made = {};
+  const use = (id) => {
+    if (!LAYOUTS[id]) id = 'mokra';
+    useLayout(id);
+    const map = (made[id] ||= Object.assign(build(ctx), { id, use }));
+    for (const k in made) made[k].root.visible = made[k] === map;
+    return (ctx.map = map);
+  };
+  return use('mokra');
+}
+
+function build(ctx) {
   const { THREE } = ctx, V = THREE.Vector3, terrain = new Terrain(), groundHeight = terrain.height;
   const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders);
   const trees = treeList(), clumps = { leaf: [], pine: [] };
@@ -26,6 +40,8 @@ export function create(ctx) {
   });
   for (const [a, b, c, d] of [[-HALF - 4, -HALF - 4, -HALF + 1, HALF + 4], [HALF - 1, -HALF - 4, HALF + 4, HALF + 4], [-HALF, -HALF - 4, HALF, -HALF + 1], [-HALF, HALF - 1, HALF, HALF + 4]]) B.solid(a, -5, b, c, 30, d, 'boundary').boundary = true;
 
+  for (const [a, b, c, d] of BLOCKS) B.solid(a, -5, b, c, 30, d, 'boundary').boundary = true;
+
   const surface = (x, z) => { const [dirt, field, burnt] = cover(x, z); return dirt > 0.45 || field > 0.5 || burnt > 0.4 ? 'dirt' : 'grass'; };
   const nav = new Nav(THREE, terrain, colliders, surface);
   const at = ([x, z]) => new V(x, groundHeight(x, z), z), both = (s) => ({ poland: s.poland.map(at), germany: s.germany.map(at) });
@@ -40,11 +56,12 @@ export function create(ctx) {
       let o = null; try { o = ctx.models?.vehicle?.(v.id); o?.userData.setDestroyed?.(true); } catch (err) { console.warn('[map] no model for', v.id, err); }
       if (o) { o.position.set(v.x, v.y, v.z); o.rotation.y = v.ry; o.traverse((m) => { if (m.isMesh && !/body/.test(m.name)) m.castShadow = false; }); root.add(o); } else B.box('metal', v.x - v.w / 2, v.y, v.z - v.l / 2, v.x + v.w / 2, v.y + v.hull, v.z + v.l / 2, 0x3a3631);
     }
-    const gfx = ctx.gfx, tex = gfx ? null : makeTextures(THREE, 4), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
-    const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE), vertexColors: true, roughness: 0.8 }) };
+    const gfx = ctx.gfx, tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
+    const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...clumpMeshes(THREE, clumps, time, gfx), sandbags(THREE, sacks, tex, gfx));
-    sails = windmillSails(THREE, mats.wood); root.add(sails);
-    tiles = grassTiles(THREE, groundHeight, time, (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && Math.abs(z - EMBANKMENT.z) > 1.9, gfx);
+    if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
+    if (WATER != null) root.add(waterMesh(THREE, WATER, time));
+    tiles = grassTiles(THREE, groundHeight, time, (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9) && (WATER == null || groundHeight(x, z) > WATER + 0.5), gfx);
     root.add(...tiles); setGrass();
   }
   function setGrass() {
@@ -55,12 +72,12 @@ export function create(ctx) {
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
   return {
-    name: 'Mokra, 1 September 1939', bounds: { min: -HALF + 1, max: HALF - 1 },
+    name: NAME, north: NORTH, scene: SCENE, bounds: { min: -HALF + 1, max: HALF - 1 },
     colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
     raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b) => nav.findPath(a, b), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
     // Flat shapes for a minimap: rectangles are [x0, z0, x1, z1].
-    plan: { buildings: BUILDINGS.map((b) => ({ id: b.id, rect: b.r })), roads: ROADS, trenches: TRENCHES.map((t) => t.r), railwayZ: EMBANKMENT.z, trees: trees.map((t) => [t.x, t.z]) },
+    plan: { buildings: BUILDINGS.map((b) => ({ id: b.id, rect: b.r })), roads: ROADS, trenches: TRENCHES.map((t) => t.r), railwayZ: EMBANKMENT?.z, trees: trees.map((t) => [t.x, t.z]) },
     // For things that arrive later, such as tanks. Returns a function that takes the obstacle away again.
     addObstacle(box, material = 'metal') {
       box.material = material; colliders.push(box); nav.rebuild(); ctx.physics?.refresh?.();
@@ -130,12 +147,13 @@ function windmillSails(THREE, mat) {
 
 // Woods beyond the edge of the map, so there is no visible end to the world.
 function backdrop(B, ground, clumps) {
-  const R = rng(21), far = []; for (let i = 0; i < 330; i++) { const side = i % 4, a = -135 + R() * 270, d = 103 + R() ** 1.5 * 34; const [x, z] = side === 0 ? [a, d] : side === 1 ? [a, -d] : side === 2 ? [d, a] : [-d, a]; if (Math.max(Math.abs(x), Math.abs(z)) < 102 || (Math.abs(z - EMBANKMENT.z) < 6)) continue; far.push({ kind: R() < 0.82 ? 'pine' : 'birch', x, z, s: 1.1 + R() * 0.5, far: true }); }
+  const R = rng(21), far = []; for (let i = 0; i < 330; i++) { const side = i % 4, a = -135 + R() * 270, d = 103 + R() ** 1.5 * 34; const [x, z] = side === 0 ? [a, d] : side === 1 ? [a, -d] : side === 2 ? [d, a] : [-d, a]; if (Math.max(Math.abs(x), Math.abs(z)) < 102 || (EMBANKMENT && Math.abs(z - EMBANKMENT.z) < 6) || (WATER != null && ground(x, z) < WATER + 0.6)) continue; far.push({ kind: R() < 0.82 ? 'pine' : 'birch', x, z, s: 1.1 + R() * 0.5, far: true }); }
   buildTrees(B, far, ground, clumps);
 }
 
-const signs = (THREE) => canvasTexture(THREE, 512, 256, (g) => {
+let textures = null; // shared by all maps
+const signs = (THREE, [upper, lower]) => canvasTexture(THREE, 512, 256, (g) => {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#e9e4d4'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#1f1d1a'; g.lineWidth = 6; g.strokeRect(9, 9, 494, 110); g.strokeRect(9, 137, 494, 110);
-  g.fillStyle = '#1f1d1a'; g.font = 'bold 78px Georgia, serif'; g.fillText('SZKOŁA', 256, 68); g.fillText('MOKRA', 256, 196);
+  g.fillStyle = '#1f1d1a'; g.font = 'bold 78px Georgia, serif'; g.fillText(upper, 256, 68, 480); g.fillText(lower, 256, 196, 480);
 });

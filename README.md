@@ -1,6 +1,6 @@
 # September 1939
 
-A first-person shooter for the browser, set at the Battle of Mokra on 1 September 1939. Play as Poland and defend the village, or as Germany and attack it.
+A first-person shooter for the browser, set in September 1939. Play as Poland or Germany at Mokra or Westerplatte.
 
 **Play:** https://jakubpatelski.github.io/september-1939/
 

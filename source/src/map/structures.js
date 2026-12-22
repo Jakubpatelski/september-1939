@@ -1,5 +1,5 @@
 // Buildings, walls and props. Each call adds both what you see and what stops you.
-import { BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES } from './layout.js';
+import { BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES, DRESS } from './layout.js';
 import { rng } from './util.js';
 
 const T = 0.4;                       // wall thickness
@@ -77,7 +77,7 @@ export function buildStructures(B, ground, windows, sacks) {
   }
 
   function building(b) {
-    const [x0, z0, x1, z1] = b.r, w = WALL[b.wall], h = b.h || 2.9, trim = b.barn ? BEAM : TRIM, shutter = b.barn || b.chapel || b.id === 'school' ? 0 : pick(SHUTTER);
+    const [x0, z0, x1, z1] = b.r, w = WALL[b.wall], h = b.h || 2.9, trim = b.barn ? BEAM : TRIM, shutter = b.barn || b.chapel || b.flat || b.id === 'school' ? 0 : pick(SHUTTER);
     if (b.ruin) return ruin(b, w);
     for (const side of 'SNEW') {
       const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + T, a1 = ax ? x1 : z1 - T, line = { S: z1, N: z0, E: x1, W: x0 }[side];
@@ -100,6 +100,7 @@ export function buildStructures(B, ground, windows, sacks) {
       B.box('wood', x0 + T, h - 0.02, z0 + T, x1 - T, h + 0.1, z1 - T, 0x7c6448, { uv: 2, skip: 'NSEW' });
       for (let x = x0 + 1.5; x < x1 - 1; x += 1.9) B.box('wood', x - 0.09, h - 0.2, z0 + T, x + 0.09, h, z1 - T, BEAM, { uv: 2, skip: 'NST' });
       B.solid(x0, h, z0, x1, h + 0.12, z1, 'wood'); furnish(b, b.r, h);
+      if (b.flat) return flatRoof(b, h);
       const cx = ridgeX ? x0 + (x1 - x0) * 0.62 : (x0 + x1) / 2 + 0.6, cz = ridgeX ? (z0 + z1) / 2 + 0.6 : z0 + (z1 - z0) * 0.6, top = h + (Math.min(x1 - x0, z1 - z0) / 2) * tall;
       B.box('brick', cx - 0.4, h, cz - 0.4, cx + 0.4, top + 0.9, cz + 0.4, 0xffffff, { uv: 2 }); B.box('stone', cx - 0.48, top + 0.9, cz - 0.48, cx + 0.48, top + 1.02, cz + 0.48, 0xbdb7a8);
       B.box('stone', x0 - 0.08, 0, z1, x1 + 0.08, 0.32, z1 + 0.08, 0xa9a294, { skip: 'B' }).box('stone', x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, 0.32, z0, 0xa9a294, { skip: 'B' });
@@ -115,6 +116,22 @@ export function buildStructures(B, ground, windows, sacks) {
     const roofMat = b.roof === 'shingle' ? 'wood' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : 0xffffff, tall);
     if (b.chapel) chapelTower(b, h, top);
     if (b.sign) { B.at((x0 + x1) / 2 + 3.4, 2.75, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
+  }
+
+  // Plastered concrete with a flat roof. `top` adds a closed upper floor with painted-in windows.
+  function flatRoof(b, h) {
+    const [x0, z0, x1, z1] = b.r, top = h + (b.top || 0.5), w = WALL[b.wall], sill = 0xcfc8b8;
+    B.box(w[0], x0, h, z0, x1, top, z1, b.color, { uv: w[1], skip: 'TB' }); B.solid(x0, h, z0, x1, top, z1, w[3]);
+    B.box('stone', x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 0xa8a294, { uv: 2.6 }); B.solid(x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 'stone');
+    B.box('brick', x1 - 2.6, top + 0.28, z0 + 1.2, x1 - 1.7, top + 1.5, z0 + 2.1, 0xffffff, { uv: 2 });
+    if (b.top > 1.8) for (const [n, a0, a1] of [[1, x0, x1], [0, z0, z1]]) for (let i = 0, c = Math.floor((a1 - a0) / 2.9); i < c; i++) {
+      const m = a0 + ((i + 0.5) * (a1 - a0)) / c, y = h + 0.75, hole = R() < 0.25 ? 0x0d0c0b : 0x2a3236;
+      for (const f of n ? [z0 - 0.03, z1 - 0.02] : [x0 - 0.03, x1 - 0.02]) {
+        const P = (d, y0, y1, hex, q) => (n ? B.box('wood', m - d, y0, f - q, m + d, y1, f + 0.05 + q, hex, { uv: 9 }) : B.box('wood', f - q, y0, m - d, f + 0.05 + q, y1, m + d, hex, { uv: 9 }));
+        P(0.62, y - 0.08, y + 1.33, sill, 0); P(0.52, y, y + 1.25, hole, 0.015); P(0.03, y, y + 1.25, sill, 0.025);
+      }
+    }
+    if (b.flag) flag(x0 + 2.2, h + 0.3, z1);
   }
 
   function flag(x, y, z) {
@@ -274,7 +291,9 @@ export function buildStructures(B, ground, windows, sacks) {
 
   BUILDINGS.forEach(building); WALLS.forEach(run);
   for (const [t, x, z, q] of PROPS) { const y = Math.min(ground(x, z), ground(x + 0.8, z), ground(x - 0.8, z), ground(x, z + 0.8), ground(x, z - 0.8)); PROP[t](x, z, y, q); }
-  railway(); windmill(); revet();
+  revet();
+  if (DRESS) return DRESS(B, ground, { rng: R, flag, sacks });
+  railway(); windmill();
   // Name boards.
   B.at(5.4, 0, 27.4).box('wood', -0.95, 0, -0.05, -0.83, 2.1, 0.05, TRIM).box('wood', 0.83, 0, -0.05, 0.95, 2.1, 0.05, TRIM).box('wood', -1.05, 1.45, -0.04, 1.05, 2.05, 0.04, TRIM);
   B.quad('sign', [[-1, 1.5, 0.05], [1, 1.5, 0.05], [1, 2, 0.05], [-1, 2, 0.05]], [[0, 0], [1, 0], [1, 0.5], [0, 0.5]]); B.home();

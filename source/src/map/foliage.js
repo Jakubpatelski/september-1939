@@ -9,11 +9,11 @@ const boxDist = (r, x, z) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.ma
 export function treeList() {
   const R = rng(77), list = TREES.map(([kind, x, z, s]) => ({ kind, x, z, s })), keep = [...Object.values(SPAWNS), ...Object.values(PHASE_SPAWNS).flatMap((p) => [p.poland, p.germany])].flat();
   for (const [x, z] of ORCHARD) list.push({ kind: 'apple', x, z, s: 0.9 + R() * 0.2 });
-  for (const { r, n } of WOODS) for (let i = 0, tries = 0; i < n && tries < n * 20; tries++) {
+  for (const { r, n, lime = 0 } of WOODS) for (let i = 0, tries = 0; i < n && tries < n * 20; tries++) {
     const x = r[0] + R() * (r[2] - r[0]), z = r[1] + R() * (r[3] - r[1]);
     if (roadDist(x, z) < 1.6 || list.some((t) => Math.hypot(t.x - x, t.z - z) < 3.6) || keep.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2.2)) continue;
-    if (BUILDINGS.some((b) => boxDist(b.r, x, z) < 3) || PROPS.some((p) => Math.hypot(p[1] - x, p[2] - z) < 3.4) || WALLS.some((w) => segDist(x, z, w[1], w[2], w[3], w[4]) < 1.6) || TRENCHES.some((t) => boxDist(t.r, x, z) < 1) || Math.abs(z - EMBANKMENT.z) < 9) continue;
-    list.push({ kind: R() < 0.8 ? 'pine' : 'birch', x, z, s: 0.85 + R() * 0.4 }); i++;
+    if (BUILDINGS.some((b) => boxDist(b.r, x, z) < 3) || PROPS.some((p) => Math.hypot(p[1] - x, p[2] - z) < 3.4) || WALLS.some((w) => segDist(x, z, w[1], w[2], w[3], w[4]) < 1.6) || TRENCHES.some((t) => boxDist(t.r, x, z) < 1) || (EMBANKMENT && Math.abs(z - EMBANKMENT.z) < 9)) continue;
+    list.push({ kind: lime && R() < lime ? 'lime' : R() < 0.8 ? 'pine' : 'birch', x, z, s: 0.85 + R() * 0.4 }); i++;
   }
   return list;
 }

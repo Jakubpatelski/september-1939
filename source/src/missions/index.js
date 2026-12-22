@@ -2,9 +2,13 @@
 // Both missions share one front line. Zones run from the German side to the Polish side;
 // zones before `front` are German-held, the rest are Polish-held. Germany can only take
 // zones[front] and Poland can only retake zones[front - 1].
-import { BRIEFINGS, HISTORY, REASONS, WAVES } from './briefings.js';
+import { MOKRA } from './mokra.js';
+import { WESTERPLATTE } from './westerplatte.js';
+import { createEvents } from './events.js';
 import * as C from './config.js';
 
+const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE };
+const battleOf = (id) => BATTLES[id] || MOKRA;
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
 const FALLBACK_ZONES = [
   { id: 'outpost', name: 'Forward position', z: 30 },
@@ -14,6 +18,7 @@ const FALLBACK_ZONES = [
 
 export function create(ctx) {
   let m = null; // state of the running mission
+  const scripted = createEvents(ctx); // shelling, dive bombers, the burning train
 
   // ---------- setup ----------
 
@@ -29,12 +34,14 @@ export function create(ctx) {
 
   function start(side = ctx.side || 'poland', difficulty = ctx.difficulty || 'normal') {
     ctx.ai?.clear?.();
+    scripted.stop();
+    const battle = battleOf(ctx.battle);
     const defend = side === 'poland';
-    const table = defend ? C.DEFEND : C.INVADE;
+    const table = defend ? battle.defend : battle.invade;
     const cfg = table[difficulty] || table.normal;
     const zones = buildZones();
     m = {
-      side, cfg, zones, defend,
+      side, cfg, zones, defend, battle,
       front: 0,
       units: { poland: [], germany: [] },
       dead: new WeakSet(),
@@ -46,14 +53,14 @@ export function create(ctx) {
       tickets: cfg.tickets,
       ended: false,
       objectives: [],
-      wave: -1, waveSpawned: 0, waveKilled: 0, lull: C.FIRST_CONTACT,
+      wave: -1, waveSpawned: 0, waveKilled: 0, lull: defend ? cfg.waves[0].lull || C.FIRST_CONTACT : 0,
       reserve: defend ? 0 : cfg.reserve,
       counter: null,
     };
 
     if (defend) {
-      m.objectives = WAVES.map((w, i) => objective(`attack${i + 1}`, `Repel the ${w.title.toLowerCase()}`));
-      m.objectives.push(objective('railway-held', `Do not lose: ${zones.at(-1).name}`, zones.at(-1)));
+      m.objectives = battle.waves.map((w, i) => objective(`attack${i + 1}`, `Repel the ${w.title.toLowerCase()}`));
+      m.objectives.push(objective('last-held', `Do not lose: ${zones.at(-1).name}`, zones.at(-1)));
       m.timeLeft = m.lull;
       garrison('poland', zones[0], cfg.allies);
     } else {
@@ -66,8 +73,10 @@ export function create(ctx) {
       for (let i = 0; i < cfg.allies; i++) spawnOne('germany');
     }
     refreshActive();
-    const b = BRIEFINGS[side];
+    const b = battle.briefings[side];
     say(b.title, `${b.place}. ${b.date}.`, 'info');
+    prelude(defend ? battle.waves[0].before : battle.opening);
+    if (battle.startForward) ctx.player?.spawn?.(); // now that the zones exist, this picks a point near the front
     m.objectives.forEach(emitObjective);
   }
 
@@ -82,6 +91,11 @@ export function create(ctx) {
   const counterIndex = () => m.zones.length - 2;
 
   // ---------- messages ----------
+
+  // Scripted scenes: a list of [seconds from now, kind, options, message?].
+  function prelude(list) {
+    for (const [delay, kind, options, message] of list || []) scripted.add(delay, kind, options, message && (() => say(...message)));
+  }
 
   function say(title, text, tone) { ctx.events.emit('mission:message', { title, text, tone }); }
 
@@ -105,8 +119,10 @@ export function create(ctx) {
 
   function refreshActive() {
     const next = m.objectives.find((o) => !o.done);
+    // Defenders are sent to the zone that is under attack, or to the one to retake in a pause.
+    if (m.defend && next?.id.startsWith('attack')) { const z = m.zones[Math.max(0, Math.min(m.front, m.zones.length - 1) - (m.lull > 0 && m.front > 0 ? 1 : 0))]; next.position = z.position; next.radius = z.radius; }
     for (const o of m.objectives) {
-      const active = !o.done && (o === next || o.id === 'railway-held');
+      const active = !o.done && (o === next || o.id === 'last-held');
       if (active !== o.active) { o.active = active; emitObjective(o); }
     }
   }
@@ -114,7 +130,7 @@ export function create(ctx) {
   function end(won, key) {
     if (m.ended) return;
     m.ended = true;
-    ctx.events.emit('game:end', { won, reason: REASONS[key], history: HISTORY });
+    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history });
   }
 
   // ---------- soldiers ----------
@@ -241,7 +257,7 @@ export function create(ctx) {
     m.front++;
     m.zones.forEach((z) => { z.progress = 0; });
     if (m.front === m.zones.length) {
-      if (m.defend) { const o = find('railway-held'); o.failed = true; emitObjective(o); return end(false, 'railwayLost'); }
+      if (m.defend) { const o = find('last-held'); o.failed = true; emitObjective(o); return end(false, 'railwayLost'); }
       complete(find(`take-${zone.id}`));
       return end(true, 'captured');
     }
@@ -305,7 +321,7 @@ export function create(ctx) {
     m.waveKilled = 0;
     m.lull = 0;
     m.timeLeft = m.cfg.waves[m.wave].time;
-    const w = WAVES[m.wave];
+    const w = m.battle.waves[m.wave];
     say(`${w.clock}. ${w.title}`, w.text, 'warning');
     refreshActive();
     reorder();
@@ -314,14 +330,15 @@ export function create(ctx) {
   function endWave() {
     complete(m.objectives[m.wave]);
     if (m.wave === m.cfg.waves.length - 1) {
-      complete(find('railway-held'));
+      complete(find('last-held'));
       return end(true, 'defended');
     }
-    m.lull = C.LULL;
+    m.lull = m.cfg.waves[m.wave + 1].lull || C.LULL;
     m.timeLeft = m.lull;
     say('The attack has been repelled', m.front > 0
       ? `Retake ${m.zones[m.front - 1].name} before the next attack.`
       : 'Reload and get back into cover.', 'good');
+    prelude(m.battle.waves[m.wave + 1].before);
     refreshActive();
     reorder();
   }
@@ -393,6 +410,7 @@ export function create(ctx) {
     update(dt) {
       if (!m || m.ended || ctx.state !== 'playing') return;
       m.clock += dt;
+      scripted.update(dt, m.zones[Math.min(m.front, m.zones.length - 1)]);
       updateFront(dt);
       if (m.ended) return;
       if (m.defend) updateDefend(dt); else updateInvade(dt);
@@ -404,15 +422,17 @@ export function create(ctx) {
       }
     },
 
-    reset() { m = null; },
+    reset() { m = null; scripted.stop(); },
 
-    briefings: BRIEFINGS,
-    history: HISTORY,
+    battles: Object.values(BATTLES).map(({ id, name, place, date, sides }) => ({ id, name, place, date, sides })),
+    briefingsFor: (id) => battleOf(id).briefings,
+    get briefings() { return battleOf(ctx.battle).briefings; },
+    get history() { return battleOf(ctx.battle).history; },
 
     get current() {
       if (!m) return null;
       return {
-        title: BRIEFINGS[m.side].title,
+        title: m.battle.briefings[m.side].title,
         objectives: m.objectives,
         timeLeft: m.timeLeft,
         tickets: m.tickets,

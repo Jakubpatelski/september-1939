@@ -1,5 +1,5 @@
 // Ground heightfield. groundHeight() reads the same triangles that are drawn, so feet and bullets match the picture.
-import { HALF, ROADS, EMBANKMENT as E, TRENCHES, TRENCH_SLOPE as TS, CRATERS, BUILDINGS } from './layout.js';
+import { HALF, ROADS, EMBANKMENT as E, TRENCHES, TRENCH_SLOPE as TS, CRATERS, BUILDINGS, LAND } from './layout.js';
 import { clamp, smooth, fbm, segDist } from './util.js';
 
 const EDGE = 175;
@@ -19,7 +19,16 @@ export function trenchDepth(x, z) {
   }
   return d;
 }
+function craters(x, z) {
+  let y = 0;
+  for (const [cx, cz, cr, cd] of CRATERS) {
+    const q = Math.hypot(x - cx, z - cz) / cr;
+    if (q < 1.6) y += q < 1 ? -cd * (1 - q * q) + 0.16 * q * q : 0.16 * (1.6 - q) / 0.6;
+  }
+  return y;
+}
 function shape(x, z) {
+  if (LAND) return LAND.height(x, z) + craters(x, z) - trenchDepth(x, z);
   // Rolling fields in front, a low swell that hides the attackers' start, rougher ground in the rear woods.
   const field = smooth(46, 56, z), rear = smooth(-69, -78, z);
   let y = (field + rear) * (fbm(x / 17 + 40, z / 17 + 40) - 0.5) * 1.5;
@@ -29,11 +38,7 @@ function shape(x, z) {
   // Railway embankment, with a gentler ramp where the road crosses.
   const toe = E.toe + 4 * (1 - smooth(3, 7, Math.abs(x)));
   y += E.height * clamp((toe - Math.abs(z - E.z)) / (toe - E.crest), 0, 1);
-  for (const [cx, cz, cr, cd] of CRATERS) {
-    const q = Math.hypot(x - cx, z - cz) / cr;
-    if (q < 1.6) y += q < 1 ? -cd * (1 - q * q) + 0.16 * q * q : 0.16 * (1.6 - q) / 0.6;
-  }
-  y -= trenchDepth(x, z);
+  y += craters(x, z) - trenchDepth(x, z);
   const out = Math.max(Math.abs(x), Math.abs(z)) - HALF;
   if (out > 0) y += out * 0.07 + (fbm(x / 23, z / 23) - 0.5) * Math.min(out * 0.1, 3);
   return y;
@@ -46,7 +51,7 @@ export class Terrain {
       for (let v = -HALF; v <= HALF; v += 1.25) s.add(v);
       for (let v = HALF; v <= EDGE; v += 12.5) { s.add(v); s.add(-v); }
       for (const { r } of TRENCHES) { const a = r[axis], b = r[axis + 2]; [a, a + TS, b - TS, b].forEach((v) => s.add(v)); }
-      if (axis) [E.crest, E.toe].forEach((v) => { s.add(E.z - v); s.add(E.z + v); });
+      if (axis && E) [E.crest, E.toe].forEach((v) => { s.add(E.z - v); s.add(E.z + v); });
       const all = [...s].sort((a, b) => a - b), out = [];
       for (const v of all) if (!out.length || v - out[out.length - 1] > 1e-4) out.push(v);
       return Float32Array.from(out);
@@ -104,10 +109,11 @@ export function cover(x, z) {
     const d = Math.max(r[0] - x, x - r[2], r[1] - z, z - r[3]);
     if (d < 2) dirt = Math.max(dirt, smooth(1.7, 0.1, d + (n2 - 0.5) * 1.4));
   }
-  const rail = Math.abs(z - E.z); if (rail < 3.2) dirt = Math.max(dirt, smooth(3.2, 2, rail + n2 * 0.6));
+  const rail = E ? Math.abs(z - E.z) : 99; if (rail < 3.2) dirt = Math.max(dirt, smooth(3.2, 2, rail + n2 * 0.6));
   dirt = Math.max(dirt, smooth(0.62, 0.78, n) * 0.6);
   let burnt = 0;
   for (const [cx, cz, cr] of CRATERS) { const q = Math.hypot(x - cx, z - cz) / cr + (n2 - 0.5) * 0.6; if (q < 1.9) { burnt = Math.max(burnt, smooth(1.7, 0.4, q)); dirt = Math.max(dirt, smooth(1.5, 0.9, q)); } }
+  if (LAND) return LAND.cover(x, z, dirt, burnt, n2);
   const ruin = Math.hypot(Math.max(34 - x, 0, x - 46), Math.max(-36 - z, 0, z + 29)); burnt = Math.max(burnt, smooth(4, 0, ruin + n2 * 2) * 0.8);
   const front = smooth(44.5, 46, z) * smooth(82, 80, z) * smooth(92, 90, Math.abs(x));
   const side = smooth(63, 65, Math.abs(x)) * smooth(88, 86, Math.abs(x)) * smooth(-46, -44, z) * smooth(36, 34, z);

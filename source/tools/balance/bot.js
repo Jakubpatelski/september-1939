@@ -1,12 +1,12 @@
 // Runs in the page. Plays one whole mission with a bot player and returns the result.
-window.playOne = ({side, difficulty, react, err, cap = 1500}) => {
+window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) => {
   const g = window.game, T = g.THREE, P = g.player, dt = 1/30;
   let res = null; const ev = []; let deaths = 0, kills = 0, peak = 0, t = 0;
   const own = {n:0};
   window.H ??= (() => { const h = {}; g.events.on('game:end', d => h.end?.(d)); g.events.on('mission:message', d => h.msg?.(d)); g.events.on('actor:killed', d => h.kill?.(d)); return h; })();
   H.end = d => res = d; H.msg = d => ev.push(Math.round(t) + ' ' + d.title);
   H.kill = ({actor, by}) => { if (actor === P) deaths++; else if (by === P) kills++; if (actor.side === side) own.n++; };
-  g.events.emit('game:start', {side, difficulty});
+  g.events.emit('game:start', {side, difficulty, battle});
   const gauss = () => Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283*Math.random());
   let target = null, seen = 0, ex = 0, ey = 0, path = null, pathT = 0, look = 0, goalKey = '', goal = null, shotT = 0;
   const o = new T.Vector3(), d = new T.Vector3();
@@ -55,5 +55,5 @@ window.playOne = ({side, difficulty, react, err, cap = 1500}) => {
     if (steps % 30 === 0) peak = Math.max(peak, g.ai.actors.filter(a => a.alive).length);
   }
   const c = g.missions.current;
-  return { side, difficulty, won: res?.won ?? null, reason: res?.reason, t: Math.round(t), kills, deaths, lost: own.n, tickets: c?.tickets, front: c?.zones.filter(z => z.owner === 'germany').length, peak, ev, wall: Math.round((performance.now() - start)/1000) };
+  return { battle, side, difficulty, won: res?.won ?? null, reason: res?.reason, t: Math.round(t), kills, deaths, lost: own.n, tickets: c?.tickets, front: c?.zones.filter(z => z.owner === 'germany').length, peak, ev, wall: Math.round((performance.now() - start)/1000) };
 };
