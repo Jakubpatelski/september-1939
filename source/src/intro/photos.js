@@ -48,10 +48,10 @@ export function createPhotos() {
   function run(c, t, w, a, b) {
     const shown = PHOTOS.filter(([, from, to]) => from >= a && from < b && t >= from && t < to);
     shown.forEach(([id, from, to, f0, f1, text, stand], i) => {
-      const length = to > 900 ? 18 : to - from, k = to > 900 ? ease((t - from) / length) : clamp((t - from) / length), last = i === shown.length - 1;
+      const length = to > 900 ? 9.5 : to - from, k = to > 900 ? ease((t - from) / length) : clamp((t - from) / length), last = i === shown.length - 1;
       const fade = ease((t - from) / 0.6) * (last && to < 900 && !PHOTOS.some(([, q]) => q > from && q < to) ? ease((to - t) / 0.6) : 1);
       show(c, id, k, f0, f1, fade, w, stand);
-      if (last) caption(c, text, Math.min(ease((t - from - 0.4) / 0.5), to > 900 ? ease((144.2 - t) / 0.6) : ease((to - 0.6 - t) / 0.4)), Math.max(60, 800 - w / 2 + 60));
+      if (last) caption(c, text, Math.min(ease((t - from - 0.4) / 0.5), to > 900 ? ease((141.4 - t) / 0.6) : ease((to - 0.6 - t) / 0.4)), Math.max(60, 800 - w / 2 + 60));
     });
   }
 
@@ -68,6 +68,8 @@ export function createPhotos() {
 
   return {
     cutaway: (c, t, w) => run(c, t, w, 50, 86), portraits,
+    // The monument at Mokra, from its foot up to the soldiers, under the last words of the film.
+    last: (c, t, w) => run(c, t, w, 130, 999),
     // Behind the title, before the film starts.
     cover: (c, w) => show(c, 'wielun_air', 0, [0.5, 0.5, 1], [0.5, 0.5, 1], 1, w),
   };

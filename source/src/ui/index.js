@@ -3,6 +3,7 @@ import { CSS } from './style.js';
 import { TEXT } from './theme.js';
 import { createArt } from './art.js';
 import { createMenu } from './menu.js';
+import { createMapView } from './sheets.js';
 import { createHud, el, clock } from './hud.js';
 
 const STORE = 'ww-ui';
@@ -10,7 +11,7 @@ const STORE = 'ww-ui';
 export function create(ctx) {
   const style = el('style'); style.textContent = CSS; document.head.append(style);
   const root = el('div', 'ui'); (document.getElementById('ui') || document.body).append(root);
-  const art = createArt(ctx), hud = createHud(ctx, art);
+  const art = createArt(ctx), map = createMapView(), hud = createHud(ctx, art);
 
   if (ctx.settings) ctx.settings.aimHelp ??= true;
   let saved = {};
@@ -68,7 +69,7 @@ export function create(ctx) {
     ctx.weapons?.setKit?.(pick.kit);
     ctx.events.emit('game:start', { side, difficulty, battle });
   };
-  const menu = createMenu(ctx, { pick, art, button, radio, segmented, controls, settings, onStart });
+  const menu = createMenu(ctx, { pick, art, map, button, radio, controls, settings, onStart });
 
   const goals = el('ul', 'ui-goals');
   const resume = button('ui-go', TEXT.resume, () => ctx.events.emit('game:resume', {}));
@@ -79,18 +80,17 @@ export function create(ctx) {
 
   const verdict = el('h2', 'ui-title'), reason = el('p', 'ui-sub'), tally = el('dl', 'ui-tally'), past = el('p', 'ui-history');
   const again = button('ui-go', TEXT.again, () => ctx.events.emit('game:restart', {}));
-  const end = el('div', 'ui-screen ui-over ui-end', el('div', 'ui-sheet',
+  const end = el('div', 'ui-screen ui-end', el('div', 'ui-sheet',
     el('header', '', verdict, reason), tally, again,
     el('div', 'ui-acts', button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))), past));
 
   root.append(hud.root, menu.root, pause, end);
 
   // --- flow ------------------------------------------------------------------
-  let shown = '';
+  let shown = '', battle = pick.battle;
   function show(name) {
     if (name === shown) return;
     shown = name;
-    root.dataset.side = name === 'menu' ? pick.side : ctx.side;
     hud.root.hidden = name === 'menu' || name === 'ended';
     menu.root.hidden = name !== 'menu'; pause.hidden = name !== 'paused'; end.hidden = name !== 'ended';
     syncs.forEach((f) => f());
@@ -106,7 +106,9 @@ export function create(ctx) {
   function finish({ won, reason: why, history } = {}) {
     past.textContent = history || ctx.missions?.history || '';
     const s = hud.stats;
-    end.classList.toggle('won', !!won);
+    // The map shows how it ended: the line still stands, or the arrows go through it.
+    map.set(battle, ctx.side, won === (ctx.side === 'poland') ? 'held' : 'taken');
+    end.prepend(map.root);
     verdict.textContent = won ? TEXT.won : TEXT.lost;
     reason.textContent = why || (won ? 'Your side won the battle.' : 'Your side lost the battle.');
     const rows = [['Enemies killed', s.kills], ['Headshots', s.headshots], ['Accuracy', s.shots ? `${Math.min(100, Math.round((s.hits / s.shots) * 100))}%` : 'No shots fired'],
@@ -126,7 +128,7 @@ export function create(ctx) {
     const m = { title, sub: text, tone, seconds: 5 };
     if (shown === 'playing') hud.announce(title, m); else opening = m;
   });
-  events.on('game:start', fresh);
+  events.on('game:start', (d) => { battle = d?.battle || battle; fresh(); });
   events.on('game:restart', fresh);
   events.on('game:pause', () => { if (shown === 'playing') show('paused'); });
   events.on('game:resume', () => show('playing'));

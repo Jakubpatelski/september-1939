@@ -28,12 +28,14 @@ export const LINES = [
 
 // The film footage: [from, to, second in the footage video, ...captions as [from, to, text]].
 export const REEL = [
-  [0.5, 15.7, 0, [1, 14.9, 'German planes attack Poland. Footage from the US Army film “The Nazis Strike”, 1943']],
-  [120.6, 135.9, 15.215, [121, 125.7, 'Nuremberg, April 1945: American soldiers blow up the swastika above the Nazi party stadium'], [126.3, 129.7, 'New York celebrates the end of the war in Europe'], [130.3, 135.4, 'Poland in ruins. Footage from “The Nazis Strike”, 1943']],
+  [0.5, 25, 0, [1, 15.4, 'German planes attack Poland. Footage from the US Army film “The Nazis Strike”, 1943'],
+    [16.2, 24.3, 'Cavalry and German tanks in the campaign of 1939. Footage from “The Nazis Strike”, 1943']],
+  [120.6, 135.9, 24.549, [121, 125.7, 'Nuremberg, April 1945: American soldiers blow up the swastika above the Nazi party stadium'], [126.3, 129.7, 'New York celebrates the end of the war in Europe'], [130.3, 135.4, 'Poland in ruins. Footage from “The Nazis Strike”, 1943']],
 ];
 
 // The photographs: [picture, from, to, start frame, end frame, caption, where a tall picture stands]. A frame is [centre x, centre y, zoom],
 // with 0 to 1 across the picture; zoom 1 fills the screen. Every caption says only what the source says.
 export const PHOTOS = [
   ['gate', 77.2, 82.2, [0.5, 0.5, 1.0], [0.5, 0.4, 1.12], 'Auschwitz-Birkenau from the inside, photographed after liberation in 1945'],
+  ['mokra', 135.2, 999, [0.36, 0.74, 1.12], [0.36, 0.42, 1.12], 'The monument to the battle at Mokra'],
 ];

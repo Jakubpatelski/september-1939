@@ -22,7 +22,7 @@ const CSS = FONT_CSS + `
 .intro .side{padding:12px 2px;border-bottom:1px solid #a9b3a4;font-size:1.05em}
 .intro .side:hover{border-color:#fff;color:#fff}
 .intro-sub{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(1120px,calc(100% - 170px));display:flex;align-items:center;justify-content:center;text-align:center;text-wrap:balance;font-size:clamp(15px,2.75vmin,28px);line-height:1.25;color:#f3efe2;text-shadow:0 1px 3px #000}
-.intro-skip{position:absolute;right:22px;bottom:16px;padding:9px 12px!important;color:#c9ccbe!important;font-size:17px!important}
+.intro-skip{position:absolute;right:22px;bottom:max(0px,calc(4.6vh - 21px));padding:9px 12px!important;color:#c9ccbe!important;font-size:17px!important}
 .intro-skip:hover{color:#fff!important;text-decoration:underline;text-underline-offset:4px}
 .intro-credits{position:absolute;left:clamp(28px,7.4vw,140px);bottom:1.1em;right:2em;font-size:.72em;color:#c3c7b8}
 .intro-credits summary{cursor:pointer;width:max-content;padding:4px 0}.intro-credits[open]{background:rgba(8,11,10,.94);padding:14px 18px;max-height:62vh;overflow:auto;left:clamp(12px,6vw,120px)}

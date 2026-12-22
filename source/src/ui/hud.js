@@ -4,6 +4,7 @@ import { TEXT } from './theme.js';
 const NAMES = { kar98k: 'Karabiner 98k', mp38: 'MP 38', mg34: 'MG 34', p08: 'Pistole 08', stielhandgranate: 'Stielhandgranate',
   wz29: 'Karabinek wz. 29', mors: 'Mors wz. 39', wz28: 'Browning wz. 28', vis35: 'Vis wz. 35', wz33: 'Granat wz. 33' };
 const GRENADES = new Set(['stielhandgranate', 'wz33']);
+const CARTRIDGE = 'viewBox="0 0 74 14"><path d="M20 4C8 4 2 6 0 7C2 8 8 10 20 10Z" fill="#b9764a"/><path d="M20 4V10H28L33 13H70V1H33L28 4Z" fill="#d9a93c"/><path d="M33 1H70V4H33Z" fill="#f0d27c"/><path d="M70 0H74V14H70Z" fill="#a9822f"/>';
 const SIZE = 190, RANGE = 60; // minimap: css pixels across, metres from centre to edge
 
 export const el = (tag, cls, ...kids) => {
@@ -34,8 +35,8 @@ export function createHud(ctx, art) {
   const hpText = el('b'), hpFill = el('i'), hpRow = el('div', 'ui-health', hpText, el('div', 'ui-bar', hpFill));
   hpRow.setAttribute('aria-label', 'Health');
   const status = el('div', 'ui-status', canvas, hpRow);
-  const gunpic = el('img', 'ui-gunpic'), ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), slots = el('div', 'ui-slots');
-  const arms = el('div', 'ui-arms', el('div', 'ui-count', ammo, reserve), gunpic, gun, slots);
+  const rounds = el('div', 'ui-rounds'), gunpic = el('img', 'ui-gunpic'), ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), slots = el('div', 'ui-slots');
+  const arms = el('div', 'ui-arms', el('div', 'ui-load', gunpic, el('div', 'ui-count', ammo, reserve)), rounds, gun, slots);
   const orders = el('div', 'ui-orders');
   const own = el('span', 'own'), time = el('time'), foe = el('span', 'foe');
   const clockRow = el('div', 'ui-clock', own, time, foe);
@@ -98,9 +99,10 @@ export function createHud(ctx, art) {
     const mine = isMe(by) && !isMe(actor);
     if (mine && !isOwn(actor)) { stats.kills++; if (headshot) stats.headshots++; }
     const weapon = lastWeapon.get(by);
+    const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : 'foe', nameOf(a));
     const src = weapon && by && art.gun(weapon);
     const how = src ? Object.assign(el('img'), { src, alt: weaponName(weapon) }) : el('small', '', by ? (weapon ? weaponName(weapon) : 'killed') : 'died');
-    const row = el('p', mine || isMe(actor) ? 'me' : '', ...(by ? [el('span', '', nameOf(by)), how, el('span', '', nameOf(actor))] : [el('span', '', nameOf(actor)), how]), headshot ? el('small', '', 'Headshot') : null);
+    const row = el('p', mine || isMe(actor) ? 'me' : '', ...(by ? [who(by), how, who(actor)] : [who(actor), how]), headshot ? el('small', '', 'Headshot') : null);
     row.until = now() + 6; feed.append(row);
     while (feed.children.length > 5) feed.firstChild.remove();
     if (isMe(actor)) {
@@ -278,12 +280,18 @@ export function createHud(ctx, art) {
       gunpic.hidden = !src; if (src) gunpic.src = src;
     }
     text(ammo, (grenade ? s.grenades : s.ammo) ?? ''); text(reserve, grenade ? '' : s.reserve ?? ''); text(gun, weaponName(s.id));
+    // Small magazines are also shown as single cartridges.
+    const shells = !grenade && size <= 10 ? `${s.ammo}/${size}` : '';
+    if (rounds.dataset.v !== shells) {
+      rounds.dataset.v = shells; rounds.hidden = !shells;
+      rounds.replaceChildren(...(shells ? Array.from({ length: size }, (_, i) => svg(CARTRIDGE, i < size - s.ammo ? 'spent' : '')) : []));
+    }
     const low = !grenade && s.ammo <= size * 0.25;
     ammo.classList.toggle('low', low);
     const list = ctx.weapons.loadout?.(ctx.side) || [], sk = list.join() + s.id + s.grenades;
     if (sk !== slotsKey) {
       slotsKey = sk; let n = 0;
-      slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G Grenades ${s.grenades ?? ''}` : `${++n} ${ctx.weapons.DEFS?.[id]?.slot === 'secondary' ? 'Pistol' : 'Main gun'}`)));
+      slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G  Grenades ${s.grenades ?? ''}` : `${++n}  ${ctx.weapons.DEFS?.[id]?.slot === 'secondary' ? 'Pistol' : 'Main gun'}`)));
     }
     const message = !ctx.player?.alive || loot ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
     hint.hidden = !message; text(hint, message);

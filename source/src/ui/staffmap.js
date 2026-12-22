@@ -1,9 +1,9 @@
-// Colours and height lines of the small map in battle.
+// Colours and height lines shared by the big menu maps and the small map in battle.
 import { COLORS } from './theme.js';
 
 export const MAP = {
-  paper: '#d5dacb', forest: '#a9bd9a', contour: '#a87c52', ink: '#1f2622',
-  water: '#7fa3ad', road: '#f1f0e4', own: COLORS.own, enemy: COLORS.enemy,
+  paper: COLORS.map, forest: COLORS.forest, contour: COLORS.contour, ink: COLORS.ink,
+  water: COLORS.water, road: COLORS.road, own: COLORS.own, enemy: COLORS.enemy,
 };
 
 // Marching squares. Returns a Path2D per call, in output pixels.

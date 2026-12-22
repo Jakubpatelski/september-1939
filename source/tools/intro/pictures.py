@@ -4,14 +4,14 @@ import base64, io, json, os, sys
 from PIL import Image
 
 # id: longest side in pixels
-SIZES = {'wielun_air': 1280, 'pilecki': 800, 'pilecki_camp': 1375, 'gate': 1280}
+SIZES = {'wielun_air': 1280, 'pilecki': 800, 'pilecki_camp': 1375, 'gate': 1280, 'mokra': 1711}
 CREDITS = [
-    'Planes and bombs over Poland, ruined city: “The Nazis Strike”, US Army, 1943 (National Archives), public domain. It uses German wartime footage.',
+    'Planes, cavalry, tanks and ruins in Poland: “The Nazis Strike”, US Army, 1943 (National Archives), public domain. It uses German wartime footage.',
     'Nuremberg and New York, 1945: “The War Ends in Europe”, United News, US Office of War Information, 1945 (National Archives), public domain',
     'Wieluń after the bombing, 1 September 1939: unknown author, public domain',
     'Witold Pilecki before the war and in Auschwitz: unknown authors, public domain',
     'Gatehouse of Auschwitz-Birkenau, 1945: Stanisław Mucha, public domain',
-    'Mokra: drawn for this film',
+    'Monument at Mokra: public domain',
     'All footage and photographs from Wikimedia Commons, cropped to fit the screen.',
 ]
 

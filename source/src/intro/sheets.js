@@ -216,31 +216,30 @@ export function createSheets(reel) {
     if (!filmed) return;
     for (const [from, to, , ...all] of REEL) for (const [a, b, note] of all) if (t >= from && t < to) caption(c, note, w, between(t, a, b, 0.45));
   }
-  // The end: a last title over the quiet village, then black, then the game's menu.
+  // The end: a last title beside the monument, then black, then the game's menu.
   function closing(c, t, w) {
-    const k = between(t, 141.6, 146.2, 0.9), g = c.createRadialGradient(800, 360, 60, 800, 360, 760); g.addColorStop(0, `rgba(9,12,12,${0.6 * k})`); g.addColorStop(1, 'rgba(9,12,12,0)'); c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900);
-    text(c, 'Mokra, 1 September 1939', 800, 360, 84, { alpha: k, align: 'center' }); text(c, 'The first morning of the war', 800, 412, 32, { font: SANS, weight: 400, alpha: k, align: 'center' });
+    const k = between(t, 141.4, 146.4, 0.9), g = c.createLinearGradient(0, 0, 900, 0); g.addColorStop(0, `rgba(8,11,14,${0.8 * k})`); g.addColorStop(0.6, `rgba(8,11,14,${0.6 * k})`); g.addColorStop(1, 'rgba(8,11,14,0)'); c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900);
+    text(c, 'Mokra', 118, 400, 104, { alpha: k }); text(c, 'Attacked on 1 September 1939,', 122, 456, 30, { font: SANS, weight: 400, alpha: k }); text(c, 'the first day of the war.', 122, 494, 30, { font: SANS, weight: 400, alpha: k });
     veil(c, w, ease((t - 145.8) / 1.3));
   }
   function footage(c, t, w, photos) {
-    filmed = reel.draw(c, t, w); if (!filmed && t < 16) photos.cover(c, w); // the photograph stands in until the footage has loaded
+    filmed = reel.draw(c, t, w); if (!filmed && t < 26) photos.cover(c, w); // the photograph stands in until the footage has loaded
   }
 
   // Draws the frame for time t over the photographs. c is scaled so that the 1600 x 900 frame sits in the middle.
   return function draw(c, t, w, h, unit, photos) {
-    if (t < 17) footage(c, t, w, photos);
+    if (t < 25.1) footage(c, t, w, photos);
     if (t < 9.2) {
       const k = between(t, 2.6, 8.4, 0.9), g = c.createLinearGradient(0, 0, 1350, 0); g.addColorStop(0, `rgba(8,11,10,${0.86 * k})`); g.addColorStop(0.55, `rgba(8,11,10,${0.66 * k})`); g.addColorStop(1, 'rgba(8,11,10,0)');
       c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900); text(c, '1 September 1939', 118, 640, 84, { alpha: k }); text(c, 'The first day of the Second World War in Europe', 121, 688, 30, { font: SANS, weight: 400, alpha: k });
     }
-    if (t > 15.4 && t < 24.9) { mokra.village(c, t, 15.4, 9.5, 1); veil(c, w, 1 - ease((t - 15.4) / 0.7)); caption(c, 'Drawn scene: Mokra under attack, 1 September 1939', w, between(t, 16.4, 20.4, 0.5)); }
     if (t > 24.2 && t < 33) fadeOver(c, ease((t - 24.2) / 0.7), (g) => mokra.battle(g, t, w));
     if (t > 31.4 && t < 89.4) fadeOver(c, ease((t - 31.6) / 1.1), (g) => map(g, t, w, h, unit));
     photos.portraits(c, t); photos.cutaway(c, t, w);
     if (t > 87.4 && t < 122) lights(c, t, w, h, unit, t < 89.4);
-    if (t > 135.3) fadeOver(c, ease((t - 135.3) / 1.2), (g) => { mokra.village(g, t, 135.3, 12.2, 0); caption(g, 'Drawn scene: the village of Mokra, before the attack', w, between(t, 136.6, 141.2, 0.6)); closing(g, t, w); });
+    if (t > 135.2) { photos.last(c, t, w); closing(c, t, w); }
     if (t > 120) { footage(c, t, w, photos); endOfWar(c, t, w); }
-    if (t < 15.7 || t > 120) notes(c, t, w);
+    if (t < 24.6 || t > 120) notes(c, t, w);
   };
   function caption(c, s, w, alpha) { text(c, s, Math.max(60, 800 - w / 2 + 60), 793, 24, { font: SANS, weight: 400, color: '#f3efe2', alpha }); }
   // Draws a scene over what is already there, at strength k.

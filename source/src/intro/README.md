@@ -1,12 +1,12 @@
 # intro: the opening film
 About two and a half minutes, played when the game opens (after a click, so that the browser allows sound) or on `intro:play`.
-It ends at dawn in Mokra and opens the menu by itself (`intro:done`). Skipping it goes straight to the menu.
+It ends at the monument in Mokra and opens the menu by itself (`intro:done`). Skipping it goes straight to the menu.
 
-The film uses wartime film footage, photographs, maps and drawn scenes, with its own fonts and styles. It shows nothing from the game world and takes nothing from `src/ui`, so changes to the game or its menus don't touch it.
+The film uses wartime film footage, photographs and maps, with its own fonts and styles. It shows nothing from the game world and takes nothing from `src/ui`, so changes to the game or its menus don't touch it.
 
 - `timeline.js`: narration lines, footage and photographs with their captions, and all shared times.
 - `reel.js`: plays the footage in step with the film. `footage.js`: the clips as one silent MP4, built by `tools/intro/footage.sh`.
-- `mokra.js`: the drawn village (quiet and under attack) and the sketch map of the battle. Bomb times are shared by hand with `tools/intro/sfx.mjs`.
+- `mokra.js`: the sketch map of the battle.
 - `photos.js`: shows the photographs. `pictures.js`: the photographs themselves and all credits, built by `tools/intro/pictures.py`.
 - `sheets.js`: titles, map, Pilecki, camps, lights. `fonts.js`: the film's own copy of its fonts.
 - `mapdata.js`: Europe in 1939. Coasts and modern outlines from Natural Earth (public domain). The 1939 Polish border and the demarcation line are hand-drawn and approximate. Built by `tools/intro/map.mjs`.
@@ -19,14 +19,15 @@ All from Wikimedia Commons and all marked public domain there. Captions say no m
 
 | In the film | File on Commons | Clips |
 |---|---|---|
-| Planes, bombs, burning city, city in ruins | Why We Fight- The Nazis Strike.webm (US Army, 1943, National Archives) | 29:01.7, 30:22.3, 30:34, 31:22.3, 34:44.7, 37:45 |
+| Planes, bombs, burning city, cavalry, tanks, city in ruins | Why We Fight- The Nazis Strike.webm (US Army, 1943, National Archives) | 29:01.7, 30:22.3, 30:34, 31:22.3, 34:44.7, 31:31, 28:49, 35:22, 37:45 |
 | Nuremberg and New York, 1945 | The War Ends in Europe.webm (United News, 1945, National Archives 38936) | 3:46, 0:24 |
 | Wieluń from the air (title card, and until the footage has loaded) | Zniszczenia1939 0.jpg | |
 | Pilecki before the war; in Auschwitz | Witold Pilecki in b&w.jpg; Witold Pilecki KL Auschwitz.jpg | |
 | Gatehouse of Auschwitz-Birkenau, 1945 (built after Pilecki arrived, so not shown with his arrival) | Bundesarchiv B 285 Bild-04413, KZ Auschwitz, Einfahrt.jpg (Stanisław Mucha) | |
+| Monument at Mokra (its inscription names Mokra) | Mokra.jpg | |
 
 "The Nazis Strike" is an American propaganda film that reuses German wartime footage. It is public domain as a US government work; the German parts could still be claimed in some countries. The film doesn't name the towns, so the captions don't either.
-The village of Mokra is a drawing, not a likeness of particular houses. The bombing by Ju 87s, the burning houses, the armoured train Śmiały and the retreat towards Łobodno at night are described in https://en.wikipedia.org/wiki/Battle_of_Mokra . The sketch map is not to scale.
+The film does not say whose cavalry it shows, or where, so the caption says only "cavalry" and nothing claims it is Mokra. The armoured train Śmiały and the retreat towards Łobodno at night are described in https://en.wikipedia.org/wiki/Battle_of_Mokra . The sketch map is not to scale.
 
 ## Facts and sources (checked 22 December 2026)
 | In the film | Source |
