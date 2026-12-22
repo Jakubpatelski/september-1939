@@ -79,6 +79,8 @@ export const CSS = FONT_CSS + units(`
 .ui-goals{list-style:none;display:grid;gap:.4u} .ui-goals .done{opacity:.6;text-decoration:line-through}
 .ui-tally{display:grid;grid-template-columns:1fr auto} .ui .ui-tally dt,.ui .ui-tally dd{padding:.5u 0;border-bottom:1px solid #1f262240} .ui .ui-tally dd{font-weight:600;text-align:right}
 .ui-history{font-size:max(1.6u,13px)}
+.ui-finale{border-left:.4u solid var(--own);padding-left:1.4u} .ui-finale b{font-size:max(2u,15px)} .ui-finale p{margin-top:.4u}
+.ui .ui-end .ui-go{align-self:flex-start} .ui .ui-go:disabled{opacity:.7}
 
 /* Battle screen: straight paper cards, big numbers */
 .ui-hud{position:absolute;inset:0}

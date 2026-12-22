@@ -4,10 +4,13 @@
 // zones[front] and Poland can only retake zones[front - 1].
 import { MOKRA } from './mokra.js';
 import { WESTERPLATTE } from './westerplatte.js';
+import { FINALE } from './finale.js';
 import { createEvents } from './events.js';
 import * as C from './config.js';
 
+// In the order they are played: winning one leads to the next.
 const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE };
+const ORDER = Object.keys(BATTLES);
 const battleOf = (id) => BATTLES[id] || MOKRA;
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
 const FALLBACK_ZONES = [
@@ -127,10 +130,16 @@ export function create(ctx) {
     }
   }
 
+  // After a win: the next battle, or the closing words once the last one is won.
+  function onward() {
+    const next = BATTLES[ORDER[ORDER.indexOf(m.battle.id) + 1]];
+    return next ? { next: { id: next.id, name: next.name } } : { finale: FINALE[m.side], first: { id: ORDER[0], name: BATTLES[ORDER[0]].name } };
+  }
+
   function end(won, key) {
     if (m.ended) return;
     m.ended = true;
-    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history });
+    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history, ...(won ? onward() : {}) });
   }
 
   // ---------- soldiers ----------

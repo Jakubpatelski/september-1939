@@ -27,7 +27,7 @@ export const TEXT = {
   levels: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
   briefing: 'Briefing', controls: 'Controls', settings: 'Settings', intro: 'Watch the intro', close: 'Close',
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
-  won: 'Battle won', lost: 'Battle lost', again: 'Play again', change: 'Change battle or side',
+  won: 'Battle won', lost: 'Battle lost', again: 'Play again', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
   dead: 'You were killed',
   take: 'Pick up',
   keys: [

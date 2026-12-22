@@ -78,11 +78,20 @@ export function create(ctx) {
     el('div', 'ui-acts', button('ui-act', TEXT.restart, () => ctx.events.emit('game:restart', {})), button('ui-act', TEXT.quit, () => ctx.events.emit('game:quit', {}))),
     el('div', '', fold(TEXT.controls, controls()), fold(TEXT.settings, settings()))));
 
-  const verdict = el('h2', 'ui-title'), reason = el('p', 'ui-sub'), tally = el('dl', 'ui-tally'), past = el('p', 'ui-history');
-  const again = button('ui-go', TEXT.again, () => ctx.events.emit('game:restart', {}));
+  const verdict = el('h2', 'ui-title'), reason = el('p', 'ui-sub'), finale = el('section', 'ui-finale'), tally = el('dl', 'ui-tally'), past = el('p', 'ui-history');
+  const again = button('ui-act', TEXT.again, () => ctx.events.emit('game:restart', {}));
+  // The big button: on to another battle after a win, otherwise the same one again.
+  let target = null;
+  const onward = button('ui-go', TEXT.again, () => {
+    if (!target) return ctx.events.emit('game:restart', {});
+    // Same side, soldier and difficulty. A new battlefield takes a moment to build, so say so first.
+    Object.assign(pick, { battle: target.id, side: ctx.side, difficulty: ctx.difficulty });
+    onward.textContent = TEXT.loading; onward.disabled = true;
+    setTimeout(onStart, 60);
+  });
   const end = el('div', 'ui-screen ui-end', el('div', 'ui-sheet',
-    el('header', '', verdict, reason), tally, again,
-    el('div', 'ui-acts', button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))), past));
+    el('header', '', verdict, reason), finale, tally, onward,
+    el('div', 'ui-acts', again, button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))), past));
 
   root.append(hud.root, menu.root, pause, end);
 
@@ -100,10 +109,14 @@ export function create(ctx) {
       goals.replaceChildren(...list.map((o) => el('li', o.done ? 'done' : '', o.text || o.name || '')));
       goals.hidden = !list.length; resume.focus();
     }
-    if (name === 'ended') again.focus();
+    // A moment later, so a key still held from the fight does not press it.
+    if (name === 'ended') setTimeout(() => { if (shown === 'ended') onward.focus({ preventScroll: true }); }, 900);
     if (name === 'playing') document.activeElement?.blur?.();
   }
-  function finish({ won, reason: why, history } = {}) {
+  function finish({ won, reason: why, history, next = null, finale: last = null, first = null } = {}) {
+    target = next || first; onward.disabled = false; again.hidden = !target;
+    onward.textContent = next ? `${TEXT.next}: ${next.name}` : first ? `${TEXT.first} ${first.name}` : TEXT.again;
+    finale.hidden = !last; finale.replaceChildren(...(last ? [el('b', '', last.title), el('p', '', last.text)] : []));
     past.textContent = history || ctx.missions?.history || '';
     const s = hud.stats;
     // The map shows how it ended: the line still stands, or the arrows go through it.
