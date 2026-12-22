@@ -40,11 +40,11 @@ export function create(ctx) {
       let o = null; try { o = ctx.models?.vehicle?.(v.id); o?.userData.setDestroyed?.(true); } catch (err) { console.warn('[map] no model for', v.id, err); }
       if (o) { o.position.set(v.x, v.y, v.z); o.rotation.y = v.ry; o.traverse((m) => { if (m.isMesh && !/body/.test(m.name)) m.castShadow = false; }); root.add(o); } else B.box('metal', v.x - v.w / 2, v.y, v.z - v.l / 2, v.x + v.w / 2, v.y + v.hull, v.z + v.l / 2, 0x3a3631);
     }
-    const tex = makeTextures(THREE, 4), std = (t, o = {}) => new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
+    const gfx = ctx.gfx, tex = gfx ? null : makeTextures(THREE, 4), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE), vertexColors: true, roughness: 0.8 }) };
-    root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex), ...clumpMeshes(THREE, clumps, time), sandbags(THREE, sacks, tex));
+    root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...clumpMeshes(THREE, clumps, time, gfx), sandbags(THREE, sacks, tex, gfx));
     sails = windmillSails(THREE, mats.wood); root.add(sails);
-    tiles = grassTiles(THREE, groundHeight, time, (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && Math.abs(z - EMBANKMENT.z) > 1.9);
+    tiles = grassTiles(THREE, groundHeight, time, (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && Math.abs(z - EMBANKMENT.z) > 1.9, gfx);
     root.add(...tiles); setGrass();
   }
   function setGrass() {
@@ -90,12 +90,12 @@ function findCover(THREE, nav, low, windows, ground) {
   return out;
 }
 
-function groundMesh(THREE, terrain, tex) {
+function groundMesh(THREE, terrain, tex, gfx) {
   const S = 512, span = 2 * HALF, data = new Uint8Array(S * S * 4);
   for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const c = cover(((i + 0.5) / S) * span - HALF, ((j + 0.5) / S) * span - HALF); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = 255; }
   const mask = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); mask.magFilter = THREE.LinearFilter; mask.minFilter = THREE.LinearMipmapLinearFilter; mask.generateMipmaps = true; mask.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
-  m.onBeforeCompile = (s) => {
+  const m = gfx ? gfx.ground(mask, HALF) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
+  if (!gfx) m.onBeforeCompile = (s) => {
     s.uniforms.tMask = { value: mask }; s.uniforms.tDirt = { value: tex.dirt.map }; s.uniforms.tField = { value: tex.stubble.map };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask, tDirt, tField;')
       .replace('#include <map_fragment>', `
@@ -113,11 +113,11 @@ function groundMesh(THREE, terrain, tex) {
   const mesh = new THREE.Mesh(terrain.geometry(THREE), m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = 'map-ground'; return mesh;
 }
 
-function sandbags(THREE, list, tex) {
+function sandbags(THREE, list, tex, gfx) {
   const g = new THREE.SphereGeometry(1, 8, 4), p = g.attributes.position; // squash a ball into a filled sack
   for (let i = 0; i < p.count; i++) { const f = (v, e) => Math.sign(v) * Math.abs(v) ** e; p.setXYZ(i, f(p.getX(i), 0.6) * 0.27, f(p.getY(i), 0.75) * 0.095, f(p.getZ(i), 0.6) * 0.17); }
   g.computeVertexNormals();
-  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), list.length), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
+  const m = new THREE.InstancedMesh(g, gfx ? gfx.material('sack') : new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), list.length), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
   list.forEach(([x, y, z, ry, s], i) => { o.position.set(x, y, z); o.rotation.set((R() - 0.5) * 0.12, ry, (R() - 0.5) * 0.12); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const k = 0.8 + R() * 0.3; m.setColorAt(i, c.setRGB(k, k * 0.98, k * 0.92)); });
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = 'map-sandbags'; return m;
 }

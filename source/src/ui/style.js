@@ -64,7 +64,7 @@ export const CSS = FONT_CSS + units(`
 .p-side.on b{font-size:21u;line-height:.8} .p-side.germany.on b{font-size:17u}
 .p-bar{position:absolute;inset:auto 0 0;height:var(--bar);background:var(--ink);display:flex}
 .p-picks{flex:1;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:.7u 4u;padding-left:3.1u}
-.p-guns{flex-basis:100%;padding-left:1.3u;opacity:.8}
+.ui .p-guns{flex-basis:100%;padding-left:1.3u;opacity:.8}
 .ui .p-go{flex:none;background:var(--paper);color:var(--poland);font:400 5u/1 ${FONTS.poster};padding:0 4u 0 7u;clip-path:polygon(4u 0,100% 0,100% 100%,0 100%);white-space:nowrap}
 .ui-menu[data-side=germany] .p-go{color:var(--germanyDark)}
 .ui .p-go:hover{background:#fff} .ui .p-go:focus-visible{outline-offset:-6px;text-decoration:underline;text-underline-offset:.6u;text-decoration-thickness:.4u}
@@ -150,7 +150,7 @@ export const CSS = FONT_CSS + units(`
   .p-top{flex-direction:column;gap:.6u;top:2u} .p-top nav{gap:1.8u} .p-battles{top:10.4u;gap:1u} .p-date{display:none}
   .p-side.poland:not(.on){top:16.4u} .p-side b{font-size:9u}
   .p-side.on{bottom:calc(var(--bar) + 1.6u)} .p-side.on b{font-size:15u} .p-side.germany.on b{font-size:11.6u}
-  .p-picks{gap:.6u 2u;flex-direction:column;align-items:flex-start;justify-content:center;flex-wrap:nowrap} .p-guns{display:none}
+  .p-picks{gap:.6u 2u;flex-direction:column;align-items:flex-start;justify-content:center;flex-wrap:nowrap} .ui .p-guns{display:none}
   .ui-seg span{font-size:2.3u;padding:.9u 1.1u .7u}
   .ui .p-go{font-size:4u;padding:0 2.4u 0 5.4u}
   .on>.p-man{height:84u} .p-man{height:76u}

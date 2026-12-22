@@ -1,0 +1,210 @@
+// Draws the scene into a texture and adds what a camera would see: darker corners, glow, haze towards the sun, and film grading.
+// Quality "low" skips all of it and draws straight to the screen.
+import * as THREE from 'three';
+
+const LEVELS = { high: { samples: 4, ao: 10, rays: 28 }, medium: { samples: 4, ao: 6, rays: 16 } };
+const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const VIEW = `
+  uniform sampler2D tDepth; uniform vec2 uProj; uniform vec2 uNearFar;
+  float viewZ(float d) { return uNearFar.x * uNearFar.y / ((uNearFar.y - uNearFar.x) * d - uNearFar.y); }
+  vec3 viewPos(vec2 uv) { float z = viewZ(texture2D(tDepth, uv).x); return vec3((uv * 2. - 1.) / uProj * -z, z); }`;
+
+export function createPost(ctx, env) {
+  const { renderer, scene, camera } = ctx;
+  const size = new THREE.Vector2(), sunView = new THREE.Vector3();
+  const quad = new THREE.Mesh(new THREE.BufferGeometry(), null), quadCam = new THREE.Camera();
+  quad.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  quad.geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+  quad.frustumCulled = false;
+
+  const shared = { tDepth: { value: null }, uProj: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() } };
+  const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({
+    vertexShader: VERT, fragmentShader: `varying vec2 vUv;\n${fragmentShader}`, uniforms: { ...shared, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...extra,
+  });
+
+  const ao = pass(`${VIEW}
+    void main() {
+      vec3 p = viewPos(vUv);
+      if (p.z < -70.) { gl_FragColor = vec4(1.); return; }
+      vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+      p += n * .012 * max(1., -p.z * .25);
+      float radius = clamp(-p.z * .12, .25, 1.1), a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      float hit = 0.;
+      for (int i = 0; i < COUNT; i++) {
+        float t = (float(i) + .5) / float(COUNT), r = radius * t * t + .02; a += 2.39996;
+        vec3 q = viewPos(vUv + vec2(cos(a), sin(a)) * r * uProj / -p.z * .5) - p;
+        float l = length(q);
+        hit += max(dot(q / max(l, 1e-4), n) - .12, 0.) * smoothstep(radius * 1.6, radius * .5, l);
+      }
+      float v = clamp(1. - hit * 2.3 / float(COUNT), 0., 1.);
+      gl_FragColor = vec4(mix(v * v, 1., smoothstep(45., 70., -p.z)));
+    }`, {}, { defines: { COUNT: 10 } });
+  const aoBlur = pass(`${VIEW} uniform sampler2D tMap; uniform vec2 uTexel;
+    void main() {
+      float z = viewZ(texture2D(tDepth, vUv).x), sum = 0., w = 0.;
+      for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        vec2 uv = vUv + vec2(x, y) * uTexel;
+        float k = exp(-abs(viewZ(texture2D(tDepth, uv).x) - z) * 12. / max(1., -z * .3)) + 1e-4;
+        sum += texture2D(tMap, uv).r * k; w += k;
+      }
+      gl_FragColor = vec4(sum / w);
+    }`, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
+  const bright = pass(`uniform sampler2D tMap, tGun; uniform float uGun; uniform vec2 uTexel;
+    void main() {
+      vec3 c = vec3(0.);
+      for (int i = 0; i < 4; i++) {
+        vec2 uv = vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * uTexel; vec4 g = texture2D(tGun, uv) * uGun;
+        vec3 s = min(texture2D(tMap, uv).rgb * (1. - min(g.a, 1.)) + g.rgb, vec3(12.)); float l = max(s.r, max(s.g, s.b));
+        c += s * smoothstep(1.1, 2.6, l) / (1. + l * .25);
+      }
+      gl_FragColor = vec4(c * .25, 1.);
+    }`, { tMap: { value: null }, tGun: { value: null }, uGun: { value: 0 }, uTexel: { value: new THREE.Vector2() } });
+  const down = pass(`uniform sampler2D tMap; uniform vec2 uTexel;
+    void main() {
+      vec3 c = texture2D(tMap, vUv).rgb * 4.;
+      for (int i = 0; i < 4; i++) c += texture2D(tMap, vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * uTexel).rgb;
+      gl_FragColor = vec4(c / 8., 1.);
+    }`, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
+  const up = pass(`uniform sampler2D tMap, tFine; uniform vec2 uTexel;
+    void main() {
+      vec3 c = vec3(0.);
+      for (int i = 0; i < 4; i++) { vec2 d = vec2(i & 1, i >> 1) * 2. - 1.; c += texture2D(tMap, vUv + d * uTexel).rgb * 2. + texture2D(tMap, vUv + (i < 2 ? vec2(d.x, 0.) : vec2(0., d.x)) * 2. * uTexel).rgb; }
+      gl_FragColor = vec4(texture2D(tFine, vUv).rgb + c / 12., 1.);
+    }`, { tMap: { value: null }, tFine: { value: null }, uTexel: { value: new THREE.Vector2() } });
+  const rays = pass(`${VIEW} uniform vec3 uSun;
+    void main() {
+      vec2 d = (uSun.xy - vUv) / float(COUNT) * .8, uv = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); float s = 0.;
+      for (int i = 0; i < COUNT; i++) { s += step(.99999, texture2D(tDepth, uv).x) * (1. - float(i) / float(COUNT)); uv += d; }
+      gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
+    }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
+  const final = pass(`${VIEW}
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun; uniform float uGun; uniform vec3 uSunView, uSun; uniform float uFog, uTime; uniform vec2 uTexel;
+    void main() {
+      vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
+      vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
+      c = max(c + clamp((c - near * .25) * .22, -.06, .06), 0.);
+      float open = texture2D(tAo, vUv).r, l = dot(c, vec3(.3, .6, .1));
+      c *= mix(vec3(1.), mix(vec3(open), vec3(1.), .25 * smoothstep(.3, 1.2, l)), step(-uNearFar.y * .98, p.z));
+      float s = max(dot(v, uSunView), 0.), far = 1. - exp(-pow(-p.z * uFog, 2.));
+      c += vec3(1., .74, .46) * (pow(s, 6.) * .3 + pow(s, 40.) * .35) * min(far, .8) * step(-uNearFar.y * .98, p.z);
+      c += vec3(1., .82, .58) * texture2D(tRays, vUv).r * pow(s, 5.) * .32;
+      vec4 gun = texture2D(tGun, vUv) * uGun;
+      c = c * (1. - min(gun.a, 1.)) + gun.rgb;
+      c += texture2D(tBloom, vUv).rgb * .16;
+      gl_FragColor = vec4(c, 1.);
+      #include <tonemapping_fragment>
+      vec3 g = gl_FragColor.rgb; float k = dot(g, vec3(.3, .59, .11));
+      g = mix(vec3(k), g, .94);
+      g = mix(g, g * smoothstep(-.12, .6, g), .45);
+      g = mix(g * vec3(.95, 1., 1.05), g * vec3(1.05, 1.01, .93), smoothstep(.04, .5, k));
+      gl_FragColor.rgb = max(g, 0.);
+      #include <colorspace_fragment>
+      float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
+      gl_FragColor.rgb += n * .022;
+    }`, {
+    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, uGun: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
+    uFog: { value: 0 }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
+  }, { toneMapped: true });
+
+  let level = null, targets = null;
+  const target = (w, h, opts = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...opts });
+  function dispose() {
+    if (!targets) return;
+    for (const t of [targets.main, targets.gun, targets.ao, targets.aoBlur, targets.rays, ...targets.down, ...targets.up]) t.dispose();
+    targets.main.depthTexture.dispose();
+    targets = null;
+  }
+  function build(w, h) {
+    dispose();
+    const main = target(w, h, { depthBuffer: true, samples: level.samples });
+    main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    const byte = { type: THREE.UnsignedByteType, format: THREE.RedFormat }, steps = [4, 8, 16, 32, 64];
+    targets = {
+      w, h, main, gun: target(w, h, { depthBuffer: true, samples: level.samples }), ao: target(w / 2, h / 2, byte), aoBlur: target(w / 2, h / 2, byte), rays: target(w / 4, h / 4, byte),
+      down: steps.map((s) => target(w / s, h / s)), up: steps.slice(0, -1).map((s) => target(w / s, h / s)),
+    };
+  }
+  function draw(material, to) {
+    quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(quad, quadCam);
+  }
+  // The gun hangs off the camera and wipes the depth of the world behind it, which the effects still need.
+  // So the world and the gun are drawn into separate textures and put together at the end.
+  const hidden = [];
+  function hide(list, keep) {
+    for (const o of list) if (o.visible && !o.isLight && o !== keep) { o.visible = false; hidden.push(o); }
+  }
+  function show() { while (hidden.length) hidden.pop().visible = true; }
+  function drawWorldAndGun(t) {
+    const holding = camera.children.some((o) => o.visible && !o.isLight);
+    hide(camera.children);
+    renderer.setRenderTarget(t.main);
+    renderer.render(scene, camera);
+    show();
+    if (!holding) return 0;
+    const { background } = scene, shadows = renderer.shadowMap.autoUpdate, alpha = renderer.getClearAlpha();
+    hide(scene.children, camera);
+    scene.background = null;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setClearAlpha(0);
+    renderer.setRenderTarget(t.gun);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.setClearAlpha(alpha);
+    renderer.shadowMap.autoUpdate = shadows;
+    scene.background = background;
+    show();
+    return 1;
+  }
+  const texel = (u, t) => u.uTexel.value.set(1 / t.width, 1 / t.height);
+
+  function render() {
+    level = LEVELS[ctx.settings.quality];
+    if (!level) { dispose(); renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    renderer.getDrawingBufferSize(size);
+    if (!targets || targets.w !== size.x || targets.h !== size.y || targets.main.samples !== level.samples) build(size.x, size.y);
+    if (ao.defines.COUNT !== level.ao) {
+      ao.defines.COUNT = level.ao; rays.defines.COUNT = level.rays;
+      ao.needsUpdate = rays.needsUpdate = true;
+    }
+    const t = targets, auto = renderer.info.autoReset;
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    const gun = drawWorldAndGun(t);
+    bright.uniforms.tGun.value = final.uniforms.tGun.value = t.gun.texture;
+    bright.uniforms.uGun.value = final.uniforms.uGun.value = gun;
+
+    shared.tDepth.value = t.main.depthTexture;
+    shared.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
+    shared.uNearFar.value.set(camera.near, camera.far);
+    sunView.copy(env.sunDir).transformDirection(camera.matrixWorldInverse);
+    const ahead = THREE.MathUtils.smoothstep(-sunView.z, 0.15, 0.5);
+    rays.uniforms.uSun.value.set((sunView.x / -sunView.z) * shared.uProj.value.x * 0.5 + 0.5, (sunView.y / -sunView.z) * shared.uProj.value.y * 0.5 + 0.5, ahead);
+
+    draw(ao, t.ao);
+    aoBlur.uniforms.tMap.value = t.ao.texture; texel(aoBlur.uniforms, t.ao);
+    draw(aoBlur, t.aoBlur);
+    if (ahead > 0) draw(rays, t.rays);
+    else { renderer.setRenderTarget(t.rays); renderer.clear(); }
+
+    bright.uniforms.tMap.value = t.main.texture; texel(bright.uniforms, t.main);
+    draw(bright, t.down[0]);
+    for (let i = 1; i < t.down.length; i++) {
+      down.uniforms.tMap.value = t.down[i - 1].texture; texel(down.uniforms, t.down[i - 1]);
+      draw(down, t.down[i]);
+    }
+    let last = t.down.at(-1);
+    for (let i = t.up.length - 1; i >= 0; i--) {
+      up.uniforms.tMap.value = last.texture; up.uniforms.tFine.value = t.down[i].texture; texel(up.uniforms, last);
+      draw(up, t.up[i]);
+      last = t.up[i];
+    }
+    const f = final.uniforms;
+    f.tMap.value = t.main.texture; f.tAo.value = t.aoBlur.texture; f.tBloom.value = last.texture; f.tRays.value = t.rays.texture;
+    f.uFog.value = scene.fog?.density || 0; f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
+    draw(final, null);
+    renderer.info.autoReset = auto;
+  }
+  return { render };
+}

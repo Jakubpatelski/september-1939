@@ -39,7 +39,13 @@ async function boot() {
   ctx.input = createInput(ctx, canvas, { noLock: query.has('nolock') });
   ctx.physics = createPhysics(ctx);
   ctx.player = createPlayer(ctx);
+  // The photo-scanned look. ?gfx=old turns it off; if it cannot load, the game uses the painted look.
+  if (query.get('gfx') !== 'old') {
+    try { ctx.gfx = await (await import('./gfx/index.js')).loadGraphics(ctx); } catch (err) { console.error('[gfx] not loaded:', err); }
+  }
   const env = createEnvironment(ctx);
+  const post = ctx.gfx?.createPost(env);
+  const draw = post ? post.render : () => renderer.render(scene, camera);
   ctx.environment = env;
   const mouseHint = createMouseHint(ctx);
 
@@ -96,11 +102,11 @@ async function boot() {
     last = now;
     step(Math.min(0.05, Math.max(0, real)));
     env.watch(real);
-    renderer.render(scene, camera);
+    draw();
   }
   // Tests stop the loop and step the clock themselves.
   ctx.step = (dt = 1 / 60, count = 1) => { for (let i = 0; i < count; i++) step(dt); };
-  ctx.render = () => renderer.render(scene, camera);
+  ctx.render = draw;
   ctx.setLoop = (on) => { last = performance.now(); renderer.setAnimationLoop(on ? frame : null); };
 
   step(0);

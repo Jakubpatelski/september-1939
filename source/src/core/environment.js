@@ -10,7 +10,7 @@ const QUALITY = {
 export function createEnvironment(ctx) {
   const { THREE, scene, renderer } = ctx;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = ctx.gfx ? 1.15 : 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -19,10 +19,11 @@ export function createEnvironment(ctx) {
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { sun: { value: sunDir }, haze: { value: haze } },
+    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: ctx.gfx?.sky || null } },
+    defines: ctx.gfx ? { PHOTO: 1 } : {},
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: `
-      varying vec3 d; uniform vec3 sun; uniform vec3 haze;
+      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo;
       float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -38,6 +39,10 @@ export function createEnvironment(ctx) {
         vec3 lit = mix(vec3(.40,.41,.44), vec3(1.,.93,.82), clamp(.62 + (n-m)*3.2, 0., 1.));
         lit += vec3(1.,.8,.55)*pow(s,10.)*.35;
         col = mix(col, lit, c*.88*smoothstep(0.,.16,h));
+        #ifdef PHOTO
+        float turn = fract((atan(v.z, v.x) - atan(sun.z, sun.x)) / 6.28318 + .5);
+        col = textureLod(photo, vec2(turn, asin(h) / 1.5708), 0.).rgb * 6. * .85;
+        #endif
         col = mix(col, haze, exp(-h*9.));
         float a = atan(v.x, v.z);
         float smoke = 0.;
@@ -46,6 +51,9 @@ export function createEnvironment(ctx) {
           smoke += exp(-x*x/(w*w)) * smoothstep(.42,.05,h) * smoothstep(-.02,.03,v.y); }
         col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*.55);
         col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-c*.6);
+        #ifdef PHOTO
+        col *= 1. + (hash(gl_FragCoord.xy + v.xy * 91.) - .5) * .02; // hides steps in the smooth sky
+        #endif
         gl_FragColor = vec4(col, 1.);
       }`,
   });
@@ -57,14 +65,14 @@ export function createEnvironment(ctx) {
   scene.background = cube.texture;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromCubemap(cube.texture).texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = ctx.gfx ? 0.85 : 0.55;
   pmrem.dispose();
   sky.geometry.dispose();
   skyMat.dispose();
 
   scene.fog = new THREE.FogExp2(HAZE, 0.0052);
 
-  const hemi = new THREE.HemisphereLight(0xb8c8d8, 0x6b5a3e, 0.55);
+  const hemi = new THREE.HemisphereLight(0xb8c8d8, 0x6b5a3e, ctx.gfx ? 0.75 : 0.55);
   const sun = new THREE.DirectionalLight(0xffdfb0, 3.4);
   sun.castShadow = true;
   sun.shadow.bias = -0.0004;

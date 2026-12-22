@@ -1,0 +1,19 @@
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const R=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});R.setClearColor(0,0);
+window.load=async(u)=>{const g=await new GLTFLoader().loadAsync(u);window.root=g.scene;root.updateMatrixWorld(true);const o=[];root.traverse(m=>{if(m.isMesh){const b=new THREE.Box3().setFromObject(m);o.push([m.name,b.min.toArray().map(v=>+v.toFixed(2)),b.max.toArray().map(v=>+v.toFixed(2))])}});return o};
+// view: {show:regex, c:[x,y,z], w,h (metres), W,H px, r: sphere clip, dir:[x,y,z], key, ao}
+window.bake=(v)=>{R.setPixelRatio(1);R.setSize(v.W,v.H);const s=new THREE.Scene(),re=new RegExp(v.show||'.');s.add(root);
+ root.traverse(m=>{if(!m.isMesh)return;m.visible=re.test(m.name);if(v.spread&&m.visible&&v.spread[m.name]){const [x]=v.spread[m.name];const b=new THREE.Box3().setFromObject(m);m.position.x+=x-(b.min.x+b.max.x)/2;m.position.z-=(b.min.z+b.max.z)/2;m.updateMatrixWorld(true)}
+  if(!m.userData.u){const map=m.material.map;m.userData.u=1;m.material=new THREE.ShaderMaterial({side:2,uniforms:{map:{value:map},c:{value:new THREE.Vector3()},r:{value:0},key:{value:0},d:{value:new THREE.Vector3()},ao:{value:0}},
+   vertexShader:'varying vec2 u;varying vec3 w,n;void main(){u=uv;w=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+   fragmentShader:`uniform sampler2D map;uniform vec3 c,d;uniform float r,key,ao;varying vec2 u;varying vec3 w,n;
+    void main(){vec4 t=texture2D(map,u);float m=max(t.r,max(t.g,t.b));if(key>0.&&m<key)discard;vec3 q=w-c;float a=atan(dot(q,normalize(cross(d,vec3(0,1,0)))),q.y);
+    if(r>0.&&length(q)>r*(.84+.09*sin(a*5.+1.)+.07*sin(a*11.)))discard;
+    float k=r>0.?mix(1.-ao,1.,smoothstep(-r,r*.8,dot(q,d))):1.; k*=.86+.14*abs(normalize(n).y);
+    gl_FragColor=vec4(pow(t.rgb*k,vec3(1./2.2)),1.);}`})}
+  const U=m.material.uniforms;U.c.value.set(...v.c);U.r.value=v.r||0;U.key.value=v.key||0;U.ao.value=v.ao||0;U.d.value.set(...(v.dir||[0,0,1])).normalize()});
+ const d=new THREE.Vector3(...(v.dir||[0,0,1])).normalize(),k=new THREE.OrthographicCamera(-v.w/2,v.w/2,v.h/2,-v.h/2,.01,200);k.position.set(...v.c).addScaledVector(d,100);k.lookAt(...v.c);R.render(s,k);return R.domElement.toDataURL('image/png')};
+window.ok=1;
+</script>
