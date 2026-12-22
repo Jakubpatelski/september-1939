@@ -104,13 +104,15 @@ export function create(ctx) {
   });
   map.append(sheet, marks, ...sides);
   map.setAttribute('role', 'radiogroup'); map.setAttribute('aria-label', 'Side');
+  const film = button('ui-act', 'Watch the intro', () => ctx.events.emit('intro:play', {}));
+  film.hidden = true; // shown from update(): the intro part is created after this one
   const menu = el('div', 'ui-screen ui-menu',
     el('div', 'ui-sheet',
       el('header', '', el('h1', 'ui-title', 'II World War'), el('p', 'ui-sub', 'Mokra, Poland, 1 September 1939. Choose your side on the map.')),
       briefing, kitPick,
       segmented('Difficulty', 'ui-level', LEVELS, () => pick.difficulty, (v) => { pick.difficulty = v; }),
       button('ui-go', 'Start battle', start),
-      el('div', '', controls(), settings())),
+      el('div', '', film, controls(), settings())),
     map);
   // No <form>: sandboxed previews block form submission. Enter on a choice still starts the battle.
   menu.onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat && e.target.type === 'radio') { e.preventDefault(); start(); } };
@@ -179,6 +181,15 @@ export function create(ctx) {
   events.on('game:resume', () => show('playing'));
   events.on('game:quit', () => show('menu'));
   events.on('game:end', finish);
+  events.on('intro:done', ({ side } = {}) => {
+    if (Object.hasOwn(SIDES, side ?? '')) {
+      pick.side = side;
+      map.querySelector(`input[value="${side}"]`).checked = true;
+      pencil(); brief();
+    }
+    // The film hides this layer, and hidden elements cannot take focus, so wait a frame.
+    requestAnimationFrame(() => { if (shown === 'menu') menu.querySelector('.ui-go').focus({ preventScroll: true }); });
+  });
 
   const paint = () => drawSheet(sheet);
   paint(); document.fonts?.load('500 17px Poltawski', 'Młyn').then(paint, () => {});
@@ -188,6 +199,7 @@ export function create(ctx) {
     root, show, announce: hud.announce,
     // ctx.state is the truth: catch any change that came without an event.
     update(dt) {
+      if (shown === 'menu' && film.hidden === !!ctx.intro) film.hidden = !ctx.intro;
       if (ctx.state && ctx.state !== shown && !(ctx.state === 'ended')) show(ctx.state);
       if (shown === 'playing') hud.update(dt);
     },

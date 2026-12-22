@@ -16,6 +16,7 @@ const PARTS = {
   ai: () => import('./ai/index.js'),
   missions: () => import('./missions/index.js'),
   ui: () => import('./ui/index.js'),
+  intro: () => import('./intro/index.js'),
 };
 const UPDATE_ORDER = ['map', 'weapons', 'ai', 'missions', 'models', 'fx'];
 
@@ -76,6 +77,8 @@ async function boot() {
       if (ctx.input.wasPressed('pause')) ctx.events.emit('game:pause');
       guard('player', () => ctx.player.update(dt));
       for (const name of UPDATE_ORDER) if (ctx[name]?.update) guard(name, () => ctx[name].update(dt));
+    } else if (ctx.state === 'menu' && ctx.intro?.active) {
+      guard('intro', () => ctx.intro.update(dt)); // the film moves the camera itself
     } else if (ctx.state === 'menu') {
       menuTime += dt;
       const a = menuTime * 0.025 + 0.6;
@@ -108,6 +111,7 @@ async function boot() {
   renderer.compile(scene, camera);
   for (const m of warm) m.removeFromParent();
   if (!query.has('manual')) ctx.setLoop(true);
+  if (!['auto', 'only', 'nointro'].some((k) => query.has(k))) guard('intro', () => ctx.intro?.open());
   document.getElementById('boot').classList.add('done');
   ctx.ready = true;
 
