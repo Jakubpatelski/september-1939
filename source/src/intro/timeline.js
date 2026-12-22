@@ -29,16 +29,17 @@ export const LINES = [
   ['h3', 144.4, 2.76, 'would you change the course of history?'],
 ];
 
-// Shells landing: [time, x, z, loudness]
-export const SHELLS = [[17.6, 26, 58, 0.6], [20.9, -12, 66, 0.9], [22.3, 9, 78, 0.8], [23.6, -27, 74, 0.8], [25.6, -9, 52, 1], [27.9, 14, 57, 0.8], [29.6, -34, 60, 0.6]];
-// The anti-tank hit that sets a tank on fire.
-export const TANK_HIT = 26.4;
-
-// Rifle fire from the trench and from the attackers: [time, side, index of the soldier].
-export const SHOTS = (() => {
-  const out = []; let s = 1939;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 8; i++) for (let t = 18.3 + r() * 2.4; t < 32; t += 2.1 + r() * 1.6) out.push([t, 'poland', i]);
-  for (let i = 0; i < 10; i++) for (let t = 20.4 + r() * 3; t < 31; t += 2.4 + r() * 2.6) out.push([t, 'germany', i]);
-  return out.sort((a, b) => a[0] - b[0]);
-})();
+// The photographs: [picture, from, to, start frame, end frame, caption, what is above it]. A frame is [centre x, centre y, zoom],
+// with 0 to 1 across the picture; zoom 1 fills the screen. Every caption says only what the source says.
+export const PHOTOS = [
+  ['wielun_air', 0.5, 9.0, [0.5, 0.5, 1.0], [0.52, 0.46, 1.14], 'Wieluń, Poland, after the German bombing of 1 September 1939'],
+  ['heinkel', 8.4, 12.2, [0.5, 0.42, 1.0], [0.5, 0.56, 1.08], 'A German bomber over Warsaw, September 1939', 800],
+  ['wielun_centre', 11.5, 16.6, [0.46, 0.5, 1.18], [0.54, 0.52, 1.02], 'The centre of Wieluń, 1939'],
+  ['train', 16.0, 21.0, [0.5, 0.5, 1.0], [0.52, 0.55, 1.1], 'A car of the armoured train Śmiały, which fought at Mokra'],
+  ['infantry', 20.4, 25.9, [0.5, 0.42, 1.02], [0.5, 0.5, 1.16], 'Polish infantry, 1939'],
+  ['graves', 25.4, 33.0, [0.5, 0.48, 1.0], [0.7, 0.45, 1.4], 'Miedźno, next to Mokra: graves of soldiers who fell in the battle'],
+  ['gate', 77.2, 82.2, [0.5, 0.5, 1.0], [0.5, 0.4, 1.12], 'Auschwitz-Birkenau from the inside, photographed after liberation in 1945'],
+  ['keitel', 120.6, 126.4, [0.5, 0.42, 1.0], [0.5, 0.4, 1.1], 'Berlin, 8 May 1945: the German surrender is signed'],
+  ['oldtown', 125.8, 136.2, [0.46, 0.5, 1.0], [0.52, 0.48, 1.18], 'The Old Town of Warsaw, 1945'],
+  ['mokra', 135.4, 999, [0.5, 0.4, 1.0], [0.5, 0.36, 1.1], 'Mokra: the monument to the battle', 1240],
+];

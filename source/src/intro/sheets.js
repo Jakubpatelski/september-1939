@@ -9,7 +9,7 @@ const between = (t, a, b, fade = 0.7) => Math.min(ease((t - a) / fade), ease((b 
 const mix = (a, b, k) => a + (b - a) * k;
 
 // Map camera: [time, x, y, zoom, where the point sits across the frame]
-const CAM = [[31, 1220, 730, 0.95, 0.5], [34, 1235, 735, 1.02, 0.5], [44, 1275, 745, 1.12, 0.5], [47.4, 1215, 760, 1.9, 0.6], [53, 1215, 800, 2.35, 0.68], [61, 1200, 832, 2.5, 0.68], [75, 1204, 834, 2.56, 0.68], [79, 1262, 805, 2.35, 0.5], [92, 1262, 805, 2.5, 0.5]];
+const CAM = [[31, 1220, 730, 0.95, 0.5], [34, 1235, 735, 1.02, 0.5], [44, 1275, 745, 1.12, 0.5], [47.4, 1215, 760, 1.9, 0.66], [53, 1215, 800, 2.35, 0.77], [61, 1200, 832, 2.5, 0.77], [75, 1204, 834, 2.56, 0.77], [79, 1262, 805, 2.35, 0.5], [92, 1262, 805, 2.5, 0.5]];
 
 // Pencil arrows, in map units.
 const ATTACK = [
@@ -133,7 +133,7 @@ export function createSheets() {
     c.save(); c.fillStyle = c.createPattern(grain, 'repeat'); c.globalCompositeOperation = 'multiply'; c.fillRect(-w, -h, w * 3, h * 3); c.restore();
     // The left side darkens under Pilecki's story; later the whole map goes dark.
     const panel = between(t, 46.8, 76, 1.6);
-    if (panel > 0) { const g = c.createLinearGradient(260, 0, 900, 0); g.addColorStop(0, 'rgba(24,32,28,.97)'); g.addColorStop(1, 'rgba(24,32,28,0)'); c.globalAlpha = panel; c.fillStyle = g; c.fillRect(-w, -h, w * 3, h * 3); c.globalAlpha = 1; }
+    if (panel > 0) { const g = c.createLinearGradient(700, 0, 1130, 0); g.addColorStop(0, 'rgba(24,32,28,.97)'); g.addColorStop(1, 'rgba(24,32,28,0)'); c.globalAlpha = panel; c.fillStyle = g; c.fillRect(-w, -h, w * 3, h * 3); c.globalAlpha = 1; }
     if (night > 0) { c.fillStyle = `rgba(9,12,12,${0.86 * night + 0.14 * ease((t - 87) / 2)})`; c.fillRect(-w, -h, w * 3, h * 3); }
 
     if (night > 0) {
@@ -153,16 +153,17 @@ export function createSheets() {
     const note = (from, to, title, sub) => { const k = between(t, from, to, 0.5); text(c, title, 84, 158, 58, { color: INK, alpha: k, halo: '#c4cfc4' }); text(c, sub, 86, 196, 26, { font: SANS, weight: 600, color: INK, alpha: k, halo: '#c4cfc4' }); };
     note(32, 34, '1 September 1939', 'Germany attacks from three sides'); note(34.2, 39.4, '17 September 1939', 'The Soviet Union attacks from the east'); note(39.8, 46.2, '6 October 1939', 'The last large Polish unit stops fighting');
     if (panel > 0) {
-      text(c, 'Witold Pilecki', 118, 262, 74, { alpha: between(t, 48.4, 75.6) });
-      text(c, 'Cavalry officer, 1901–1948', 120, 304, 27, { font: SANS, weight: 400, color: DIM, alpha: between(t, 49.4, 75.6) });
-      const row = (at, y, when, what) => { const k = between(t, at, 75.6); text(c, when, 120, y, 27, { font: SANS, weight: 600, alpha: k }); what.forEach((s, i) => text(c, s, 120, y + 33 + i * 31, 27, { font: SANS, weight: 400, alpha: k, color: '#cfd3c4' })); };
-      row(55, 384, 'September 1940', ['Lets himself be arrested in Warsaw']); row(65.4, 482, 'Prisoner 4859', ['Organises resistance inside the camp']); row(71.2, 580, 'April 1943', ['Escapes. Fights again in the Warsaw', 'Uprising of 1944. Executed in 1948 by', 'Poland’s communist rulers.']);
+      const X = 470; // his photographs stand to the left of this
+      text(c, 'Witold Pilecki', X, 178, 66, { alpha: between(t, 48.4, 75.6) });
+      text(c, 'Cavalry officer, 1901–1948', X + 2, 218, 27, { font: SANS, weight: 400, color: DIM, alpha: between(t, 49.4, 75.6) });
+      const row = (at, y, when, what) => { const k = between(t, at, 75.6); text(c, when, X + 2, y, 27, { font: SANS, weight: 600, alpha: k }); what.forEach((s, i) => text(c, s, X + 2, y + 33 + i * 31, 27, { font: SANS, weight: 400, alpha: k, color: '#cfd3c4' })); };
+      row(55, 296, 'September 1940', ['Lets himself be arrested in Warsaw']); row(65.4, 394, 'Prisoner 4859', ['Organises resistance inside the camp']); row(71.2, 492, 'April 1943', ['Escapes. Fights again in the', 'Warsaw Uprising of 1944.', 'Executed in 1948 by Poland’s', 'communist rulers.']);
     }
   }
 
   function lights(c, t, w, h, unit, clear) {
-    if (!clear) { c.fillStyle = `rgba(9,12,12,${1 - ease((t - 133) / 3.4)})`; c.fillRect(-w, -h, w * 3, h * 3); }
-    const dim = 1 - 0.62 * ease((t - 119.6) / 1.8), out = ease((t - 129.8) / 5);
+    if (!clear) { c.fillStyle = 'rgb(9,12,12)'; c.fillRect(-w, -h, w * 3, h * 3); }
+    const dim = 1, out = ease((t - 117.6) / 3.6);
     // Start close to a single light, then step back.
     const back = ease((t - 90.6) / 4.6), z = Math.exp(mix(Math.log(16), 0, back)), fx = first.x + (800 - mix(800, first.x, back)) / z, fy = first.y + (440 - mix(440, first.y, back)) / z; // the first light stays in view all the way
     const X = (x) => 800 + (x - fx) * z, Y = (y) => 440 + (y - fy) * z, size = (z > 1.01 ? 5.4 * z ** 0.72 : 5.4) * 2.1;
@@ -187,7 +188,7 @@ export function createSheets() {
     c.restore();
 
     text(c, 'Each light is 1,000 people', 860, 452, 40, { alpha: between(t, 89, 92, 0.6) });
-    const until = 119.6;
+    const until = 118.6;
     BANDS.forEach((b, i) => {
       const k = between(t, b.at + (i ? 0.2 : 1.8), until);
       if (b.low === undefined) { text(c, b.count, b.x, 200, i ? 38 : 58, { alpha: k }); text(c, b.name, b.x, 238, 27, { font: SANS, weight: 400, alpha: k, color: '#cfd3c4' }); }
@@ -199,22 +200,24 @@ export function createSheets() {
     });
     const pl = BANDS[0].x + 51 * CELL; text(c, 'Almost 3,000,000 were citizens of Poland', pl, 742, 27, { font: SANS, weight: 600, alpha: between(t, 97.2, until), color: GOLD });
 
-    const big = (from, to, title, sub) => { const k = between(t, from, to, 0.9); if (k <= 0) return; const g = c.createRadialGradient(800, 430, 40, 800, 430, 620); g.addColorStop(0, `rgba(9,12,12,${0.82 * k})`); g.addColorStop(1, 'rgba(9,12,12,0)'); c.fillStyle = g; c.fillRect(0, 90, 1600, 720); text(c, title, 800, 440, 104, { alpha: k, align: 'center' }); text(c, sub, 800, 496, 32, { font: SANS, weight: 400, alpha: k, align: 'center', color: '#cfd3c4' }); };
-    big(121.4, 126, '8 May 1945', 'Germany surrenders'); big(126.3, 130.3, '1939–1945', 'Almost six years of war in Europe'); big(130.8, 135.2, '60,000,000', 'people dead around the world, most of them civilians');
   }
 
-  // Draws the frame for time t over the 3D view. c is scaled so that the 1600 x 900 frame sits in the middle.
-  return function draw(c, t, w, h, unit) {
-    if (t < 33 || t > 133) { // first light: a cold sky, a warm horizon
-      const k = t > 100 ? 0.8 : 1 - 0.55 * ease((t - 9) / 14), g = c.createLinearGradient(0, 60, 0, 840);
-      g.addColorStop(0, `rgba(14,22,44,${0.62 * k})`); g.addColorStop(0.42, `rgba(120,66,40,${0.26 * k})`); g.addColorStop(0.56, `rgba(150,84,44,${0.24 * k})`); g.addColorStop(1, `rgba(10,12,18,${0.56 * k})`);
-      c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900);
-    }
+  function endOfWar(c, t, w) {
+    const big = (from, to, title, sub) => { const k = between(t, from, to, 0.9); if (k <= 0) return; const g = c.createRadialGradient(800, 430, 40, 800, 430, 620); g.addColorStop(0, `rgba(9,12,12,${0.72 * k})`); g.addColorStop(1, 'rgba(9,12,12,0)'); c.fillStyle = `rgba(9,12,12,${0.34 * k})`; c.fillRect(-w, 0, w * 3, 900); c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900); text(c, title, 800, 440, 104, { alpha: k, align: 'center' }); text(c, sub, 800, 496, 32, { font: SANS, weight: 400, alpha: k, align: 'center' }); };
+    big(121.4, 126, '8 May 1945', 'Germany surrenders'); big(126.3, 130.3, '1939–1945', 'Almost six years of war in Europe'); big(130.8, 135.8, '60,000,000', 'people dead around the world, most of them civilians');
+  }
+
+  // Draws the frame for time t over the photographs. c is scaled so that the 1600 x 900 frame sits in the middle.
+  return function draw(c, t, w, h, unit, photos) {
+    photos.wall(c, t, w);
     if (t < 9.2) {
-      const k = between(t, 4.2, 9, 0.9); text(c, '1 September 1939', 118, 640, 84, { alpha: k }); text(c, 'Mokra, Poland. First light.', 121, 688, 30, { font: SANS, weight: 400, alpha: k });
+      const k = between(t, 2.6, 8.4, 0.9), g = c.createLinearGradient(0, 0, 1350, 0); g.addColorStop(0, `rgba(8,11,10,${0.86 * k})`); g.addColorStop(0.55, `rgba(8,11,10,${0.66 * k})`); g.addColorStop(1, 'rgba(8,11,10,0)');
+      c.fillStyle = g; c.fillRect(-w, 0, w * 3, 900); text(c, '1 September 1939', 118, 640, 84, { alpha: k }); text(c, 'The first day of the Second World War in Europe', 121, 688, 30, { font: SANS, weight: 400, alpha: k });
     }
     if (t > 31.4 && t < 89.4) { const k = ease((t - 31.6) / 1.1); c.save(); if (k < 1) { const layer = buffer(c.canvas); const g = layer.getContext('2d'); g.setTransform(c.getTransform()); map(g, t, w, h, unit); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = k; c.drawImage(layer, 0, 0); c.restore(); } else map(c, t, w, h, unit); c.restore(); }
-    if (t > 87.4 && t < 137) lights(c, t, w, h, unit, t < 89.4);
+    photos.portraits(c, t); photos.cutaway(c, t, w);
+    if (t > 87.4 && t < 122) lights(c, t, w, h, unit, t < 89.4);
+    if (t > 120) { photos.late(c, t, w); endOfWar(c, t, w); }
   };
   function buffer(like) { buffer.c ??= document.createElement('canvas'); if (buffer.c.width !== like.width || buffer.c.height !== like.height) { buffer.c.width = like.width; buffer.c.height = like.height; } else buffer.c.getContext('2d').clearRect(0, 0, 1e5, 1e5); return buffer.c; }
 }
