@@ -1,0 +1,12 @@
+# September 1939
+
+A first-person shooter for the browser, set at the Battle of Mokra on 1 September 1939. Play as Poland and defend the village, or as Germany and attack it.
+
+**Play:** https://jakubpatelski.github.io/september-1939/
+
+![Screenshot](screenshot.jpg)
+
+- `index.html` is the finished game in one file. GitHub Pages serves it.
+- `source/` is the code it is built from. To rebuild, run this from a folder where esbuild is installed (`npm i esbuild`): `node source/tools/build.mjs index.html`
+
+Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`) and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).

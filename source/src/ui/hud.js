@@ -1,0 +1,331 @@
+import { MAP, contourPath } from './staffmap.js';
+
+const NAMES = { kar98k: 'Karabiner 98k', mp38: 'MP 38', mg34: 'MG 34', p08: 'Pistole 08', stielhandgranate: 'Stielhandgranate',
+  wz29: 'Karabinek wz. 29', mors: 'Mors wz. 39', wz28: 'Browning wz. 28', vis35: 'Vis wz. 35', wz33: 'Granat wz. 33' };
+const GRENADES = new Set(['stielhandgranate', 'wz33']);
+const SIZE = 190, RANGE = 60; // minimap: css pixels across, metres from centre to edge
+
+export const el = (tag, cls, ...kids) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids.filter((k) => k != null));
+  return e;
+};
+const text = (node, value) => { value = String(value); if (node.__t !== value) { node.__t = value; node.textContent = value; } };
+export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+export function createHud(ctx) {
+  const now = () => performance.now() / 1000;
+  const weaponName = (id) => ctx.weapons?.DEFS?.[id]?.name || NAMES[id] || id;
+  const isMe = (a) => !!a && (a === ctx.player || (a.id != null && a.id === ctx.player?.id));
+  const isOwn = (a) => a?.side === ctx.side;
+  const svg = (html, cls) => { const t = document.createElement('template'); t.innerHTML = `<svg class="${cls || ''}" ${html}</svg>`; return t.content.firstChild; };
+
+  const hurt = el('div', 'ui-hurt');
+  const goals = el('div'); goals.style.cssText = 'inset:0';
+  const cross = el('div', 'ui-cross', el('i'), el('i'), el('i'), el('i'));
+  const hit = svg('viewBox="0 0 44 44"><path d="M6 6l9 9M38 6l-9 9M6 38l9-9M38 38l-9-9"/>', 'ui-hit');
+  const froms = Array.from({ length: 4 }, () => {
+    const e = el('div', 'ui-from', svg('viewBox="0 0 180 60"><path d="M20 52A170 170 0 0 1 160 52L150 40A190 190 0 0 0 30 40Z" fill="#d8392b" stroke="#0006"/>'));
+    e.life = 0; return e;
+  });
+  const canvas = el('canvas'); canvas.setAttribute('aria-label', 'Minimap');
+  const hpText = el('b'), hpFill = el('i'), hpRow = el('div', 'ui-health', hpText, el('div', 'ui-bar', hpFill));
+  hpRow.setAttribute('aria-label', 'Health');
+  const status = el('div', 'ui-status', canvas, hpRow);
+  const rounds = el('div', 'ui-rounds'), ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), slots = el('div', 'ui-slots');
+  const arms = el('div', 'ui-arms', rounds, el('div', 'ui-count', ammo, reserve), gun, slots);
+  const orders = el('div', 'ui-orders');
+  const own = el('span', 'own'), time = el('time'), foe = el('span', 'foe');
+  const clockRow = el('div', 'ui-clock', own, time, foe);
+  const feed = el('div', 'ui-feed'), note = el('div', 'ui-note'), hint = el('div', 'ui-hint');
+  note.setAttribute('role', 'status');
+  const noteText = el('span'), noteSub = el('small'); note.append(noteText, noteSub);
+  const nade = el('div', 'ui-nade', el('b', '', 'Grenade'), el('i'));
+  const deadLine = el('p'), deadWait = el('p'), dead = el('div', 'ui-dead', el('h2', '', 'You were killed'), deadLine, deadWait);
+  const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, hint, nade, dead);
+  root.hidden = true;
+
+  let stats, spread, hitLife, noteUntil, hurtFlash, seen, lastWeapon, deadAt, roundsKey, slotsKey, ordersKey, base, baseTries, rows, marks, maxAmmo;
+  function reset() {
+    stats = { kills: 0, headshots: 0, shots: 0, hits: 0, deaths: 0, seconds: 0 };
+    spread = 0; hitLife = 0; noteUntil = 0; hurtFlash = 0; deadAt = 0;
+    seen = new Map(); lastWeapon = new Map(); maxAmmo = {};
+    roundsKey = slotsKey = ordersKey = ''; base = null; baseTries = 0; rows = []; marks = new Map();
+    goals.replaceChildren(); orders.replaceChildren(); feed.replaceChildren();
+    froms.forEach((f) => { f.life = 0; f.style.opacity = 0; });
+    note.style.opacity = 0; hit.style.opacity = 0; dead.hidden = true; hint.hidden = true;
+  }
+  reset();
+
+  function announce(message, { sub = '', tone = 'info', seconds = 4 } = {}) {
+    text(noteText, message); text(noteSub, sub); note.dataset.tone = tone; note.style.opacity = 1; noteUntil = now() + seconds;
+  }
+  function strike(kind) { hitLife = kind ? 0.34 : 0.2; hit.classList.toggle('kill', !!kind); }
+  const nameOf = (a) => isMe(a) ? 'You' : a?.name || (a?.side === 'poland' ? 'Polish soldier' : a?.side === 'germany' ? 'German soldier' : 'Unknown');
+  const playing = () => !root.hidden;
+
+  const on = (name, fn) => ctx.events.on(name, (d) => { if (playing()) fn(d || {}); });
+  on('weapon:fired', ({ shooter, weaponId }) => {
+    lastWeapon.set(shooter, weaponId);
+    seen.set(shooter, now());
+    if (isMe(shooter)) { spread = Math.min(1, spread + 0.45); if (!GRENADES.has(weaponId)) stats.shots++; }
+  });
+  on('weapon:hit', ({ shooter, target, killed, explosion }) => {
+    if (!isMe(shooter) || !target || isMe(target)) return;
+    if (!explosion) stats.hits++;
+    seen.set(target, now());
+    if (killed || hitLife <= 0.2) strike(killed);
+  });
+  on('actor:damaged', ({ actor, amount, from }) => {
+    if (!isMe(actor)) return;
+    {
+      hurtFlash = Math.min(1, hurtFlash + 0.25 + (amount || 0) / 100);
+      const at = from?.position || (from?.isVector3 ? from : null);
+      if (at) {
+        const f = froms.reduce((a, b) => (b.life < a.life ? b : a));
+        f.life = 1.4; f.at = at.clone ? at.clone() : { ...at };
+      }
+    }
+  });
+  on('actor:killed', ({ actor, by, headshot }) => {
+    const mine = isMe(by) && !isMe(actor);
+    if (mine && !isOwn(actor)) { stats.kills++; if (headshot) stats.headshots++; }
+    const weapon = lastWeapon.get(by);
+    const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : 'foe', nameOf(a));
+    const row = el('p', mine || isMe(actor) ? 'me' : '', by ? who(by) : null,
+      `${by ? ' ' : ''}${weapon ? weaponName(weapon) : by ? 'killed' : ''}${headshot ? ' (headshot)' : ''} `, who(actor), by ? null : ' died');
+    row.until = now() + 6; feed.append(row);
+    while (feed.children.length > 5) feed.firstChild.remove();
+    if (isMe(actor)) {
+      stats.deaths++; deadAt = now(); froms.forEach((f) => { f.life = 0; f.style.opacity = 0; });
+      text(deadLine, by && !isMe(by) ? `${nameOf(by)}${weapon ? `, ${weaponName(weapon)}` : ''}` : '');
+      dead.hidden = false;
+    }
+    seen.delete(actor);
+  });
+  on('player:respawn', () => { dead.hidden = true; hurtFlash = 0; });
+  on('objective:updated', ({ objective }) => {
+    if (objective?.done && !marks.get(`done:${objective.id}`)) {
+      marks.set(`done:${objective.id}`, true);
+      if (!noteUntil) announce('Objective complete', { sub: objective.text || objective.name || '', tone: 'good' });
+    }
+  });
+
+  // --- minimap -----------------------------------------------------------
+  const scale = SIZE / (RANGE * 2), dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = canvas.height = SIZE * dpr;
+  const g = canvas.getContext('2d');
+  function buildBase() {
+    const half = 110, px = 5, step = 4, n = (half * 2) / step + 1;
+    const c = document.createElement('canvas'); c.width = c.height = half * 2 * px;
+    const d = c.getContext('2d');
+    d.fillStyle = MAP.paper; d.fillRect(0, 0, c.width, c.height);
+    if (ctx.map?.groundHeight) {
+      const h = new Float32Array(n * n); let lo = Infinity, hi = -Infinity;
+      for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+        const v = ctx.map.groundHeight(x * step - half, z * step - half) || 0;
+        h[z * n + x] = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+      }
+      d.strokeStyle = MAP.contour; d.lineWidth = 2; d.globalAlpha = 0.6;
+      const gap = Math.max(0.5, (hi - lo) / 14);
+      for (let l = lo + gap / 2; l < hi; l += gap) d.stroke(contourPath(h, n, n, l, step * px, step * px));
+      d.globalAlpha = 1;
+    }
+    // Buildings solid, lower cover as a light tone.
+    for (const b of ctx.map?.colliders || []) {
+      const w = b.max.x - b.min.x, l = b.max.z - b.min.z, tall = b.max.y - b.min.y;
+      if (w > 90 || l > 90 || tall < 0.5) continue;
+      d.fillStyle = tall > 2.2 ? MAP.ink : 'rgba(31,38,34,.45)';
+      d.fillRect((b.min.x + half) * px, (b.min.z + half) * px, Math.max(4, w * px), Math.max(4, l * px));
+    }
+    return { c, half };
+  }
+  function drawMinimap() {
+    const p = ctx.player?.position; if (!p) return;
+    const count = ctx.map?.colliders?.length || 0;
+    if (!base || (count !== base.count && baseTries < 6)) { base = buildBase(); base.count = count; baseTries++; }
+    const yaw = heading(), t = now(), mid = SIZE / 2;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#b9c0b0'; g.fillRect(0, 0, SIZE, SIZE);
+    g.save(); g.translate(mid, mid); g.rotate(-yaw); g.scale(scale, scale);
+    g.drawImage(base.c, -base.half - p.x, -base.half - p.z, base.half * 2, base.half * 2);
+    g.restore();
+    const cos = Math.cos(-yaw), sin = Math.sin(-yaw);
+    const place = (q, pad) => {
+      const dx = (q.x - p.x) * scale, dz = (q.z - p.z) * scale;
+      let x = dx * cos - dz * sin, y = dx * sin + dz * cos;
+      const over = Math.max(Math.abs(x), Math.abs(y)) / (mid - pad);
+      if (over > 1) { x /= over; y /= over; }
+      return [mid + x, mid + y, over > 1];
+    };
+    for (const z of ctx.missions?.current?.zones || []) {
+      const [x, y, off] = place(z.position, 0);
+      if (off) continue;
+      g.fillStyle = z.owner === ctx.side ? MAP.own : MAP.enemy; g.globalAlpha = 0.2;
+      g.beginPath(); g.arc(x, y, (z.radius || 6) * scale, 0, 7); g.fill(); g.globalAlpha = 1;
+    }
+    for (const o of liveGoals()) {
+      const [x, y] = place(o.position, 9);
+      g.lineWidth = 3; g.strokeStyle = MAP.own; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke();
+    }
+    for (const a of ctx.ai?.actors || []) {
+      if (!a.alive || isMe(a)) continue;
+      const friend = isOwn(a), age = t - (seen.get(a) ?? -99);
+      if (!friend && age > 2.5) continue;
+      const [x, y, off] = place(a.position, 4);
+      if (off) continue;
+      g.globalAlpha = friend ? 1 : Math.min(1, (2.5 - age) * 1.5);
+      g.fillStyle = friend ? MAP.own : MAP.enemy;
+      // Friends are squares and enemies are diamonds, so colour is not the only cue.
+      g.save(); g.translate(x, y); if (!friend) g.rotate(Math.PI / 4); g.fillRect(-3.5, -3.5, 7, 7); g.restore();
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = MAP.ink; g.strokeStyle = MAP.paper; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(mid, mid - 9); g.lineTo(mid + 6.5, mid + 7); g.lineTo(mid, mid + 3); g.lineTo(mid - 6.5, mid + 7); g.closePath(); g.stroke(); g.fill();
+    const [nx, ny] = place({ x: p.x, z: p.z - 1e4 }, 11);
+    g.font = '600 15px "Sofia Semi", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 4; g.strokeText('N', nx, ny); g.fillText('N', nx, ny);
+  }
+
+  // Compass heading, clockwise from -Z (north).
+  let dir;
+  function heading() {
+    if (!ctx.camera) return 0;
+    dir ||= new ctx.THREE.Vector3(); ctx.camera.getWorldDirection(dir);
+    return Math.atan2(dir.x, -dir.z);
+  }
+  const zoneAt = (p) => (ctx.missions?.current?.zones || []).find((z) => Math.hypot(z.position.x - p.x, z.position.z - p.z) < 1);
+  function liveGoals() {
+    const list = ctx.missions?.current?.objectives, places = ctx.map?.objectives || [];
+    if (!list?.length) return places;
+    const out = [];
+    for (const o of list) {
+      if (o.done || o.failed || o.active === false) continue;
+      const spot = o.position ? o : places.find((q) => q.id === (o.placeId ?? o.id));
+      if (spot?.position) out.push({ id: o.id, name: zoneAt(spot.position)?.name || spot.name || o.name || '', position: spot.position });
+    }
+    return out;
+  }
+  let v3;
+  function drawGoals() {
+    if (!ctx.camera) return;
+    v3 ||= new ctx.THREE.Vector3();
+    ctx.camera.updateWorldMatrix(true, false);
+    const W = root.clientWidth, H = root.clientHeight, live = new Set();
+    for (const o of liveGoals()) {
+      let m = marks.get(o.id);
+      if (!m) { m = el('div', 'ui-goal', el('i'), el('span')); marks.set(o.id, m); goals.append(m); }
+      live.add(m);
+      v3.set(o.position.x, (o.position.y || 0) + 3, o.position.z).applyMatrix4(ctx.camera.matrixWorldInverse);
+      const behind = v3.z > 0;
+      v3.applyMatrix4(ctx.camera.projectionMatrix);
+      let x = behind ? -v3.x : v3.x, y = behind ? -1 : v3.y;
+      if (behind) x = x < 0 ? -1 : 1;
+      x = Math.max(70, Math.min(W - 70, (x * 0.5 + 0.5) * W));
+      const small = W <= 1180 || H <= 640;
+      y = Math.max(small ? 178 : 90, Math.min(H - (small ? 170 : 270), (0.5 - y * 0.5) * H));
+      m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      const near = Math.hypot(x - W / 2, y - H / 2) < 90;
+      m.style.opacity = ctx.weapons?.playerState?.aiming && near ? 0.25 : near ? 0.6 : 1;
+      const p = ctx.player?.position;
+      text(m.lastChild, `${o.name} ${p ? Math.round(Math.hypot(o.position.x - p.x, o.position.z - p.z)) + ' m' : ''}`.trim());
+    }
+    for (const m of goals.children) m.hidden = !live.has(m);
+  }
+
+  function drawArms() {
+    const s = ctx.weapons?.playerState;
+    arms.hidden = !s; hint.hidden = true;
+    if (!s) return;
+    const def = ctx.weapons.DEFS?.[s.id] || {}, grenade = GRENADES.has(s.id);
+    maxAmmo[s.id] = Math.max(maxAmmo[s.id] || 0, s.ammo || 0);
+    const size = s.magSize ?? def.mag ?? maxAmmo[s.id];
+    const key = `${s.id}|${s.ammo}|${size}`;
+    if (key !== roundsKey) {
+      roundsKey = key;
+      rounds.classList.toggle('many', size > 12);
+      rounds.hidden = grenade || !(size > 0 && size <= 100);
+      if (!rounds.hidden) rounds.replaceChildren(...Array.from({ length: size }, (_, i) => el('i', i < size - s.ammo ? 'spent' : '')));
+    }
+    text(ammo, (grenade ? s.grenades : s.ammo) ?? ''); text(reserve, grenade ? '' : s.reserve ?? ''); text(gun, weaponName(s.id));
+    const low = !grenade && s.ammo <= size * 0.25;
+    ammo.classList.toggle('low', low);
+    const list = ctx.weapons.loadout?.(ctx.side) || [], sk = list.join() + s.id + s.grenades;
+    if (sk !== slotsKey) {
+      slotsKey = sk; let n = 0;
+      slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G  Grenades ${s.grenades ?? ''}` : `${++n}  ${weaponName(id)}`)));
+    }
+    const message = !ctx.player?.alive ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
+    hint.hidden = !message; text(hint, message);
+    const cone = s.spread != null && ctx.camera
+      ? (Math.tan(s.spread) / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (root.clientHeight / 2)
+      : 5 + spread * 20 + (ctx.player?.moving ? 7 : 0);
+    const open = Math.max(3, Math.min(70, cone));
+    cross.style.opacity = !ctx.player?.alive || ctx.player?.sprinting ? 0 : 1 - (s.aimProgress ?? (s.aiming ? 1 : 0));
+    const [a, b, c, d] = cross.children;
+    a.style.top = `${-open - 9}px`; b.style.top = `${open}px`; c.style.left = `${-open - 9}px`; d.style.left = `${open}px`;
+  }
+
+  // Points at the nearest live grenade that could hurt the player.
+  function drawGrenade(yaw) {
+    const p = ctx.player?.position; let best = null, dist = Infinity;
+    for (const n of ctx.weapons?.liveGrenades || []) {
+      if (!p || (n.shooter && !isMe(n.shooter) && isOwn(n.shooter))) continue;
+      const d = Math.hypot(n.position.x - p.x, n.position.z - p.z);
+      if (d < (n.radius || 8) * 1.2 && d < dist) { best = n; dist = d; }
+    }
+    nade.hidden = !best || !ctx.player.alive;
+    if (nade.hidden) return;
+    const a = Math.atan2(best.position.x - p.x, -(best.position.z - p.z)) - yaw;
+    nade.style.transform = `translate(${(Math.sin(a) * 120).toFixed(1)}px,${(-Math.cos(a) * 120).toFixed(1)}px)`;
+    nade.lastChild.style.transform = `rotate(${a}rad)`;
+  }
+
+  function drawOrders() {
+    const cur = ctx.missions?.current, list = cur?.objectives || [];
+    const key = list.map((o) => `${o.id}${o.text}${o.done}${o.failed}${o.active}${o.progress > 0}`).join('|');
+    if (key !== ordersKey) {
+      ordersKey = key;
+      rows = list.map((o) => {
+        const fill = el('i'), row = el('div', o.done || o.failed ? 'done' : o.active === false ? 'later' : '', o.text || o.name || '', !o.done && o.progress > 0 ? el('div', 'ui-bar', fill) : null);
+        return { row, fill };
+      });
+      orders.replaceChildren(...rows.map((r) => r.row));
+    }
+    list.forEach((o, i) => { rows[i].fill.style.width = `${Math.max(0, Math.min(1, o.progress > 1 ? o.progress / 100 : o.progress || 0)) * 100}%`; });
+    time.hidden = !Number.isFinite(cur?.timeLeft); if (!time.hidden) text(time, `${cur.phase === 'lull' ? 'Next attack in ' : ''}${clock(cur.timeLeft)}`);
+    const k = cur?.tickets, split = k && typeof k === 'object';
+    own.hidden = k == null; foe.hidden = !split;
+    if (k != null) {
+      const other = ctx.side === 'poland' ? 'germany' : 'poland', label = { poland: 'Poland', germany: 'Germany' };
+      text(own, split ? `${label[ctx.side]} ${k[ctx.side] ?? 0}` : `Reinforcements ${k}`);
+      if (split) text(foe, `${label[other]} ${k[other] ?? 0}`);
+    }
+  }
+
+  let mapTick = 0;
+  function update(dt) {
+    if (root.hidden) return;
+    const t = now(), p = ctx.player;
+    stats.seconds += dt;
+    spread = Math.max(0, spread - dt * 3.2);
+    hitLife = Math.max(0, hitLife - dt); hit.style.opacity = Math.min(1, hitLife * 8);
+    const hp = Math.max(0, Math.min(100, p?.health ?? 100));
+    text(hpText, Math.ceil(hp)); hpFill.style.transform = `scaleX(${hp / 100})`; hpRow.classList.toggle('low', hp <= 35);
+    hurtFlash = Math.max(0, hurtFlash - dt * 1.3);
+    hurt.style.opacity = Math.min(1, Math.max(hurtFlash * 0.8, hp < 45 ? (45 - hp) / 45 : 0)).toFixed(3);
+    const yaw = heading();
+    for (const f of froms) {
+      if (f.life <= 0) continue;
+      f.life -= dt; f.style.opacity = Math.max(0, Math.min(1, f.life * 1.6));
+      f.style.transform = `rotate(${Math.atan2(f.at.x - p.position.x, -(f.at.z - p.position.z)) - yaw}rad)`;
+    }
+    if (noteUntil && t > noteUntil) { note.style.opacity = 0; noteUntil = 0; }
+    for (const row of [...feed.children]) { if (t > row.until) row.remove(); else if (t > row.until - 0.4) row.style.opacity = 0; }
+    if (!dead.hidden) { if (p?.alive) dead.hidden = true; else text(deadWait, `Back in action in ${Math.max(1, Math.ceil(4 - (t - deadAt)))}`); }
+    drawArms(); drawOrders(); drawGrenade(yaw); drawGoals();
+    if ((mapTick += dt) > 1 / 30) { mapTick = 0; drawMinimap(); }
+  }
+  return { root, update, reset, announce, get stats() { return stats; } };
+}

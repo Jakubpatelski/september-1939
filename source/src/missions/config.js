@@ -1,0 +1,27 @@
+// Balance numbers. Times in seconds.
+// allies: friendly soldiers alive at once, not counting the player. enemies: the same for the other side.
+export const DEFEND = {
+  easy:   { tickets: 45, allies: 9, waves: [{ size: 8,  alive: 6,  time: 150 }, { size: 14, alive: 8,  time: 210 }, { size: 20, alive: 10, time: 270 }] },
+  normal: { tickets: 38, allies: 9, waves: [{ size: 10, alive: 7,  time: 150 }, { size: 18, alive: 9,  time: 210 }, { size: 26, alive: 11, time: 270 }] },
+  hard:   { tickets: 40, allies: 10, waves: [{ size: 10, alive: 7,  time: 150 }, { size: 17, alive: 8,  time: 210 }, { size: 24, alive: 10, time: 270 }] },
+};
+export const INVADE = {
+  easy:   { tickets: 45, allies: 10, garrison: 5, enemies: 7,  reserve: 26, counter: 5, time: [210, 240, 270] },
+  normal: { tickets: 45, allies: 10,  garrison: 6, enemies: 9,  reserve: 32, counter: 5, time: [180, 210, 240] },
+  hard:   { tickets: 48, allies: 11, garrison: 5, enemies: 7,  reserve: 30, counter: 4, time: [180, 210, 240] },
+};
+export const MAX_SOLDIERS = 23;      // hard cap on live soldiers, both sides together, player not counted
+export const LULL = 25;              // pause between attacks on the defend mission
+export const FIRST_CONTACT = 12;     // time to look around before the first attack
+export const COUNTER_TIME = 60;      // how long the village must be held after it is taken
+export const CAPTURE_TIME = 16;      // one soldier's worth of advantage
+export const MAX_ADVANTAGE = 3;      // more soldiers than this do not speed a capture up
+export const PLAYER_WEIGHT = 2;      // the player counts as this many soldiers in a capture area
+export const SPAWN_GAP = 1.2;        // between single reinforcements
+export const SAFE_SPAWN_DISTANCE = 30;
+export const STRAGGLERS = 2;         // an attack is beaten when this few are left
+
+export const RIFLES = {
+  germany: [['kar98k', 0.7], ['mp38', 0.15], ['mg34', 0.15]],
+  poland: [['wz29', 0.8], ['wz28', 0.2]],
+};

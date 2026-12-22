@@ -1,0 +1,281 @@
+// Buildings, walls and props. Each call adds both what you see and what stops you.
+import { BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES } from './layout.js';
+import { rng } from './util.js';
+
+const T = 0.4;                       // wall thickness
+const TRIM = 0xd9d2bf, BEAM = 0x5b4632, PLANK = 0x8a7053, IRON = 0x4a4a48, OLIVE = 0x5c6047;
+const WALL = {                       // look: [texture, texture size in metres, turned, hit material]
+  plaster: ['plaster', 4, false, 'plaster'], brick: ['brick', 2, false, 'brick'], log: ['wood', 2.6, true, 'wood'], plank: ['wood', 2, false, 'wood'],
+};
+const SHUTTER = [0x4f6b5c, 0x5d7486, 0x7a4a3a, 0x6b6a4a];
+
+export function buildStructures(B, ground, windows, sacks) {
+  const R = rng(1939), pick = (a) => a[(R() * a.length) | 0];
+
+  function wallPiece(w, hex, x0, y0, z0, x1, y1, z1, skip) {
+    if (y1 - y0 < 0.02 || x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
+    B.box(w[0], x0, y0, z0, x1, y1, z1, hex, { uv: w[1], turn: w[2], skip: skip || (y0 <= 0 ? 'B' : ''), shade: y0 <= 0 ? 0.74 : 1 });
+    B.solid(x0, y0, z0, x1, y1, z1, w[3]);
+  }
+  // A wall along x (side S/N) or z (side E/W) with door and window openings.
+  function wall(b, w, side, a0, a1, line, h, openings, trim) {
+    const alongX = side === 'S' || side === 'N', out = side === 'S' || side === 'E' ? 1 : -1, l0 = out > 0 ? line - T : line, l1 = l0 + T;
+    const P = (a, y, d) => (alongX ? [a, y, d] : [d, y, a]);
+    const piece = (s, e, y0, y1) => { const p = P(s, y0, l0), q = P(e, y1, l1); wallPiece(w, b.color, p[0], p[1], p[2], q[0], q[1], q[2]); };
+    const deco = (mat, hex, s, e, y0, y1, d0, d1, uv = 1.5) => { const p = P(s, y0, Math.min(d0, d1)), q = P(e, y1, Math.max(d0, d1)); B.box(mat, p[0], p[1], p[2], q[0], q[1], q[2], hex, { uv }); };
+    let a = a0;
+    for (const o of [...openings].sort((p, q) => p.c - q.c)) {
+      const s = o.c - o.w / 2, e = o.c + o.w / 2;
+      piece(a, s, 0, h); piece(s, e, 0, o.y0); piece(s, e, o.y1, h);
+      a = e;
+      const face = out > 0 ? line : line - 0, f0 = face - out * 0.12, f1 = face + out * 0.05;
+      deco('wood', trim, s - 0.1, s, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1); deco('wood', trim, e, e + 0.1, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1);
+      deco('wood', trim, s, e, o.y1, o.y1 + 0.12, f0, f1);
+      if (o.y0 > 0) {
+        deco('wood', trim, s - 0.12, e + 0.12, o.y0 - 0.1, o.y0, f0, face + out * 0.12);
+        if (o.shutter) for (const q of [-1, 1]) { const m = q < 0 ? s - 0.12 - o.w * 0.5 : e + 0.12; deco('wood', o.shutter, m, m + o.w * 0.5, o.y0, o.y1, face, face + out * 0.06, 0.9); }
+        windows.push({ x: alongX ? o.c : line - out * (T + 0.55), z: alongX ? line - out * (T + 0.55) : o.c, dx: alongX ? 0 : out, dz: alongX ? out : 0 });
+      } else deco('wood', BEAM, s, e, 0.0, 0.03, l0, l1);
+    }
+    piece(a, a1, 0, h);
+  }
+
+  function gable(r, h, ridgeX, mat, uv, endMat, endHex, endUv, hex = 0xffffff, pitch = 0.8, over = 0.55) {
+    const [x0, z0, x1, z1] = r, span = ridgeX ? z1 - z0 : x1 - x0, rise = (span / 2) * pitch, t = 0.2, c = ridgeX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    const l0 = (ridgeX ? x0 : z0) - over, l1 = (ridgeX ? x1 : z1) + over, P = (l, y, d) => (ridgeX ? [l, y, c + d] : [c - d, y, l]);
+    const half = span / 2 + over, eave = h - over * pitch, len = Math.hypot(half, half * pitch), top = h + rise;
+    for (const s of [1, -1]) {
+      const A = s > 0 ? l0 : l1, Z = s > 0 ? l1 : l0, u0 = A / uv, u1 = Z / uv, v = len / uv;
+      B.quad(mat, [P(A, eave + t, s * half), P(Z, eave + t, s * half), P(Z, top + t, 0), P(A, top + t, 0)], [[u0, 0], [u1, 0], [u1, v], [u0, v]], hex, 0.8);
+      B.quad('wood', [P(Z, eave, s * half), P(A, eave, s * half), P(A, top, 0), P(Z, top, 0)], [[0, 0], [(l1 - l0) / 2, 0], [(l1 - l0) / 2, len / 2], [0, len / 2]], BEAM);
+      B.quad('wood', [P(A, eave, s * half), P(Z, eave, s * half), P(Z, eave + t, s * half), P(A, eave + t, s * half)], [[0, 0], [0, 3], [0.1, 3], [0.1, 0]], PLANK);
+      for (const e of [l0, l1]) { // barge boards
+        const f = (e === l1) === (s > 0), q = [P(e, eave, s * half), P(e, eave + t, s * half), P(e, top + t, 0), P(e, top, 0)]; if (f) q.reverse();
+        B.quad('wood', q, [[0, 0], [0.1, 0], [0.1, 3], [0, 3]], PLANK);
+      }
+    }
+    for (const e of [0, 1]) { // gable ends
+      const l = e ? l1 - over : l0 + over, d = span / 2, q = [P(l, h, d), P(l, h, -d), P(l, top, 0)]; if (!e) { const k = q[0]; q[0] = q[1]; q[1] = k; }
+      B.quad(endMat, q, q.map((p) => [(ridgeX ? p[2] : p[0]) / endUv, p[1] / endUv]), endHex, 1, true);
+      B.quad(endMat, [q[1], q[0], q[2]], [[0, 0], [2, 0], [1, 2]], endHex, 0.7, true);
+    }
+    const m = mat === 'tile' ? 'brick' : 'wood', n = 4; // stepped boxes stand in for the slopes
+    for (let i = 0; i < n; i++) { const d = (span / 2) * (1 - i / n), p = P(l0 + over, 0, -d), q = P(l1 - over, 0, d); B.solid(p[0], h + (rise * i) / n, p[2], q[0], h + (rise * (i + 1)) / n, q[2], m); }
+    return top;
+  }
+
+  function furnish(b, r, h) {
+    const [x0, z0, x1, z1] = r, table = (x, z) => {
+      B.box('wood', x - 0.7, 0.72, z - 0.45, x + 0.7, 0.8, z + 0.45, PLANK, { uv: 1.2 });
+      for (const [a, c] of [[-0.6, -0.36], [0.6, -0.36], [-0.6, 0.36], [0.6, 0.36]]) B.box('wood', x + a - 0.05, 0, z + c - 0.05, x + a + 0.05, 0.72, z + c + 0.05, BEAM, { uv: 1 });
+      B.solid(x - 0.7, 0, z - 0.45, x + 0.7, 0.8, z + 0.45, 'wood');
+    };
+    table(x0 + 2.2, z0 + 2.2);
+    // Tiled stove in a corner and a cupboard against a wall.
+    B.box('plaster', x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 0xd8d5c8, { uv: 1.3, shade: 0.7 }); B.box('metal', x1 - 1.25, 1.9, z0 + 0.6, x1 - 1.05, h, z0 + 0.8, 0x3b3a38); B.solid(x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 'plaster');
+    B.box('wood', x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 0x6d4f35, { uv: 1.1 }); B.solid(x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 'wood');
+  }
+
+  function building(b) {
+    const [x0, z0, x1, z1] = b.r, w = WALL[b.wall], h = b.h || 2.9, trim = b.barn ? BEAM : TRIM, shutter = b.barn || b.chapel || b.id === 'school' ? 0 : pick(SHUTTER);
+    if (b.ruin) return ruin(b, w);
+    for (const side of 'SNEW') {
+      const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + T, a1 = ax ? x1 : z1 - T, line = { S: z1, N: z0, E: x1, W: x0 }[side];
+      const open = b.doors.filter((d) => d[0] === side).map(([, c, width]) => ({ c, w: width || 1.6, y0: 0, y1: b.barn ? 2.7 : 2.2 }));
+      const step = b.barn ? 5 : b.chapel ? 3.6 : 2.7, n = Math.floor((a1 - a0 - 1) / step), ww = b.barn ? 0.9 : 1.1;
+      for (let i = 0; i < n; i++) {
+        const c = a0 + ((i + 0.5) * (a1 - a0)) / n;
+        if (open.some((o) => Math.abs(o.c - c) < o.w / 2 + ww / 2 + 0.55) || (ax && b.part && Math.abs(c - b.part) < 1)) continue;
+        open.push({ c, w: ww, y0: 1, y1: b.chapel ? 3.4 : 2.05, shutter });
+      }
+      wall(b, w, side, a0, a1, line, h, open, trim);
+    }
+    B.box(b.barn ? 'dirt' : 'wood', x0 + T, -0.05, z0 + T, x1 - T, 0.025, z1 - T, b.barn ? 0xb0a088 : 0x8d7354, { uv: 2, skip: 'BNSEW' });
+    if (b.part) { // inner wall with a gap
+      const p = b.part, m = Math.floor((z0 + z1) / 2) + 0.5;
+      wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 0, z0 + T, p + 0.1, h, m - 0.8); wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 0, m + 0.8, p + 0.1, h, z1 - T); wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 2.2, m - 0.8, p + 0.1, h, m + 0.8);
+    }
+    const ridgeX = x1 - x0 >= z1 - z0, tall = b.roof === 'thatch' ? 0.95 : 0.8;
+    if (!b.barn && !b.chapel) {
+      B.box('wood', x0 + T, h - 0.02, z0 + T, x1 - T, h + 0.1, z1 - T, 0x7c6448, { uv: 2, skip: 'NSEW' });
+      for (let x = x0 + 1.5; x < x1 - 1; x += 1.9) B.box('wood', x - 0.09, h - 0.2, z0 + T, x + 0.09, h, z1 - T, BEAM, { uv: 2, skip: 'NST' });
+      B.solid(x0, h, z0, x1, h + 0.12, z1, 'wood'); furnish(b, b.r, h);
+      const cx = ridgeX ? x0 + (x1 - x0) * 0.62 : (x0 + x1) / 2 + 0.6, cz = ridgeX ? (z0 + z1) / 2 + 0.6 : z0 + (z1 - z0) * 0.6, top = h + (Math.min(x1 - x0, z1 - z0) / 2) * tall;
+      B.box('brick', cx - 0.4, h, cz - 0.4, cx + 0.4, top + 0.9, cz + 0.4, 0xffffff, { uv: 2 }); B.box('stone', cx - 0.48, top + 0.9, cz - 0.48, cx + 0.48, top + 1.02, cz + 0.48, 0xbdb7a8);
+      B.box('stone', x0 - 0.08, 0, z1, x1 + 0.08, 0.32, z1 + 0.08, 0xa9a294, { skip: 'B' }).box('stone', x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, 0.32, z0, 0xa9a294, { skip: 'B' });
+      for (const [s, c] of b.doors) { // re-open the plinth at the doors with a step stone
+        if (s === 'S' || s === 'N') B.box('stone', c - 0.95, 0, s === 'S' ? z1 : z0 - 0.7, c + 0.95, 0.1, s === 'S' ? z1 + 0.7 : z0, 0xb5ae9f, { uv: 1.4 });
+      }
+    }
+    if (b.barn) {
+      for (let x = x0 + 2.5; x < x1 - 1; x += 3) B.box('wood', x - 0.12, h - 0.25, z0 + T, x + 0.12, h, z1 - T, BEAM, { uv: 2 });
+      for (const [x, z, q] of [[x0 + 1.6, z0 + 1.7, 1.9], [x1 - 1.6, z1 - 1.7, 1.2], [x1 - 1.6, z0 + 1.7, 0.9]]) { B.box('hay', x - 1, 0, z - 1.1, x + 1, q, z + 1.1, 0xffffff, { uv: 1.2, shade: 0.75 }); B.solid(x - 1, 0, z - 1.1, x + 1, q, z + 1.1, 'hay', q < 1.5); }
+    }
+    const end = b.barn || b.wall === 'log' || b.roof === 'thatch' ? ['wood', PLANK, 2] : [w[0], b.color, w[1]];
+    const roofMat = b.roof === 'shingle' ? 'wood' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : 0xffffff, tall);
+    if (b.chapel) chapelTower(b, h, top);
+    if (b.sign) { B.at((x0 + x1) / 2 + 3.4, 2.75, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
+  }
+
+  function flag(x, y, z) {
+    B.at(x, y, z, 0, 0.7).cyl('wood', 0, 0, 0, 0.03, 0.03, 2.2, TRIM); B.home();
+    const a = [x, y + 0.6, z + 0.45], b = [x, y + 1.7, z + 1.4];
+    for (const [t0, t1, hex] of [[0, 0.5, 0xf1eee6], [0.5, 1, 0xb3202c]]) for (const s of [1, -1]) {
+      const p = (t, u) => [x + (u ? 0.02 : 0), a[1] + (b[1] - a[1]) * u - t * 0.95, a[2] + (b[2] - a[2]) * u], q = [p(t1, 0), p(t1, 1), p(t0, 1), p(t0, 0)]; if (s < 0) q.reverse();
+      B.quad('cloth', q, [[0, 0], [1, 0], [1, 1], [0, 1]], hex);
+    }
+  }
+
+  function chapelTower(b, h, top) {
+    const cx = 75, z0 = -10.4, w = 2.2, H = 11; // the tower rides on the front gable
+    B.box('plaster', cx - w, h, z0 - 2 * w, cx + w, H, z0, b.color, { uv: 4, skip: 'B' }); B.solid(cx - w, h + 0.2, z0 - 2 * w, cx + w, H, z0, 'plaster');
+    B.box('stone', cx - w - 0.15, H, z0 - 2 * w - 0.15, cx + w + 0.15, H + 0.25, z0 + 0.15, 0xc9c2b1);
+    for (const [x, z, ry] of [[cx, z0 + 0.02, 0], [cx + w + 0.02, z0 - w, 1.5708], [cx, z0 - 2 * w - 0.02, 3.1416], [cx - w - 0.02, z0 - w, -1.5708]]) { B.at(x, H - 2.6, z, ry).box('wood', -0.6, 0, 0, 0.6, 1.8, 0.05, 0x3a2f25, { turn: true, uv: 1 }); }
+    B.home(); const e = w + 0.35, y = H + 0.25, a = [cx, H + 6, z0 - w], c = [[cx - e, y, z0 - w + e], [cx + e, y, z0 - w + e], [cx + e, y, z0 - w - e], [cx - e, y, z0 - w - e]];
+    for (let i = 0; i < 4; i++) B.quad('tile', [c[i], c[(i + 1) % 4], a], [[0, 0], [2, 0], [1, 2.3]], 0x8f8a86, 1, true);
+    B.box('metal', cx - 0.04, H + 5.8, z0 - w - 0.04, cx + 0.04, H + 7.4, z0 - w + 0.04, 0x2c2b29).box('metal', cx - 0.4, H + 6.8, z0 - w - 0.04, cx + 0.4, H + 6.88, z0 - w + 0.04, 0x2c2b29);
+    for (let i = 0; i < 4; i++) for (const x of [72.2, 77.8]) { const z = -23.5 + i * 2.6; if (x < 75 && i === 1) continue; B.box('wood', x - 1.3, 0.42, z - 0.2, x + 1.3, 0.5, z + 0.2, 0x6b4b31).box('wood', x - 1.3, 0, z - 0.28, x + 1.3, 1, z - 0.2, 0x6b4b31); B.solid(x - 1.3, 0, z - 0.28, x + 1.3, 1, z + 0.2, 'wood', true); }
+  }
+
+  function ruin(b, w) { // burnt-out house: broken wall tops, no roof, charred beams
+    const [x0, z0, x1, z1] = b.r;
+    for (const side of 'SNEW') {
+      const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + 1, a1 = ax ? x1 : z1 - 1, line = { S: z1, N: z0, E: x1, W: x0 }[side], l0 = side === 'S' || side === 'E' ? line - T : line;
+      let last = 2.4;
+      for (let a = a0; a < a1; a++) {
+        if (b.doors.some((d) => d[0] === side && Math.abs(d[1] - a - 0.5) < 1)) continue;
+        const corner = a === a0 || a === a1 - 1; last = corner && ax ? 2.9 : Math.max(0.9, Math.min(3, last + (R() - 0.55) * 1.7));
+        const n = 2; for (let i = 0; i < n; i++) { const y = last + (R() - 0.5) * 0.25, s = a + i / n, e = s + 1 / n; ax ? B.box(w[0], s, 0, l0, e, y, l0 + T, b.color, { uv: 2, shade: 0.55 }) : B.box(w[0], l0, 0, s, l0 + T, y, e, b.color, { uv: 2, shade: 0.55 }); }
+        ax ? B.solid(a, 0, l0, a + 1, last, l0 + T, 'brick', last < 1.5) : B.solid(l0, 0, a, l0 + T, last, a + 1, 'brick', last < 1.5);
+      }
+    }
+    for (let i = 0; i < 6; i++) B.at(x0 + 2 + R() * 8, 0.2 + R() * 0.3, z0 + 1.6 + R() * 4, R() * 3, (R() - 0.5) * 0.5).box('wood', -0.1, -0.1, -2, 0.1, 0.1, 2, 0x231f1c);
+    for (let i = 0; i < 90; i++) { const s = 0.08 + R() * 0.16; B.at(x0 - 1 + R() * 14, 0.04, z0 - 1 + R() * 9, R() * 3, R()).box('brick', -s, -s * 0.5, -s * 0.7, s, s * 0.5, s * 0.7, 0xb8a79c, { uv: 1 }); }
+    B.home(); B.box('brick', 38.6, 0, -32.6, 40, 4.6, -31.8, 0x9b8a80, { uv: 2, shade: 0.5 }); B.solid(38.6, 0, -32.6, 40, 4.6, -31.8, 'brick');
+  }
+
+  function run([type, x0, z0, x1, z1]) {
+    const alongX = z0 === z1, len = alongX ? x1 - x0 : z1 - z0, H = { stone: 1.1, fence: 1.1, sandbag: 1.0 }[type], th = { stone: 0.5, fence: 0.12, sandbag: 0.7 }[type];
+    for (let a = 0; a < len - 0.01; a += 2) { // short pieces follow the ground
+      const e = Math.min(a + 2, len), m = (a + e) / 2, y = alongX ? Math.min(ground(x0 + a, z0), ground(x0 + e, z0), ground(x0 + m, z0)) : Math.min(ground(x0, z0 + a), ground(x0, z0 + e));
+      const yy = type === 'sandbag' || type === 'stone' ? y - 0.1 : y, X0 = alongX ? x0 + a : x0 - th / 2, X1 = alongX ? x0 + e : x0 + th / 2, Z0 = alongX ? z0 - th / 2 : z0 + a, Z1 = alongX ? z0 + th / 2 : z0 + e;
+      B.solid(X0, yy, Z0, X1, y + H, Z1, { stone: 'stone', fence: 'wood', sandbag: 'sandbag' }[type], true);
+      if (type === 'stone') { const t = y + H - 0.12 + R() * 0.14; B.box('stone', X0, yy, Z0, X1, t, Z1, 0xffffff, { uv: 2.2, shade: 0.7, skip: 'B' }); for (let k = a; k < e; k += 0.5) { const q = 0.18 + R() * 0.12; B.at(alongX ? x0 + k + 0.25 : x0, t, alongX ? z0 : z0 + k + 0.25, R()).box('stone', -0.22, -0.06, -q, 0.22, q * 0.5, q, 0xf4efe4, { uv: 2.2 }); } B.home(); }
+      if (type === 'fence') {
+        for (let k = a; k < e; k += 0.17) { if (R() < 0.05) continue; const t = y + 1.02 + R() * 0.14, p = alongX ? [x0 + k, z0] : [x0, z0 + k]; B.at(p[0], y, p[1], alongX ? 0 : 1.5708, 0, (R() - 0.5) * 0.06).box('wood', 0, 0, 0.02, 0.1, t - y, 0.05, 0x9b8a72, { uv: 1.3, skip: 'B' }); }
+        B.at(alongX ? x0 + a : x0, y, alongX ? z0 : z0 + a, alongX ? 0 : -1.5708); const L = e - a;
+        for (const q of [0.3, 0.8]) B.box('wood', 0, q, -0.05, L, q + 0.08, 0, 0x85745e, { turn: true }); B.box('wood', 0, 0, -0.08, 0.12, 1.2, 0.04, 0x6e5e4a); B.home();
+      }
+    }
+    if (type === 'sandbag') for (let l = 0; l < 6; l++) for (let a = (l % 2) * 0.27 + 0.05; a < len - 0.2; a += 0.54) for (const s of l < 5 ? [-0.17, 0.17] : [0]) {
+      const x = alongX ? x0 + a + 0.25 : x0 + s, z = alongX ? z0 + s : z0 + a + 0.25; sacks.push([x, ground(alongX ? x : x0, alongX ? z0 : z) + 0.07 + l * 0.165, z, (alongX ? 0 : 1.5708) + (R() - 0.5) * 0.25, 0.9 + R() * 0.2]);
+    }
+  }
+
+  const wheel = (x, y, z, r, axis = 'x') => {
+    B.cyl('metal', axis === 'x' ? x - 0.04 : x, y, axis === 'x' ? z : z - 0.04, r, r, 0.08, IRON, { axis: axis === 'x' ? 'x' : 'z', seg: 14, caps: false, inside: true }); // tyre
+    B.cyl('wood', axis === 'x' ? x - 0.1 : x, y, axis === 'x' ? z : z - 0.1, 0.1, 0.1, 0.2, BEAM, { axis: axis === 'x' ? 'x' : 'z' });
+    const m = B.m.clone(); for (let i = 0; i < 5; i++) { const a = (i / 5) * 3.1416, q = new B.THREE.Matrix4(); axis === 'x' ? q.makeRotationX(a) : q.makeRotationZ(a); q.setPosition(x, y, z); B.m.copy(m).multiply(q); B.box('wood', -0.03, -r, -0.03, 0.03, r, 0.03, PLANK); } B.m.copy(m);
+  };
+  const turnBox = (x, z, q, hx, hz) => (q % 2 ? [x - hz, z - hx, x + hz, z + hx] : [x - hx, z - hz, x + hx, z + hz]);
+  const PROP = {
+    wagon(x, z, y, q) { // farm cart, long axis along z before turning
+      B.at(x, y, z, q * 1.5708); B.box('wood', -0.75, 0.75, -1.7, 0.75, 0.85, 1.7, PLANK, { uv: 1.6 });
+      for (const s of [-1, 1]) { B.at(x, y, z, q * 1.5708); B.box('wood', s * 0.75 - 0.04, 0.85, -1.7, s * 0.75 + 0.04, 1.4, 1.7, PLANK, { turn: true, uv: 1.3 }); for (const e of [-1.05, 1.05]) wheel(s * 0.92, 0.55, e, 0.55); }
+      B.box('wood', -0.75, 0.85, -1.74, 0.75, 1.4, -1.66, PLANK, { turn: true }); B.box('hay', -0.7, 0.85, -1.6, 0.7, 1.3, 1.2, 0xffffff, { uv: 1.2 }); B.box('wood', -0.05, 0.5, 1.7, 0.05, 0.6, 3.1, BEAM);
+      B.home(); const r = turnBox(x, z, q, 0.95, 1.75); B.solid(r[0], y, r[1], r[2], y + 1.4, r[3], 'wood', true);
+    },
+    crates(x, z, y) {
+      for (const [a, c, s, l] of [[-0.6, 0, 0.55, 0], [0.55, 0.05, 0.5, 0], [-0.5, 0.05, 0.4, 1.1]]) {
+        const h = s * 1.0 * (l ? 1 : 2) * (l ? 1.2 : 1), g = y + l; B.box('wood', x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 0x8c8061, { uv: 1.1 });
+        for (const e of [-s, s - 0.08]) B.box('wood', x + a + e - 0.01, g - 0.01, z + c - s - 0.02, x + a + e + 0.09, g + h + 0.02, z + c + s + 0.02, 0x6b6047); B.solid(x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 'wood', !l);
+      }
+    },
+    haystack(x, z, y) {
+      const prof = [[1.55, 0], [1.75, 0.8], [1.6, 1.6], [1.0, 2.4], [0.1, 3]]; for (let i = 0; i < 4; i++) B.cyl('hay', x, y - 0.1 + prof[i][1], z, prof[i][0], prof[i + 1][0], prof[i + 1][1] - prof[i][1], i ? 0xffffff : 0xc9c2ae, { seg: 14, caps: false, uv: 1.3 });
+      B.cyl('wood', x, y, z, 0.05, 0.04, 3.6, BEAM); B.solid(x - 1.35, y - 0.3, z - 1.35, x + 1.35, y + 2.1, z + 1.35, 'hay', true);
+    },
+    stook(x, z, y) { // sheaves leaning together
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.2832; B.at(x + Math.sin(a) * 0.5, y, z + Math.cos(a) * 0.5, a, -0.35).cyl('hay', 0, 0, 0, 0.24, 0.12, 0.85, 0xf6e6bd, { seg: 6, caps: false, uv: 0.9 }).cyl('hay', 0, 0.85, 0, 0.12, 0.3, 0.42, 0xffeec4, { seg: 6, caps: true, uv: 0.9 }); }
+      B.home(); B.solid(x - 0.55, y, z - 0.55, x + 0.55, y + 1.15, z + 0.55, 'hay', true);
+    },
+    well(x, z, y) {
+      B.cyl('stone', x, y, z, 0.85, 0.85, 0.95, 0xffffff, { seg: 12, uv: 2 }); for (const s of [-0.8, 0.8]) B.box('wood', x + s - 0.07, y, z - 0.07, x + s + 0.07, y + 2.1, z + 0.07, BEAM); B.cyl('wood', x - 0.8, y + 1.6, z, 0.1, 0.1, 1.6, PLANK, { axis: 'x' });
+      gableSmall(x, y + 2.05, z); B.solid(x - 0.8, y, z - 0.8, x + 0.8, y + 0.95, z + 0.8, 'stone', true);
+    },
+    shrine(x, z, y) { // roadside shrine, common in Polish villages
+      B.box('stone', x - 0.7, y, z - 0.7, x + 0.7, y + 0.5, z + 0.7, 0xd7d1c2).box('plaster', x - 0.5, y + 0.5, z - 0.5, x + 0.5, y + 2.4, z + 0.5, 0xf2eee4, { uv: 3 }).box('wood', x - 0.28, y + 1.4, z + 0.5, x + 0.28, y + 2.1, z + 0.52, 0x44586b).box('stone', x - 0.65, y + 2.4, z - 0.65, x + 0.65, y + 2.55, z + 0.65, 0xc9c2b1);
+      B.box('metal', x - 0.03, y + 2.5, z - 0.03, x + 0.03, y + 3.2, z + 0.03, IRON).box('metal', x - 0.2, y + 2.9, z - 0.03, x + 0.2, y + 2.96, z + 0.03, IRON); B.solid(x - 0.7, y, z - 0.7, x + 0.7, y + 2.5, z + 0.7, 'stone');
+    },
+    logs(x, z, y, q) {
+      B.at(x, y, z, q * 1.5708); for (const [n, h, o] of [[5, 0.2, 0], [4, 0.53, 0.19], [3, 0.86, 0.38]]) for (let i = 0; i < n; i++) B.cyl('wood', -2.2 + R() * 0.2, h, -0.76 + o + i * 0.38, 0.19, 0.17, 4.2, 0x7b6a55, { axis: 'x', seg: 7, uv: 0.8 });
+      B.home(); const r = turnBox(x, z, q, 2.2, 0.95); B.solid(r[0], y, r[1], r[2], y + 1.05, r[3], 'wood', true);
+    },
+    sleepers(x, z, y) { for (let l = 0; l < 4; l++) for (let i = 0; i < 4; i++) l % 2 ? B.box('wood', x - 1.2 + i * 0.68, y + l * 0.26, z - 0.6, x - 0.9 + i * 0.68, y + l * 0.26 + 0.25, z + 0.6, 0x4d4238) : B.box('wood', x - 1.2, y + l * 0.26, z - 0.6 + i * 0.33, x + 1.2, y + l * 0.26 + 0.25, z - 0.36 + i * 0.33, 0x574a3e, { turn: true }); B.solid(x - 1.2, y - 0.4, z - 0.6, x + 1.2, y + 1.04, z + 0.6, 'wood', true); },
+    hedgehog(x, z, y) { for (const [a, b, c] of [[0.6, 0.78, 0], [0.6 + 2.09, 0.78, 0], [0.6 + 4.19, 0.78, 0]]) B.at(x, y + 0.55, z, a, b, c).box('metal', -0.07, -0.95, -0.02, 0.07, 0.95, 0.02, 0x6a625a).box('metal', -0.02, -0.95, -0.07, 0.02, 0.95, 0.07, 0x6a625a); B.home(); B.solid(x - 0.45, y, z - 0.45, x + 0.45, y + 1, z + 0.45, 'metal', true); },
+    wreck(x, z, y) { // burnt-out lorry
+      const c = 0x4b443d; B.at(x, y, z, 0.0); B.box('metal', -1, 0.6, -2.6, 1, 0.75, 2.6, 0x2c2927).box('metal', -1, 0.75, -0.9, -0.92, 1.35, 2.6, c).box('metal', 0.92, 0.75, -0.9, 1, 1.35, 2.6, c).box('metal', -1, 0.75, 2.52, 1, 1.35, 2.6, c).box('metal', -0.95, 0.75, -1.9, 0.95, 1.3, -0.95, c);
+      for (const [a, b] of [[-0.95, -1.9], [0.87, -1.9], [-0.95, -1.03], [0.87, -1.03]]) B.box('metal', a, 1.3, b, a + 0.08, 2.05, b + 0.08, c); B.box('metal', -0.95, 2.05, -1.9, 0.95, 2.1, -0.95, c).box('metal', -0.55, 0.7, -2.9, 0.55, 1.3, -1.9, c);
+      for (const s of [-1, 1]) for (const e of [-2.2, 1.3]) B.cyl('metal', s * 0.92 - 0.12, 0.42, e, 0.42, 0.42, 0.24, 0x26231f, { axis: 'x', seg: 12 }); B.home(); B.solid(x - 1.05, y, z - 2.9, x + 1.05, y + 1.35, z + 2.6, 'metal', true); B.solid(x - 0.95, y + 1.35, z - 1.9, x + 0.95, y + 2.1, z - 0.95, 'metal');
+    },
+  };
+  function gableSmall(x, y, z) { for (const s of [1, -1]) { const q = [[x - s * 1.1, y - 0.1, z + s * 0.8], [x + s * 1.1, y - 0.1, z + s * 0.8], [x + s * 1.1, y + 0.55, z], [x - s * 1.1, y + 0.55, z]], uv = [[0, 0], [1, 0], [1, 0.5], [0, 0.5]]; B.quad('wood', q, uv, 0x77695a); B.quad('wood', [q[1], q[0], q[3], q[2]], uv, BEAM); } }
+
+  function railway() {
+    const z = EMBANKMENT.z, y = EMBANKMENT.height;
+    B.box('gravel', -110, y - 0.3, z - 1.75, 110, y + 0.06, z + 1.75, 0xffffff, { uv: 1.6, skip: 'B' });
+    for (let x = -108; x < 108; x += 0.75) if (Math.abs(x) > 3.2) B.box('wood', x, y, z - 1.25, x + 0.24, y + 0.12, z + 1.25, 0x5b4d40, { uv: 1.8, skip: 'B' });
+    for (const s of [-0.75, 0.75]) B.box('metal', -110, y + 0.1, z + s - 0.035, 110, y + 0.24, z + s + 0.035, 0x8d8780, { uv: 1.5, skip: 'B' });
+    B.box('wood', -3.2, y, z - 1.9, 3.2, y + 0.2, z + 1.9, 0x6c5b48, { uv: 2, turn: true, skip: 'B' }); // crossing deck
+    for (const s of [-1, 1]) { const x = s * 4.6, q = z + s * 3.1, g = ground(x, q); B.box('wood', x - 0.1, g, q - 0.1, x + 0.1, g + 1.1, q + 0.1, 0xd8d3c4); B.at(x, g + 1.05, q, s > 0 ? 3.1416 : 0, 0, 1.15); for (let i = 0; i < 6; i++) B.box('wood', i * 0.8, -0.05, -0.05, i * 0.8 + 0.8, 0.05, 0.05, i % 2 ? 0xe9e4d8 : 0xa82a2a); B.home(); } // raised barriers
+    const wire = []; for (let x = -95; x <= 95; x += 27) { const q = z - 7.6, g = ground(x, q); B.cyl('wood', x, g, q, 0.12, 0.09, 6.2, 0x6b5a48, { seg: 7 }); B.box('wood', x - 0.05, g + 5.5, q - 0.75, x + 0.05, g + 5.62, q + 0.75, BEAM); B.solid(x - 0.14, g, q - 0.14, x + 0.14, g + 6.2, q + 0.14, 'wood'); wire.push([x, g + 5.7, q]); }
+    for (let i = 1; i < wire.length; i++) for (const o of [-0.65, 0.65]) for (let k = 0; k < 6; k++) { const p = (t) => [wire[i - 1][0] + 27 * t, wire[i - 1][1] + (wire[i][1] - wire[i - 1][1]) * t - 2.4 * t * (1 - t), wire[i][2] + o], a = p(k / 6), b = p((k + 1) / 6), up = (v) => [v[0], v[1] + 0.02, v[2]]; B.quad('metal', [a, b, up(b), up(a)], [[0, 0], [1, 0], [1, 0], [0, 0]], 0x222222); B.quad('metal', [b, a, up(a), up(b)], [[0, 0], [1, 0], [1, 0], [0, 0]], 0x222222); }
+    for (const [type, x0, x1] of TRAIN) stock(type, x0, x1, y + 0.24, z);
+  }
+  function stock(type, x0, x1, y, z) {
+    const c = (x0 + x1) / 2, L = x1 - x0, w = 1.45, wheels = (r, n) => { for (let i = 0; i < n; i++) for (const s of [-0.78, 0.7]) B.cyl('metal', x0 + 1 + (i * (L - 2)) / (n - 1), y + r, z + s, r, r, 0.08, 0x3d3935, { axis: 'z', seg: 14 }); };
+    B.box('metal', x0 + 0.1, y + 0.75, z - 1.2, x1 - 0.1, y + 0.95, z + 1.2, 0x2f2d2a); for (const x of [x0 - 0.35, x1 - 0.05]) for (const s of [-0.85, 0.85]) B.cyl('metal', x, y + 0.9, z + s, 0.16, 0.16, 0.4, IRON, { axis: 'x' });
+    if (type === 'freight') {
+      wheels(0.45, 4); B.box('wood', x0 + 0.2, y + 0.95, z - w, x1 - 0.2, y + 3.2, z + w, 0x7d4b38, { uv: 1.8 });
+      for (const s of [-1, 1]) { const q = z + s * w; for (let x = x0 + 0.2; x <= x1 - 0.2; x += (L - 0.4) / 6) B.box('metal', x - 0.05, y + 0.95, q - 0.05, x + 0.05, y + 3.2, q + 0.05, 0x3f3a35); B.box('wood', c - 0.9, y + 1, q - 0.09, c + 0.9, y + 3.1, q + 0.09, 0x6a3f30, { uv: 1.2 }); }
+      B.at(c, y + 3.2, z); for (const [a, h] of [[1.55, 0], [1.1, 0.18], [0.5, 0.3]]) B.box('metal', -L / 2 + 0.1, h - 0.1, -a, L / 2 - 0.1, h + 0.08, a, 0x55504a); B.home();
+    } else if (type === 'armoured') {
+      wheels(0.45, 4); B.box('metal', x0 + 0.3, y + 0.5, z - w, x1 - 0.3, y + 2.7, z + w, OLIVE, { uv: 3 }); B.box('metal', x0 + 1.6, y + 2.7, z - 1.15, x1 - 1.6, y + 3.0, z + 1.15, OLIVE);
+      for (const s of [-1, 1]) for (let x = x0 + 1.4; x < x1 - 1; x += 1.7) B.box('metal', x - 0.22, y + 1.9, z + s * w - 0.03, x + 0.22, y + 2.08, z + s * w + 0.03, 0x1d1c1a);
+      for (const s of [-1, 1]) for (let x = x0 + 0.5; x < x1 - 0.4; x += 0.42) for (const h of [0.62, 2.58]) B.box('metal', x - 0.025, y + h, z + s * (w + 0.01) - 0.012, x + 0.025, y + h + 0.05, z + s * (w + 0.01) + 0.012, 0x4c503b);
+      const t = c + (x0 < 40 ? -1.6 : 1.6); B.cyl('metal', t, y + 3, z, 1.15, 1.05, 0.95, 0x6b6448, { seg: 16 }); B.cyl('metal', t, y + 3.95, z, 0.35, 0.3, 0.3, OLIVE); B.cyl('metal', t, y + 3.45, z + 0.8, 0.1, 0.07, 2.2, 0x35342f, { axis: 'z' });
+    } else {
+      wheels(0.62, 5); B.cyl('metal', x0 + 0.4, y + 2.0, z, 0.85, 0.85, L - 4, 0x43473a, { axis: 'x', seg: 18 }); B.box('metal', x1 - 3.7, y + 0.95, z - w, x1 - 0.3, y + 3.5, z + w, OLIVE, { uv: 3 }); B.box('metal', x0 + 0.3, y + 0.7, z - w, x1 - 3.7, y + 1.9, z - w + 0.12, OLIVE).box('metal', x0 + 0.3, y + 0.7, z + w - 0.12, x1 - 3.7, y + 1.9, z + w, OLIVE);
+      B.cyl('metal', x0 + 1.3, y + 2.75, z, 0.2, 0.28, 0.9, 0x2b2a27); B.cyl('metal', x0 + 3.2, y + 2.7, z, 0.35, 0.3, 0.55, 0x43473a);
+    }
+    B.solid(x0 - 0.3, y - 0.4, z - w, x1 + 0.3, y + (type === 'freight' ? 3.4 : type === 'loco' ? 2.85 : 3), z + w, type === 'freight' ? 'wood' : 'metal');
+  }
+
+  function windmill() {
+    const { x, z } = WINDMILL; B.cyl('stone', x, -0.1, z, 2.2, 1.9, 0.9, 0xffffff, { seg: 12, uv: 2 }); for (const a of [0.78, -0.78]) B.at(x, 1, z, a).box('wood', -2.2, -0.2, -0.15, 2.2, 0.15, 0.15, BEAM); B.home();
+    B.box('wood', x - 2.3, 1.4, z - 2.7, x + 2.3, 8, z + 2.7, 0x6d5b49, { uv: 2.2 }); gable([x - 2.3, z - 2.7, x + 2.3, z + 2.7], 8, false, 'wood', 2, 'wood', 0x6d5b49, 2, 0x77695a, 0.9, 0.35);
+    B.box('wood', x - 0.5, 1.5, z - 2.76, x + 0.5, 3.4, z - 2.7, 0x43362a); B.solid(x - 2.2, 0, z - 2.2, x + 2.2, 1.4, z + 2.2, 'stone'); B.solid(x - 2.3, 1.4, z - 2.7, x + 2.3, 8, z + 2.7, 'wood');
+  }
+
+  function revet() { // planks and stakes along the fighting trenches, loose sandbags on the lip
+    for (const { r, d } of TRENCHES) {
+      if (d < 1.1) continue; const [x0, z0, x1, z1] = r, ax = x1 - x0 > z1 - z0, len = ax ? x1 - x0 : z1 - z0;
+      const covered = (x, z) => TRENCHES.some((t) => t.r !== r && x > t.r[0] - 0.2 && x < t.r[2] + 0.2 && z > t.r[1] - 0.2 && z < t.r[3] + 0.2);
+      for (const s of [0, 1]) for (let a = 1; a < len - 1; a += 1) {
+        const px = ax ? x0 + a + 0.5 : s ? x1 : x0, pz = ax ? (s ? z1 : z0) : z0 + a + 0.5; if (covered(px, pz)) continue;
+        const ry = ax ? (s ? 3.1416 : 0) : s ? -1.5708 : 1.5708; // local +z points into the trench
+        const g = Math.min(ground(px, pz), 0.02); B.at(px, g - d, pz, ry).quad('wood', [[-0.5, 0.03, 0.85], [0.5, 0.03, 0.85], [0.5, d - 0.02, 0.06], [-0.5, d - 0.02, 0.06]], [[0, a * 0.5], [0, a * 0.5 + 0.5], [0.72, a * 0.5 + 0.5], [0.72, a * 0.5]], a % 3 ? 0x8b775c : 0x7d6a52, 0.6);
+        if (a % 2) B.at(px, g - d, pz + 0, ry, -0.588).box('wood', -0.05, -0.4, 0.72, 0.05, 1.12, 0.8, BEAM, { uv: 1 });
+        if (s && ax && R() < 0.8) { const x = px + (R() - 0.5) * 0.3, z = pz + 0.35; sacks.push([x, ground(x, z) + 0.07, z, (R() - 0.5) * 0.4, 1]); }
+      }
+      B.home();
+    }
+  }
+
+  BUILDINGS.forEach(building); WALLS.forEach(run);
+  for (const [t, x, z, q] of PROPS) { const y = Math.min(ground(x, z), ground(x + 0.8, z), ground(x - 0.8, z), ground(x, z + 0.8), ground(x, z - 0.8)); PROP[t](x, z, y, q); }
+  railway(); windmill(); revet();
+  // Name boards.
+  B.at(5.4, 0, 27.4).box('wood', -0.95, 0, -0.05, -0.83, 2.1, 0.05, TRIM).box('wood', 0.83, 0, -0.05, 0.95, 2.1, 0.05, TRIM).box('wood', -1.05, 1.45, -0.04, 1.05, 2.05, 0.04, TRIM);
+  B.quad('sign', [[-1, 1.5, 0.05], [1, 1.5, 0.05], [1, 2, 0.05], [-1, 2, 0.05]], [[0, 0], [1, 0], [1, 0.5], [0, 0.5]]); B.home();
+}
