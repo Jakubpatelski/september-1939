@@ -12,6 +12,8 @@ Everything faces **-Z** (barrels, soldiers, vehicles). To face a direction d: `o
 ## weapon(id) -> Object3D
 Origin is the right-hand grip. Fresh objects per call, geometry shared. Children: `muzzle`, `sight` (rear notch, level with the front sight tip), `grip`, `foregrip`, `eject`, and moving parts `bolt` and `magazine` where the gun has them. The shared material may be cloned.
 
+`kar98k_scope` and `wz29_scope` are the rifles with a telescopic sight and a turned-down bolt handle. Their `sight` is at the rear lens, on the tube's centre line.
+
 ## viewmodel(side, id) -> Object3D
 Optional first-person weapon with sleeves and hands already on it. Children `weapon`, `armL`, `armR`.
 

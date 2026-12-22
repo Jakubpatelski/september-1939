@@ -227,7 +227,7 @@ export function createHud(ctx) {
       y = Math.max(small ? 178 : 90, Math.min(H - (small ? 170 : 270), (0.5 - y * 0.5) * H));
       m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       const near = Math.hypot(x - W / 2, y - H / 2) < 90;
-      m.style.opacity = ctx.weapons?.playerState?.aiming && near ? 0.25 : near ? 0.6 : 1;
+      m.style.opacity = ctx.weapons?.playerState?.scoped ? 0 : ctx.weapons?.playerState?.aiming && near ? 0.25 : near ? 0.6 : 1;
       const p = ctx.player?.position;
       text(m.lastChild, `${o.name} ${p ? Math.round(Math.hypot(o.position.x - p.x, o.position.z - p.z)) + ' m' : ''}`.trim());
     }
@@ -262,7 +262,7 @@ export function createHud(ctx) {
       ? (Math.tan(s.spread) / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (root.clientHeight / 2)
       : 5 + spread * 20 + (ctx.player?.moving ? 7 : 0);
     const open = Math.max(3, Math.min(70, cone));
-    cross.style.opacity = !ctx.player?.alive || ctx.player?.sprinting ? 0 : 1 - (s.aimProgress ?? (s.aiming ? 1 : 0));
+    cross.style.opacity = s.scoped || !ctx.player?.alive || ctx.player?.sprinting ? 0 : 1 - (s.aimProgress ?? (s.aiming ? 1 : 0));
     const [a, b, c, d] = cross.children;
     a.style.top = `${-open - 9}px`; b.style.top = `${open}px`; c.style.left = `${-open - 9}px`; d.style.left = `${open}px`;
   }

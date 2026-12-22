@@ -11,3 +11,7 @@
   grenade:pin, grenade:throw, grenade:bounce. weapon:fired has `muzzle` and `end`; weapon:hit has `shooter, weaponId, headshot, killed, distance`.
 - Model children used if present: muzzle, sight, grip, foregrip, magazine, bolt. Missing ones are estimated from `geo` in defs.js.
 - Tuning lives in defs.js.
+- Snipers: ids `kar98k_scope` and `wz29_scope`, kit `sniper`. `playerState.scoped` is true while the scope picture shows (drawn in viewmodel.js).
+- Aim help (`ctx.settings.aimHelp !== false`): near misses bend onto a visible enemy, and `playerState.lookScale` slows turning on target; core applies it.
+- Hit shapes follow the soldier's skeleton; the upright cylinder is only used for actors without bones.
+- Recoil settles back to the aim point between shots, minus whatever the player already pulled down.

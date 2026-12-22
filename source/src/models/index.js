@@ -8,7 +8,7 @@ import { Builder } from './geo.js';
 import { makeVehicle, updateVehicle } from './vehicles.js';
 
 const DEFAULT_GUN = { germany: 'kar98k', poland: 'wz29' };
-const RELOAD = { kar98k: 2.6, wz29: 2.6, mp38: 2.4, mors: 2.4, mg34: 3.8, wz28: 2.6, p08: 1.9, vis35: 1.9 };
+const RELOAD = { kar98k: 2.6, wz29: 2.6, kar98k_scope: 2.6, wz29_scope: 2.6, mp38: 2.4, mors: 2.4, mg34: 3.8, wz28: 2.6, p08: 1.9, vis35: 1.9 };
 const LOW_DETAIL = 26, SLOW_ANIM = 55; // metres from the camera
 const smooth = x => x * x * (3 - 2 * x);
 

@@ -14,6 +14,8 @@ const PISTOL = { crack: 0.7, body: 1, boom: 0.6, bodyTau: 0.028, bright: 6000, b
 export const SOUNDS = {
   kar98k: gun({ ...RIFLE, seed: 101 }),
   wz29: gun({ ...RIFLE, seed: 202, boomHz: 63, bright: 8200, bodyTau: 0.05 }),
+  kar98k_scope: gun({ ...RIFLE, seed: 111, crack: 1.25, boom: 1.25, boomHz: 52, bodyTau: 0.064, tail: 0.75 }, 1.05, 28),
+  wz29_scope: gun({ ...RIFLE, seed: 212, crack: 1.3, boom: 1.2, boomHz: 56, bright: 8400, bodyTau: 0.06, tail: 0.75 }, 1.05, 28),
   mp38: gun({ ...SMG, seed: 303 }, 0.78, 18),
   mors: gun({ ...SMG, seed: 404, boomHz: 80, bright: 4800, bodyTau: 0.036 }, 0.8, 18),
   mg34: gun({ ...MG, seed: 505, bright: 7800, bodyTau: 0.034 }, 0.92, 28),

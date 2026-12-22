@@ -58,9 +58,31 @@ function mauser(o) {
   return g;
 }
 
+// Telescopic sight over the receiver, bore line at height Y. The bolt handle must be the turned-down one.
+function scope(g) {
+  const b = g.b, Y = 0.100;
+  b.add(loft([[0.075, 0.0165, 0.0165, 0, Y], [0.070, 0.0175, 0.0175, 0, Y], [0.035, 0.0175, 0.0175, 0, Y], [0.018, 0.0132, 0.0132, 0, Y], [-0.135, 0.0132, 0.0132, 0, Y], [-0.155, 0.0185, 0.0185, 0, Y], [-0.200, 0.0185, 0.0185, 0, Y], [-0.204, 0.0178, 0.0178, 0, Y]], 24, 'z'), DARK);
+  const LENS = mat(0x26364a, 0.06, 0.35);
+  for (const [z, r] of [[0.0755, 0.0142], [-0.2045, 0.0155]]) { b.add(cylZ(r, r, 0.0016, 24), LENS, at(0, Y, z)); b.add(torus(r + 0.0010, 0.0014, 6, 26), STEEL, at(0, Y, z)); }
+  // elevation and windage drums
+  b.add(cylY(0.0095, 0.0095, 0.016, 18), STEEL, at(0, Y + 0.018, -0.055)); b.add(cylY(0.0110, 0.0110, 0.006, 18), DARK, at(0, Y + 0.027, -0.055));
+  b.add(cylZ(0.0142, 0.0142, 0.030, 24), STEEL, at(0, Y, -0.055));
+  // two rings on posts, joined to the receiver by a base plate each
+  for (const z of [-0.002, -0.118]) {
+    b.add(cylZ(0.0160, 0.0160, 0.014, 24), STEEL, at(0, Y, z)); b.add(box(0.012, 0.030, 0.013, 0.002), STEEL, at(0, Y - 0.027, z)); b.add(box(0.022, 0.009, 0.026, 0.002), STEEL, at(0, 0.0585, z));
+    for (const x of [-1, 1]) { b.add(box(0.007, 0.007, 0.012, 0.001), STEEL, at(x * 0.0175, Y, z)); b.add(cylY(0.0022, 0.0022, 0.010, 8), WORN, at(x * 0.0178, Y, z)); }
+  }
+  g.points.sight = [0, Y, 0.0765];
+  return g;
+}
+
+const WZ29 = { wood: BEECH, fore: -0.655, muz: -0.760, bent: false, hood: false, sideSling: false, bands: [[-0.40, 0.0208, 0.027], [-0.62, 0.0182, 0.0245], [-0.645, 0.018, 0.024]] };
 const BUILD = {
   kar98k: () => mauser({ wood: WALNUT, fore: -0.615, muz: -0.765, bent: true, hood: true, sideSling: true, bands: [[-0.42, 0.0205, 0.0265], [-0.585, 0.0185, 0.0245]] }),
-  wz29: () => mauser({ wood: BEECH, fore: -0.655, muz: -0.760, bent: false, hood: false, sideSling: false, bands: [[-0.40, 0.0208, 0.027], [-0.62, 0.0182, 0.0245], [-0.645, 0.018, 0.024]] }),
+  wz29: () => mauser(WZ29),
+
+  kar98k_scope: () => scope(BUILD.kar98k()),
+  wz29_scope: () => scope(mauser({ ...WZ29, bent: true })),
 
   mp38() {
     const g = new Gun(), b = g.b, Y = 0.065;

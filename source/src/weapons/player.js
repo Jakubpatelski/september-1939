@@ -2,6 +2,7 @@
 import { DEFS, KITS } from './defs.js';
 
 const LOWER = 0.22, BOLT_DELAY = 0.12, PIN = 0.45, THROW = 0.5, RELEASE = 0.12;
+const STEADY = 0.6; // how far into the aim the gun is on target
 const PICK_RANGE = 1.9, MAX_DROPS = 8;
 const move = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
@@ -11,11 +12,13 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
   const state = {
     id: null, name: '', slot: 'primary', ammo: 0, magSize: 0, reserve: 0, reloading: false, reloadProgress: 0,
     aiming: false, aimProgress: 0, aimFov: 50, spread: 0, grenades: 0, grenadeId: null, cooking: 0, prompt: null,
+    scoped: false, lookScale: 1,
   };
   let kit = 'rifleman', side = null, slots = {}, slot = 'primary';
   let raise = 0, swapTo = null, cooldown = 0, boltT = null, boltDone = true;
   let reload = null, ads = 0, sprint = 0, bloom = 0, buffered = 0, nade = null, sinceShot = 9;
-  let backPitch = 0, backYaw = 0;
+  let backPitch = 0, backYaw = 0, duePitch = 0, dueYaw = 0, lastPitch = null, lastYaw = 0;
+  let helpIn = 0;
   let ready = false, autoReload = false;
   const drops = [];
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -31,7 +34,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     state.grenadeId = k.weapons[2]; state.grenades = DEFS[k.weapons[2]].count;
     slot = 'primary'; swapTo = null; reload = null; nade = null; boltT = null; boltDone = true;
     cooldown = ads = sprint = bloom = buffered = 0; sinceShot = 9;
-    backPitch = backYaw = 0;
+    backPitch = backYaw = duePitch = dueYaw = 0; lastPitch = null; state.lookScale = 1;
     raise = 1; ready = true;
     view.clear(); view.dress(side); view.show(gun().id);
     sync();
@@ -55,7 +58,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     const say = (stage) => emit('weapon:reload', { shooter: ctx.player, weaponId: g.id, stage });
     if (d.bolt) {
       steps.push({ dur: 0.5, kind: 'open', end: () => say('magout') });
-      if (need === d.mag) steps.push({ dur: d.reloadTime - 0.95, kind: 'feed', end: () => { take(d.mag); say('magin'); } });
+      if (need === d.mag && !d.scope) steps.push({ dur: d.reloadTime - 0.95, kind: 'feed', end: () => { take(d.mag); say('magin'); } });
       else for (let i = 0; i < need; i++) steps.push({ dur: d.roundTime, kind: 'feed', end: () => { take(1); say('round'); } });
       steps.push({ dur: 0.45, kind: 'close' });
     } else {
@@ -95,14 +98,15 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     if (p.crouching) hip *= 0.7;
     if (p.onGround === false) hip *= 1.8;
     const aimed = d.adsSpread * (1 + Math.min(1, speed / 5)) * (p.onGround === false ? 6 : 1);
-    return hip + (aimed - hip) * ads * ads + bloom * (1 - 0.55 * ads);
+    const k = Math.min(1, ads / STEADY);
+    return hip + (aimed - hip) * k * k + bloom * (1 - 0.55 * ads);
   }
 
   function shoot() {
     const g = gun(), d = def(), p = ctx.player;
     g.ammo--; cooldown += 60 / d.rpm; sinceShot = 0; buffered = 0; autoReload = g.ammo === 0;
     const aim = p.getAim ? p.getAim() : { origin: ctx.camera.getWorldPosition(new THREE.Vector3()), dir: ctx.camera.getWorldDirection(new THREE.Vector3()) };
-    const dir = aim.dir.clone().normalize();
+    const dir = helpAim(aim.origin, aim.dir.clone().normalize());
     right.set(0, 1, 0).cross(dir).normalize(); up.crossVectors(dir, right);
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * Math.tan(spreadNow());
     dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
@@ -114,15 +118,50 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     const k = (p.crouching ? 0.8 : 1) * (1 - 0.15 * ads);
     const kp = d.recoil[0] * k * (0.85 + Math.random() * 0.3), ky = d.recoil[1] * k * (Math.random() * 2 - 1);
     p.addRecoil?.(kp, ky);
-    backPitch += kp * 0.65; backYaw += ky * 0.65;
+    duePitch += kp; dueYaw += ky; backPitch += kp; backYaw += ky;
   }
 
-  // Core eases the climb. Once the trigger is let go the view drifts most of the way back.
-  function tickRecoil(dt) {
-    if (sinceShot <= 0.11 || Math.abs(backPitch) + Math.abs(backYaw) < 1e-6) return;
-    const b = 1 - Math.exp(-dt * 7), rp = backPitch * b, ry = backYaw * b;
-    backPitch -= rp; backYaw -= ry;
+  // Core eases the climb in. Between shots the view settles back to where it was aimed.
+  // Whatever the player has already pulled back by hand is taken off, so it never dips below the target.
+  function trackRecoil(dt) { // before any shot this frame: core has applied last frame's share only
+    const p = ctx.player, take = 1 - Math.exp(-22 * dt);
+    const upNow = duePitch * take, sideNow = dueYaw * take;
+    duePitch -= upNow; dueYaw -= sideNow;
+    if (lastPitch !== null) {
+      const own = p.pitch - lastPitch - upNow, turn = Math.atan2(Math.sin(p.yaw - lastYaw), Math.cos(p.yaw - lastYaw)) - sideNow;
+      backPitch = settle(backPitch, own); backYaw = settle(backYaw, turn);
+    }
+    lastPitch = p.pitch; lastYaw = p.yaw;
+  }
+  function returnRecoil(dt) {
+    if (sinceShot <= 0.13 || Math.abs(backPitch) + Math.abs(backYaw) < 1e-6) return;
+    const b = 1 - Math.exp(-dt * 8), rp = backPitch * b, ry = backYaw * b;
+    backPitch -= rp; backYaw -= ry; duePitch -= rp; dueYaw -= ry;
     ctx.player.addRecoil?.(-rp, -ry);
+  }
+  const settle = (owed, own) => (owed * own >= 0 ? owed : owed > 0 ? Math.max(0, owed + own) : Math.min(0, owed + own));
+
+  // ---- light aim help, for touchpads. Settings can turn it off.
+  const helping = () => ctx.settings?.aimHelp !== false;
+  // A shot that would pass just beside a man in view bends onto him: about a hand's width plus a third of a degree.
+  function helpAim(origin, dir) {
+    if (!helping()) return dir;
+    const fine = def().scope && ads > STEADY;
+    const near = ballistics.nearest(side, origin, dir, 180, (t) => (fine ? 0.04 + t * 0.0012 : 0.1 + t * 0.006));
+    if (!near || near.miss <= 0) return dir;
+    return near.point.clone().sub(origin).normalize();
+  }
+  // Turning slows while the sights are on an enemy.
+  function tickHelp(dt) {
+    helpIn -= dt;
+    if (helpIn > 0) return;
+    helpIn = 0.05;
+    let scale = 1;
+    if (helping() && ads > 0.5) {
+      const aim = ctx.player.getAim?.();
+      if (aim && ballistics.nearest(side, aim.origin, aim.dir, 180, (t) => 0.1 + t * 0.006)) scale = 0.6;
+    }
+    state.lookScale = scale;
   }
 
   // ---- grenades
@@ -201,7 +240,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     removeDrop(best);
     drop(old.id, p.position, old.ammo, old.reserve);
     slots[s] = { id: d.id, ammo: d.ammo, reserve: d.reserve };
-    reload = null; boltT = null; boltDone = true; slot = s; view.show(d.id); raise = 1; cooldown = 0;
+    reload = null; boltT = null; boltDone = true; slot = s; view.show(d.id); raise = 1; cooldown = 0; state.lookScale = 1;
     state.prompt = null; emit('weapon:pickup', { weaponId: d.id });
   }
 
@@ -210,7 +249,8 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     const p = ctx.player, { input } = ctx;
     const active = !!p?.alive && ctx.state === 'playing';
     view.root.visible = active;
-    if (!active) { ads = 0; state.aiming = false; state.aimProgress = 0; state.prompt = null; if (nade) endGrenade(); return; }
+    if (!active) { ads = 0; state.scoped = false; state.lookScale = 1; lastPitch = null; state.aiming = false; state.aimProgress = 0; state.prompt = null; if (nade) endGrenade(); return; }
+    tickHelp(dt); trackRecoil(dt);
     sinceShot += dt; cooldown = Math.max(cooldown - dt, -dt);
 
     tickGrenade(dt);
@@ -238,7 +278,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     tickReload(dt);
 
     const wantFire = input.isDown('fire');
-    if (input.wasPressed('fire')) buffered = 0.18; else buffered = Math.max(0, buffered - dt);
+    if (input.wasPressed('fire')) buffered = 0.25; else buffered = Math.max(0, buffered - dt);
     const free = !swapTo && !nade && raise < 0.12;
     state.aiming = input.isDown('aim') && !swapTo && !nade && !reload && raise < 0.5;
     ads = move(ads, state.aiming ? 1 : 0, dt / d.adsTime);
@@ -246,6 +286,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     sprint = move(sprint, running ? 1 : 0, dt / (running ? 0.22 : 0.16));
 
     if (reload && buffered > 0) hurryReload();
+    else if (d.bolt && state.aiming && ads < STEADY && buffered > 0) buffered = 0.18; // zoom then fire: wait for the sights
     else if (free && !reload && boltDone && sprint < 0.35 && cooldown <= 0) {
       if (gun().ammo > 0) {
         if (d.auto ? wantFire || buffered > 0 : buffered > 0) shoot();
@@ -253,10 +294,11 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
       else if (autoReload && sinceShot > 0.3) { autoReload = false; startReload(); }
     }
 
-    tickRecoil(dt);
+    returnRecoil(dt);
     bloom *= Math.exp(-dt * (wantFire && d.auto ? 2.5 : 9));
     tickPickups();
     state.spread = spreadNow();
+    state.scoped = !!d.scope && ads > 0.85;
     sync();
 
     let rl = null;
@@ -267,7 +309,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
         : { mode: 'mag', t: reload.t / reload.total, empty: reload.empty };
     }
     view.update(dt, {
-      ads, sprint, lower: raise, reload: rl,
+      ads, sprint, lower: raise, reload: rl, scoped: state.scoped,
       bolt: boltT !== null && boltT >= 0 ? Math.min(1, boltT / (60 / def().rpm - BOLT_DELAY)) : null,
       grenade: nade ? { phase: nade.phase, t: nade.t / (nade.phase === 'pin' ? PIN : THROW) } : null,
     });

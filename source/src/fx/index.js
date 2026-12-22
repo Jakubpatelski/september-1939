@@ -1,8 +1,8 @@
 import { createAudio, SOUNDS, soundName } from './audio.js';
 import { createVisuals, surfaceOf } from './visuals.js';
 
-const BOLT = new Set(['kar98k', 'wz29']), BELT = new Set(['mg34']), THROWN = new Set(['stielhandgranate', 'wz33']);
-const FLASH = { kar98k: 1.15, wz29: 1.15, mg34: 1.25, wz28: 1.2, mp38: 0.75, mors: 0.8, p08: 0.65, vis35: 0.65 };
+const BOLT = new Set(['kar98k', 'wz29', 'kar98k_scope', 'wz29_scope']), BELT = new Set(['mg34']), THROWN = new Set(['stielhandgranate', 'wz33']);
+const FLASH = { kar98k: 1.15, wz29: 1.15, kar98k_scope: 1.2, wz29_scope: 1.2, mg34: 1.25, wz28: 1.2, mp38: 0.75, mors: 0.8, p08: 0.65, vis35: 0.65 };
 const TRACER_EVERY = { mg34: 3, wz28: 3, mp38: 6, mors: 6 };
 const pick = (list) => list[(Math.random() * list.length) | 0];
 

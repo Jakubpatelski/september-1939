@@ -16,6 +16,7 @@ export function createInput(ctx, canvas, { noLock = false } = {}) {
   let free = noLock; // steer without pointer lock, for embeds that forbid it
   let failures = 0;
   let never = noLock; // this window will never allow a lock, so stop asking
+  let turnDir = 0, turnHeld = 0;
   let outside = 0; // seconds the pointer has been out of the window
   let edgeX = 0, edgeY = 0; // without a lock the pointer stops at the window edge, so keep turning there
   const playing = () => ctx.state === 'playing';
@@ -124,7 +125,10 @@ export function createInput(ctx, canvas, { noLock = false } = {}) {
     takeLook(dt = 0) {
       const v = { x: look.x, y: look.y };
       const keys = (down.has('turnRight') ? 1 : 0) - (down.has('turnLeft') ? 1 : 0);
-      v.x += keys * 1150 * dt;
+      // Start slowly, so a tap is a fine correction and holding is a fast turn.
+      if (keys !== turnDir) { turnDir = keys; turnHeld = 0; }
+      v.x += keys * 1150 * dt * Math.min(1, 0.2 + 0.8 * (turnHeld / 0.4));
+      if (keys) turnHeld += dt;
       if (free && !locked) {
         if (outside && (outside += dt) > 3) edgeX = 0;
         v.x += edgeX * 1500 * dt;

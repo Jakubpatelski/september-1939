@@ -29,6 +29,7 @@ export const CSS = FONT_CSS + `
 .ui-acts{display:flex;flex-direction:column}
 .ui-seg{display:flex;background:var(--field-deep);border-radius:2px;padding:3px}
 .ui-seg label{flex:1 0 auto;white-space:nowrap;position:relative;text-align:center;cursor:pointer}
+.ui-seg:has(label:nth-child(4)){flex-wrap:wrap} .ui-seg:has(label:nth-child(4)) label{flex-basis:50%}
 .ui-seg input,.ui-side input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
 .ui-seg span{display:block;padding:8px 4px;border-radius:1px}
 .ui-seg input:checked+span{background:#4b5d52;color:#fff;font-weight:600}

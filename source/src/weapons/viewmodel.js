@@ -100,6 +100,27 @@ export function createViewModel(ctx, makeModel) {
   flash.renderOrder = ORDER + 1; flash.frustumCulled = false; flash.visible = false;
   let flashTime = 0;
 
+  // ---- the picture through a telescopic sight: black tube, pointed post and side bars
+  const size = new THREE.Vector2();
+  const scope = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { aspect: { value: 1.6 }, shade: { value: new THREE.Vector2() } },
+    vertexShader: 'varying vec2 p; uniform float aspect; void main() { p = position.xy * vec2(aspect, 1.0); gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `varying vec2 p; uniform vec2 shade;
+      float bar(float d, float w) { float a = fwidth(d); return 1.0 - smoothstep(w - a, w + a, abs(d)); }
+      void main() {
+        float r = length(p);
+        float tube = smoothstep(0.90, 0.915, r);
+        float soft = smoothstep(0.72, 0.98, length(p - shade)) * 0.9;
+        float side = bar(p.y, 0.008) * step(0.16, abs(p.x));
+        float post = p.y < 0.0 ? bar(p.x, min(0.009, -p.y * 0.05)) : 0.0;
+        float a = max(max(tube, soft), max(side, post) * 0.95);
+        gl_FragColor = vec4(0.004, 0.004, 0.005, a);
+      }`,
+  }));
+  scope.renderOrder = ORDER + 5; scope.frustumCulled = false; scope.visible = false; scope.name = 'scope';
+  root.add(scope);
+
   // ---- ejected cases, in the world
   const CASES = 24;
   const cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.045, 7),
@@ -158,7 +179,9 @@ export function createViewModel(ctx, makeModel) {
     const mag = part('magazine'), bolt = part('bolt');
     const magAt = mag ? new THREE.Box3().setFromObject(mag.o).getCenter(new THREE.Vector3()).sub(sight) : fore.clone();
     const boltAt = bolt ? new THREE.Box3().setFromObject(bolt.o).getCenter(new THREE.Vector3()).sub(sight).add(tmp.set(0.03, 0, 0.03)) : grip.clone().add(tmp.set(0.03, 0.05, -0.08));
-    return { id, def, holder, muzzle, grip, fore, mag, bolt, magAt, boltAt, sightDrop: muzzle.y };
+    // A scope's eyepiece sits far behind the open sight. At the hip, hold the gun where the plain rifle is held.
+    const shift = def.scope ? muzzle.clone().add(tmp.set(0, geo.sightUp, geo.sightBack)) : new THREE.Vector3();
+    return { id, def, holder, shift, muzzle, grip, fore, mag, bolt, magAt, boltAt, sightDrop: muzzle.y };
   }
 
   function show(id) {
@@ -222,13 +245,14 @@ export function createViewModel(ctx, makeModel) {
     if (ground && !wasGround) land = 1; wasGround = ground; land *= Math.exp(-dt * 9);
     bobK += ((ground ? Math.min(1, speed / 5) : 0) - bobK) * (1 - Math.exp(-dt * 8));
     bobT += dt * (3.5 + speed * 1.15);
-    const amp = bobK * (0.12 + 0.88 * hipK) * (1 + st.sprint * 1.3);
+    const amp = bobK * (0.03 + 0.97 * hipK) * (1 + st.sprint * 1.3);
     const bobX = Math.cos(bobT) * 0.009 * amp, bobY = -Math.abs(Math.sin(bobT)) * 0.012 * amp;
     const breathe = Math.sin(time * 1.6) * 0.0016 * hipK;
 
     const hip = HIP[type], pos = pose.position, rot = pose.rotation;
-    pos.set(hip.p[0] * hipK + bobX - lagX * 0.022 * (0.15 + hipK), hip.p[1] * hipK + bobY + breathe + lagY * 0.018 * (0.15 + hipK) - land * 0.03 * (0.3 + hipK),
-      hip.p[2] * hipK - EYE[type] * ads + kick);
+    pos.set(hip.p[0] * hipK + bobX - lagX * 0.022 * (0.04 + hipK), hip.p[1] * hipK + bobY + breathe + lagY * 0.018 * (0.04 + hipK) - land * 0.03 * (0.3 + hipK),
+      hip.p[2] * hipK - (cur.def.scope ? 0.09 : EYE[type]) * ads + kick);
+    pos.addScaledVector(cur.shift, -hipK);
     rot.set(hip.r[0] * hipK + kick * (0.9 * hipK + 0.12) - lagY * 0.05 * hipK, hip.r[1] * hipK + lagX * 0.07 * hipK, roll * (0.3 + hipK) - lagX * 0.06 * hipK);
 
     // sprint: across the chest
@@ -313,6 +337,13 @@ export function createViewModel(ctx, makeModel) {
     placeArm(armR, handR, elbowR); placeArm(armL, handL, elbowL);
 
     flashTime -= dt; flash.visible = flashTime > 0;
+    const through = !!st.scoped;
+    pose.visible = armR.visible = armL.visible = !through; scope.visible = through;
+    if (through) {
+      ctx.renderer.getSize(size); const u = scope.material.uniforms;
+      u.aspect.value = size.x / size.y;
+      u.shade.value.set(lagX * 0.12 + bobX * 6, -lagY * 0.12 + bobY * 6 - kick * 1.5);
+    }
     root.updateMatrixWorld(true);
   }
 

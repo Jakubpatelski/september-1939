@@ -58,6 +58,7 @@ export function createPlaceholders(ctx) {
       box(bolt, steel, 0.032, 0.004, gb - 0.03, 0.045, 0.008, 0.008);
       const kn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), steel); kn.position.set(0.056, 0, gb - 0.03); bolt.add(kn);
       mark(g, 'grip', 0, -0.05, gb + 0.02); mark(g, 'foregrip', 0, -0.045, fb);
+      if (def.scope) { tube(g, steel, 0, 0.06, gb - 0.08, 0.014, 0.26); g.getObjectByName('sight').position.set(0, 0.06, gb + 0.05); }
     } else if (def.type === 'smg') {
       const recv = def.id === 'mors';
       tube(g, steel, 0, 0, 0.13, 0.009, 0.26);

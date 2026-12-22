@@ -57,6 +57,18 @@ export function createBallistics(ctx) {
       const p = ray.intersectBox(a.hitBox, v);
       return p ? { t: p.distanceTo(origin), zone: 'body' } : null;
     }
+    const mid = oa.copy(a.position).sub(origin); mid.y += 0.9;
+    const along = mid.dot(dir);
+    if (mid.lengthSq() - along * along > 1.7 * 1.7) return null; // nowhere near him
+    const parts = bodyParts(a);
+    if (parts) {
+      let best = null;
+      for (const c of parts) {
+        const t = hitCapsule(origin, dir, c.a, c.b, c.r);
+        if (t >= 0 && (!best || t < best.t)) best = { t, zone: c.zone };
+      }
+      return best;
+    }
     const p = a.position, headY = p.y + (a.crouching ? 1.2 : 1.65);
     const th = hitSphere(origin, dir, p.x, headY, p.z, HEAD_R);
     const tb = hitBody(origin, dir, p, BODY_R, headY - p.y - 0.13);
@@ -64,6 +76,75 @@ export function createBallistics(ctx) {
     if (th >= 0 && (tb < 0 || th <= tb)) return { t: th, zone: 'head' };
     const y = origin.y + dir.y * tb - p.y;
     return { t: tb, zone: y < (a.crouching ? 0.35 : 0.8) ? 'legs' : 'body' };
+  }
+
+  // Hit shapes that follow the drawn skeleton, so leaning, running and crouching men are hit where they are seen.
+  // The torso is a little generous on purpose. [from bone, to bone, radius, zone]
+  const LIMBS = [['neck', 'hips', 0.22, 'body'], ['thL', 'shL', 0.12, 'legs'], ['shL', 'ftL', 0.1, 'legs'], ['thR', 'shR', 0.12, 'legs'], ['shR', 'ftR', 0.1, 'legs'],
+    ['uaL', 'faL', 0.08, 'body'], ['faL', 'haL', 0.08, 'body'], ['uaR', 'faR', 0.08, 'body'], ['faR', 'haR', 0.08, 'body']];
+  const rigs = new WeakMap();
+  function bodyParts(a) {
+    if (!a.object3D) return null;
+    let rig = rigs.get(a);
+    if (rig === undefined) {
+      const bones = {}, names = new Set(['head', ...LIMBS.flatMap((l) => l.slice(0, 2))]);
+      a.object3D.traverse((o) => { if (o.isBone && names.has(o.name)) bones[o.name] = o; });
+      if (Object.keys(bones).length < names.size) rig = null;
+      else {
+        const at = {}; for (const n of names) at[n] = new THREE.Vector3();
+        const top = new THREE.Vector3();
+        rig = { bones, at, top, parts: [{ a: top, b: top, r: HEAD_R, zone: 'head' }, ...LIMBS.map(([f, t, r, zone]) => ({ a: at[f], b: at[t], r, zone }))] };
+      }
+      rigs.set(a, rig);
+    }
+    if (!rig) return null;
+    // Bones are only placed when a frame is drawn, so bring them up to date, then add any step taken since.
+    a.object3D.updateMatrixWorld(true);
+    v.copy(a.position).sub(w.setFromMatrixPosition(a.object3D.matrixWorld));
+    for (const n in rig.at) rig.at[n].setFromMatrixPosition(rig.bones[n].matrixWorld).add(v);
+    rig.top.set(0, 0.11, -0.01).applyMatrix4(rig.bones.head.matrixWorld).add(v);
+    return rig.parts;
+  }
+
+  const ba = new THREE.Vector3(), oa = new THREE.Vector3();
+  function hitCapsule(o, d, a, b, r) {
+    if (a === b) return hitSphere(o, d, a.x, a.y, a.z, r);
+    ba.copy(b).sub(a); oa.copy(o).sub(a);
+    const baba = ba.dot(ba), bard = ba.dot(d), baoa = ba.dot(oa), rdoa = d.dot(oa), oaoa = oa.dot(oa);
+    const A = baba - bard * bard, B = baba * rdoa - baoa * bard, C = baba * oaoa - baoa * baoa - r * r * baba, h = B * B - A * C;
+    if (h < 0) return -1;
+    if (A > 1e-9) {
+      const t = (-B - Math.sqrt(h)) / A, y = baoa + t * bard;
+      if (y > 0 && y < baba) return t >= 0 ? t : -1;
+      const e = y <= 0 ? a : b;
+      return hitSphere(o, d, e.x, e.y, e.z, r);
+    }
+    const t0 = hitSphere(o, d, a.x, a.y, a.z, r), t1 = hitSphere(o, d, b.x, b.y, b.z, r);
+    return t0 < 0 ? t1 : t1 < 0 ? t0 : Math.min(t0, t1);
+  }
+
+  // The enemy closest to a line of sight, for aim help. miss = metres from the line to the edge of the body, 0 when on it.
+  function nearest(side, origin, dir, maxDist, reach) {
+    let best = null;
+    for (const a of targets()) {
+      if (!a.alive || a.side === side || a.armored || a === ctx.player) continue;
+      const mid = oa.copy(a.position).sub(origin); mid.y += a.crouching ? 0.7 : 1.1;
+      const along = mid.dot(dir);
+      if (along < 3 || along > maxDist || mid.addScaledVector(dir, -along).length() > 1.3 + reach(along)) continue;
+      const parts = bodyParts(a); if (!parts) continue;
+      for (const c of parts) {
+        if (c.zone === 'legs') continue;
+        // closest point of the bone to the line
+        const seg = new THREE.Vector3().copy(c.b).sub(c.a), rel = new THREE.Vector3().copy(c.a).sub(origin);
+        const sd = seg.dot(dir), ss = seg.lengthSq(), den = ss - sd * sd;
+        const k = den > 1e-6 ? Math.min(1, Math.max(0, (rel.dot(dir) * sd - rel.dot(seg)) / den)) : 0;
+        const point = rel.add(origin).addScaledVector(seg, k);
+        const t = v.copy(point).sub(origin).dot(dir);
+        const off = v.addScaledVector(dir, -t).length(), miss = Math.max(0, off - c.r);
+        if (miss <= reach(t) && (!best || miss < best.miss)) best = { actor: a, point, miss, distance: t, zone: c.zone };
+      }
+    }
+    return best && clear(origin, best.point) ? best : null;
   }
 
   function falloff(def, dist) {
@@ -149,5 +230,5 @@ export function createBallistics(ctx) {
     }
   }
 
-  return { shoot, explode, wall };
+  return { shoot, explode, wall, nearest };
 }

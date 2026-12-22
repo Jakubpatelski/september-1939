@@ -22,6 +22,7 @@ export function create(ctx) {
   const root = el('div', 'ui'); (document.getElementById('ui') || document.body).append(root);
   const hud = createHud(ctx);
 
+  if (ctx.settings) ctx.settings.aimHelp ??= true;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* storage can be blocked */ }
   const pick = { side: SIDES[saved.side] ? saved.side : 'poland', difficulty: LEVELS[saved.difficulty] ? saved.difficulty : 'normal', kit: saved.kit || 'rifleman' };
@@ -54,12 +55,16 @@ export function create(ctx) {
       i.oninput = () => { s[key] = +i.value; out.textContent = show(s[key]); changed(); };
       sync(); syncs.push(sync); return el('label', '', label, out, i);
     };
-    const inv = el('input'); inv.type = 'checkbox'; inv.checked = !!s.invertY; inv.onchange = () => { s.invertY = inv.checked; changed(); };
-    syncs.push(() => { inv.checked = !!s.invertY; });
+    const toggle = (label, key) => {
+      const i = el('input'); i.type = 'checkbox'; i.onchange = () => { s[key] = i.checked; changed(); };
+      const sync = () => { i.checked = !!s[key]; }; sync(); syncs.push(sync);
+      return el('label', '', label, i);
+    };
     return fold('Settings', el('div', 'ui-set',
       range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.1, (v) => v.toFixed(1)),
+      toggle('Aim help', 'aimHelp'),
       range('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-      el('label', '', 'Invert vertical look', inv),
+      toggle('Invert vertical look', 'invertY'),
       segmented('Graphics quality', `ui-q${formId++}`, { low: 'Low', medium: 'Medium', high: 'High' }, () => s.quality, (v) => { s.quality = v; changed(); })));
   }
 

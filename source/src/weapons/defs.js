@@ -17,7 +17,7 @@ export const DEFS = {
     name: 'Karabiner 98k', side: 'germany', type: 'rifle', slot: 'primary',
     bolt: true, mag: 5, reserve: 45, rpm: 50,
     damage: 105, minDamage: 85, range: [70, 160],
-    hipSpread: 0.045, adsSpread: 0.0004, recoil: [0.05, 0.012], kick: 0.075, adsTime: 0.28, aimFov: 42,
+    hipSpread: 0.03, adsSpread: 0.0004, recoil: [0.05, 0.012], kick: 0.075, adsTime: 0.2, aimFov: 42,
     reloadTime: 2.6, roundTime: 0.62,
     geo: { len: 1.11, sightBack: 0.62, sightUp: 0.045, gripBack: 0.84, foreBack: 0.48 },
   }),
@@ -55,7 +55,7 @@ export const DEFS = {
     name: 'Karabinek wz. 29', side: 'poland', type: 'rifle', slot: 'primary',
     bolt: true, mag: 5, reserve: 45, rpm: 52,
     damage: 105, minDamage: 85, range: [70, 160],
-    hipSpread: 0.044, adsSpread: 0.0004, recoil: [0.052, 0.013], kick: 0.075, adsTime: 0.27, aimFov: 42,
+    hipSpread: 0.03, adsSpread: 0.0004, recoil: [0.052, 0.013], kick: 0.075, adsTime: 0.2, aimFov: 42,
     reloadTime: 2.6, roundTime: 0.62,
     geo: { len: 1.1, sightBack: 0.61, sightUp: 0.045, gripBack: 0.83, foreBack: 0.47 },
   }),
@@ -88,6 +88,13 @@ export const DEFS = {
     count: 3, fuse: 4.5, radius: 9, damage: 150, throwSpeed: 17, spin: 5, bounce: 0.35,
   },
 };
+// Sniper rifles: the same rifles with a telescopic sight, zoomed a little more than the real 4x for play. The scope sits over the magazine, so rounds go in one by one.
+const sniper = (base, name) => ({
+  ...DEFS[base], name, scope: true, damage: 140, minDamage: 140,
+  hipSpread: 0.06, adsSpread: 0.0001, adsTime: 0.3, aimFov: 14, reserve: 40, recoil: [0.035, 0.006],
+});
+DEFS.kar98k_scope = sniper('kar98k', 'Karabiner 98k with scope');
+DEFS.wz29_scope = sniper('wz29', 'Karabinek wz. 29 with scope');
 for (const id in DEFS) DEFS[id].id = id;
 
 export const KITS = {
@@ -95,10 +102,12 @@ export const KITS = {
     { id: 'rifleman', name: 'Rifleman', weapons: ['kar98k', 'p08', 'stielhandgranate'] },
     { id: 'assault', name: 'Assault', weapons: ['mp38', 'p08', 'stielhandgranate'] },
     { id: 'support', name: 'Machine gunner', weapons: ['mg34', 'p08', 'stielhandgranate'] },
+    { id: 'sniper', name: 'Sniper', weapons: ['kar98k_scope', 'p08', 'stielhandgranate'] },
   ],
   poland: [
     { id: 'rifleman', name: 'Rifleman', weapons: ['wz29', 'vis35', 'wz33'] },
     { id: 'assault', name: 'Assault', weapons: ['mors', 'vis35', 'wz33'] },
     { id: 'support', name: 'Machine gunner', weapons: ['wz28', 'vis35', 'wz33'] },
+    { id: 'sniper', name: 'Sniper', weapons: ['wz29_scope', 'vis35', 'wz33'] },
   ],
 };

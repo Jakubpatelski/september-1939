@@ -73,6 +73,7 @@ export function createPlayer(ctx) {
       if (!player.alive) {
         deadFor += dt;
         eyeHeight = damp(eyeHeight, 0.28, 5, dt);
+        camera.fov = damp(camera.fov, BASE_FOV, 14, dt); // dying while zoomed in must not leave the view zoomed
         placeCamera(dt);
         if (deadFor > 4 && ctx.state === 'playing') {
           player.spawn();
@@ -118,7 +119,7 @@ export function createPlayer(ctx) {
     const aiming = !!ctx.weapons?.playerState?.aiming;
 
     const look = input.takeLook(dt);
-    const s = 0.0021 * (ctx.settings.sensitivity || 1) * (camera.fov / BASE_FOV);
+    const s = 0.0021 * (ctx.settings.sensitivity || 1) * (camera.fov / BASE_FOV) * (ctx.weapons?.playerState?.lookScale ?? 1);
     player.yaw -= look.x * s;
     player.pitch -= look.y * s * (ctx.settings.invertY ? -1 : 1);
 
