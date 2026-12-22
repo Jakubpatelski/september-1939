@@ -36,9 +36,10 @@ export const TEXT = {
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
   won: 'Victory', lost: 'Defeat', again: 'Play again', change: 'Change battle or side',
   dead: 'You were killed',
+  take: 'Pick up',
   keys: [
     ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'],
     ['Fire', 'Left mouse or F'], ['Aim (zoom)', 'Q on or off, or hold right mouse'], ['Reload', 'R'],
-    ['Switch weapon', '1, 2 or scroll'], ['Grenade', 'G'], ['Use', 'E'], ['Pause', 'P or Esc'],
+    ['Switch weapon', '1, 2 or scroll'], ['Grenade', 'G'], ['Take a gun', 'E'], ['Take ammunition', 'Walk over a gold marker'], ['Pause', 'P or Esc'],
   ],
 };

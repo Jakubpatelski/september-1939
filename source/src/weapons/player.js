@@ -3,15 +3,14 @@ import { DEFS, KITS } from './defs.js';
 
 const LOWER = 0.22, BOLT_DELAY = 0.12, PIN = 0.45, THROW = 0.5, RELEASE = 0.12;
 const STEADY = 0.6; // how far into the aim the gun is on target
-const PICK_RANGE = 1.9, MAX_DROPS = 8;
 const move = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
-export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) {
+export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   const { THREE } = ctx;
   const emit = (n, d) => ctx.events.emit(n, d);
   const state = {
     id: null, name: '', slot: 'primary', ammo: 0, magSize: 0, reserve: 0, reloading: false, reloadProgress: 0,
-    aiming: false, aimProgress: 0, aimFov: 50, spread: 0, grenades: 0, grenadeId: null, cooking: 0, prompt: null,
+    aiming: false, aimProgress: 0, aimFov: 50, spread: 0, grenades: 0, grenadeId: null, cooking: 0, prompt: null, pickup: null,
     scoped: false, lookScale: 1,
   };
   let kit = 'rifleman', side = null, slots = {}, slot = 'primary';
@@ -20,7 +19,6 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
   let backPitch = 0, backYaw = 0, duePitch = 0, dueYaw = 0, lastPitch = null, lastYaw = 0;
   let helpIn = 0;
   let ready = false, autoReload = false;
-  const drops = [];
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
 
   const gun = () => slots[slot];
@@ -205,43 +203,53 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
   }
   function endGrenade() { nade = null; view.showGrenade(null); raise = 1; }
 
-  // ---- guns on the ground
-  function drop(id, position, ammo, reserve) {
-    if (DEFS[id]?.kind !== 'gun') return;
-    while (drops.length >= MAX_DROPS) ctx.scene.remove(drops.shift().mesh);
-    const mesh = makeModel(id);
-    const y = ctx.map?.groundHeight?.(position.x, position.z) ?? 0;
-    mesh.position.set(position.x, Math.max(y, position.y) + 0.05, position.z);
-    mesh.rotation.set(0, Math.random() * 6.28, Math.PI / 2, 'YXZ');
-    ctx.scene.add(mesh);
-    const d = DEFS[id];
-    drops.push({ id, mesh, position: mesh.position, ammo: ammo ?? Math.ceil(d.mag * (0.4 + Math.random() * 0.6)), reserve: reserve ?? d.mag * (d.bolt ? 3 : 2) });
+  // ---- what dead soldiers leave behind
+  const maxReserve = (id) => Math.round(DEFS[id].reserve * 1.5);
+  const share = (id) => (DEFS[id].bolt ? 10 : DEFS[id].slot === 'secondary' ? 8 : DEFS[id].mag);
+  function give(g, n) { const k = Math.max(0, Math.min(n, maxReserve(g.id) - g.reserve)); g.reserve += k; return k; }
+
+  // Walking over a pouch fills up whatever guns the player carries. A full player leaves it lying.
+  function takePacks() {
+    for (const pack of pickups.packNear(ctx.player.position)) {
+      const first = give(slots.primary, share(slots.primary.id)), second = give(slots.secondary, share(slots.secondary.id));
+      const nades = pack.grenade && state.grenades < DEFS[state.grenadeId].count ? 1 : 0;
+      state.grenades += nades;
+      if (!first && !second && !nades) continue;
+      pickups.removePack(pack);
+      const main = first ? 'primary' : 'secondary';
+      emit('weapon:ammo', { weaponId: slots[main].id, rounds: first || second, grenades: nades });
+    }
   }
-  function removeDrop(i) { ctx.scene.remove(drops[i].mesh); drops.splice(i, 1); }
+
   function tickPickups() {
-    const p = ctx.player; state.prompt = null;
-    let best = -1, bd = PICK_RANGE;
-    for (let i = drops.length - 1; i >= 0; i--) {
-      const d = drops[i], dist = d.position.distanceTo(p.position);
-      if (dist > PICK_RANGE) continue;
+    const p = ctx.player; state.prompt = null; state.pickup = null;
+    takePacks();
+    let best = null, score = Infinity;
+    for (let i = pickups.guns.length - 1; i >= 0; i--) {
+      const d = pickups.guns[i];
+      if (!pickups.gunNear(d, p.position)) continue;
       const mine = Object.values(slots).find((g) => g.id === d.id);
-      if (mine) { // same gun: walk over it for the rounds
-        const room = DEFS[d.id].reserve - mine.reserve;
-        if (room > 0) { mine.reserve += Math.min(room, d.ammo + d.reserve); removeDrop(i); emit('weapon:ammo', { weaponId: d.id }); best = -1; bd = PICK_RANGE; i = drops.length; }
+      if (mine) { // same gun: only its rounds are worth having
+        const got = give(mine, d.ammo + DEFS[d.id].mag);
+        if (got) { pickups.removeGun(i); emit('weapon:ammo', { weaponId: d.id, rounds: got, grenades: 0 }); }
         continue;
       }
-      if (dist < bd) { bd = dist; best = i; }
+      // the nearest one, with a preference for the one being looked at
+      const dx = d.position.x - p.position.x, dz = d.position.z - p.position.z, l = Math.hypot(dx, dz);
+      const k = l - (l > 0.1 ? (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / l : 1);
+      if (k < score) { score = k; best = d; }
     }
-    if (best < 0 || nade || swapTo) return;
-    const d = drops[best];
-    state.prompt = `Pick up ${DEFS[d.id].name}`;
+    if (!best || nade || swapTo) return;
+    const { id, ammo, reserve } = best;
+    state.prompt = `Pick up ${DEFS[id].name}`;
+    state.pickup = { key: 'E', id, name: DEFS[id].name, rounds: ammo + reserve };
     if (!ctx.input.wasPressed('use')) return;
-    const s = DEFS[d.id].slot, old = slots[s];
-    removeDrop(best);
-    drop(old.id, p.position, old.ammo, old.reserve);
-    slots[s] = { id: d.id, ammo: d.ammo, reserve: d.reserve };
-    reload = null; boltT = null; boltDone = true; slot = s; view.show(d.id); raise = 1; cooldown = 0; state.lookScale = 1;
-    state.prompt = null; emit('weapon:pickup', { weaponId: d.id });
+    const s = DEFS[id].slot, old = slots[s];
+    pickups.removeGun(pickups.guns.indexOf(best));
+    pickups.dropGun(old.id, p.position, old.ammo, old.reserve);
+    slots[s] = { id, ammo, reserve };
+    reload = null; boltT = null; boltDone = true; slot = s; view.show(id); raise = 1; cooldown = 0; state.lookScale = 1;
+    state.prompt = state.pickup = null; emit('weapon:pickup', { weaponId: id });
   }
 
   function update(dt) {
@@ -249,7 +257,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     const p = ctx.player, { input } = ctx;
     const active = !!p?.alive && ctx.state === 'playing';
     view.root.visible = active;
-    if (!active) { ads = 0; state.scoped = false; state.lookScale = 1; lastPitch = null; state.aiming = false; state.aimProgress = 0; state.prompt = null; if (nade) endGrenade(); return; }
+    if (!active) { ads = 0; state.scoped = false; state.lookScale = 1; lastPitch = null; state.aiming = false; state.aimProgress = 0; state.prompt = state.pickup = null; if (nade) endGrenade(); return; }
     tickHelp(dt); trackRecoil(dt);
     sinceShot += dt; cooldown = Math.max(cooldown - dt, -dt);
 
@@ -315,8 +323,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, makeModel) 
     });
   }
 
-  function clearDrops() { for (const d of drops) ctx.scene.remove(d.mesh); drops.length = 0; }
   function refill() { for (const g of Object.values(slots)) { g.ammo = DEFS[g.id].mag; g.reserve = DEFS[g.id].reserve; } state.grenades = DEFS[state.grenadeId].count; sync(); }
 
-  return { state, update, setup, drop, clearDrops, refill, setKit(id) { kit = id; ready = false; }, get kit() { return kit; } };
+  return { state, update, setup, refill, setKit(id) { kit = id; ready = false; }, get kit() { return kit; } };
 }

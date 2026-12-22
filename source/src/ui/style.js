@@ -137,6 +137,10 @@ export const CSS = FONT_CSS + units(`
 .ui-note span{background:var(--ink);font:400 3.6u/1 ${FONTS.poster};padding:1u 1.8u .7u} .ui-note small{background:var(--paper);color:var(--ink);font-size:1.8u;line-height:1.25;padding:.6u 1.4u}
 .ui-note small:empty{display:none} .ui-note[data-tone=good] span{background:var(--nat)} .ui-note[data-tone=bad] span,.ui-note[data-tone=warning] span{background:var(--warning);color:var(--ink)}
 .ui-hint{left:50%;bottom:12%;transform:translateX(-50%);background:var(--ink);font:400 2.2u/1 ${FONTS.poster};padding:.9u 1.4u .7u;white-space:nowrap}
+.ui-take{left:50%;bottom:7%;transform:translateX(-50%);display:flex;align-items:center;gap:1.6u;background:var(--ink);padding:1.1u 2u 1.1u 1.1u;white-space:nowrap}
+.ui-take kbd{display:grid;place-items:center;width:4.6u;height:4.6u;background:var(--warning);color:var(--ink);font:400 3.4u/1 ${FONTS.poster};padding-top:.3u}
+.ui-take b{display:block;font-size:2.8u;line-height:1} .ui-take span{display:block;font-weight:600;font-size:1.8u;line-height:1.2} .ui-take span:empty{display:none} .ui-take img{width:11u;max-height:4u;object-fit:contain}
+.ui-gain{right:2.8u;opacity:0;transition:opacity .2s;display:grid;gap:.4u;justify-items:end} .ui-gain span{background:var(--warning);color:var(--ink);font:400 2.8u/1 ${FONTS.poster};padding:.7u 1.3u .4u}
 .ui-nade{left:50%;top:50%;color:var(--warning)} .ui-nade b{position:absolute;transform:translate(-50%,-50%);font-size:2.2u;background:var(--ink);padding:.5u .8u .3u}
 .ui-nade i{position:absolute;width:0;height:0} .ui-nade i::before{content:"";position:absolute;left:-9px;top:-58px;border:9px solid transparent;border-bottom:14px solid var(--warning);border-top:0}
 .ui-goal{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
@@ -160,6 +164,7 @@ export const CSS = FONT_CSS + units(`
   .ui-feed img{width:6u}
   .ui-note{top:15u;max-width:56vw} .ui-note span{font-size:2.8u}
   .ui-status{padding:1.4u 6.6u 1.1u 1.6u} .ui-status canvas{width:16u;height:16u} .ui-health b{font-size:3.6u;min-width:5u} .ui-health .ui-bar{width:10.6u;height:1.4u}
+  .ui-take img{display:none}
   .ui-arms{padding:1.4u 2u 1.2u 9u;clip-path:polygon(6u 0,100% 0,100% 100%,0 100%);min-width:0} .ui-count{font-size:3.4u} .ui-count b{font-size:8u} .ui-gunpic{width:16u;max-height:4u} .ui-gun{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ui *{animation:none!important;transition:none!important}}

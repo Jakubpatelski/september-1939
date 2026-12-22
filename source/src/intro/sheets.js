@@ -211,7 +211,9 @@ export function createSheets(reel) {
 
   const mokra = createMokra({ text, pencil }), veil = (c, w, k) => { if (k > 0) { c.fillStyle = `rgba(6,8,7,${k})`; c.fillRect(-w, -100, w * 3, 1100); } };
 
+  let filmed = true; // false while the footage cannot be shown; then its captions stay away too
   function notes(c, t, w) {
+    if (!filmed) return;
     for (const [from, to, , ...all] of REEL) for (const [a, b, note] of all) if (t >= from && t < to) caption(c, note, w, between(t, a, b, 0.45));
   }
   // The end: a last title over the quiet village, then black, then the game's menu.
@@ -221,7 +223,7 @@ export function createSheets(reel) {
     veil(c, w, ease((t - 145.8) / 1.3));
   }
   function footage(c, t, w, photos) {
-    if (!reel.draw(c, t, w) && t < 16) photos.cover(c, w); // the photograph stands in until the footage has loaded
+    filmed = reel.draw(c, t, w); if (!filmed && t < 16) photos.cover(c, w); // the photograph stands in until the footage has loaded
   }
 
   // Draws the frame for time t over the photographs. c is scaled so that the 1600 x 900 frame sits in the middle.

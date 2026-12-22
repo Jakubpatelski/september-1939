@@ -54,6 +54,9 @@ export async function create(ctx) {
     if ((surface === 'stone' || surface === 'metal') && now > nextRicochet && Math.random() < 0.3) { audio.play('ricochet', point); nextRicochet = now + 0.35; }
   });
 
+  events.on('weapon:ammo', () => audio.play('ammo_pickup'));
+  events.on('weapon:pickup', () => audio.play('gun_pickup'));
+
   events.on('grenade:pin', ({ shooter }) => from(shooter, 'pin'));
   events.on('grenade:throw', ({ shooter }) => from(shooter, 'throw'));
   events.on('grenade:bounce', ({ position, speed = 5 }) => audio.play('bounce', position, { gain: Math.min(1, speed / 7) }));

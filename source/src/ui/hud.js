@@ -43,8 +43,12 @@ export function createHud(ctx, art) {
   note.setAttribute('role', 'status');
   const noteText = el('span'), noteSub = el('small'); note.append(noteText, noteSub);
   const nade = el('div', 'ui-nade', el('b', '', 'Grenade'), el('i'));
+  const takePic = el('img'), takeName = el('b'), takeRounds = el('span'), takeKey = el('kbd', '', 'E');
+  const take = el('div', 'ui-take', takeKey, el('div', '', takeName, takeRounds), takePic); take.hidden = true;
+  const gain = el('div', 'ui-gain'); gain.setAttribute('role', 'status');
+  let got = { rounds: 0, grenades: 0, until: 0 }, shownTake = '';
   const deadLine = el('p'), deadWait = el('p'), dead = el('div', 'ui-dead', el('h2', '', TEXT.dead), deadLine, deadWait);
-  const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, hint, nade, dead);
+  const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, hint, take, gain, nade, dead);
   root.hidden = true;
 
   let stats, spread, hitLife, noteUntil, hurtFlash, seen, lastWeapon, deadAt, shownGun, slotsKey, ordersKey, base, baseTries, rows, marks, maxAmmo;
@@ -55,6 +59,7 @@ export function createHud(ctx, art) {
     shownGun = slotsKey = ordersKey = ''; base = null; baseTries = 0; rows = []; marks = new Map();
     goals.replaceChildren(); orders.replaceChildren(); feed.replaceChildren();
     froms.forEach((f) => { f.life = 0; f.style.opacity = 0; });
+    got.until = 0; gain.style.opacity = 0; take.hidden = true;
     note.style.opacity = 0; hit.style.opacity = 0; dead.hidden = true; hint.hidden = true;
   }
   reset();
@@ -104,6 +109,15 @@ export function createHud(ctx, art) {
       dead.hidden = false;
     }
     seen.delete(actor);
+  });
+  on('weapon:ammo', ({ rounds = 0, grenades = 0 }) => {
+    if (now() > got.until) got = { rounds: 0, grenades: 0, until: 0 };
+    got.rounds += rounds; got.grenades += grenades;
+    const parts = [[got.rounds, 'round'], [got.grenades, 'grenade']].filter(([n]) => n > 0);
+    if (!parts.length) return;
+    got.until = now() + 1.8;
+    gain.replaceChildren(...parts.map(([n, word]) => el('span', '', `+${n} ${word}${n === 1 ? '' : 's'}`)));
+    gain.style.bottom = `${arms.offsetHeight + 10}px`; gain.style.opacity = 1;
   });
   on('player:respawn', () => { dead.hidden = true; hurtFlash = 0; });
   on('objective:updated', ({ objective }) => {
@@ -239,10 +253,22 @@ export function createHud(ctx, art) {
     for (const m of goals.children) m.hidden = !live.has(m);
   }
 
+  function drawTake({ key = 'E', id, name, rounds }) {
+    const k = `${key}|${id}|${rounds}`;
+    if (k === shownTake) return;
+    shownTake = k;
+    text(takeKey, key); text(takeName, `${TEXT.take} ${name || weaponName(id)}`);
+    text(takeRounds, rounds == null ? '' : rounds > 0 ? `${rounds} round${rounds === 1 ? '' : 's'}` : 'No ammunition');
+    const src = art.gun(id); takePic.hidden = !src; if (src) takePic.src = src;
+  }
+
   function drawArms() {
     const s = ctx.weapons?.playerState;
     arms.hidden = !s; hint.hidden = true;
+    const loot = s && ctx.player?.alive ? s.pickup : null;
+    take.hidden = !loot;
     if (!s) return;
+    if (loot) drawTake(loot);
     const def = ctx.weapons.DEFS?.[s.id] || {}, grenade = GRENADES.has(s.id);
     maxAmmo[s.id] = Math.max(maxAmmo[s.id] || 0, s.ammo || 0);
     const size = s.magSize ?? def.mag ?? maxAmmo[s.id];
@@ -259,7 +285,7 @@ export function createHud(ctx, art) {
       slotsKey = sk; let n = 0;
       slots.replaceChildren(...list.map((id) => el('span', id === s.id ? 'on' : '', GRENADES.has(id) ? `G Grenades ${s.grenades ?? ''}` : `${++n} ${ctx.weapons.DEFS?.[id]?.slot === 'secondary' ? 'Pistol' : 'Main gun'}`)));
     }
-    const message = !ctx.player?.alive ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
+    const message = !ctx.player?.alive || loot ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
     hint.hidden = !message; text(hint, message);
     const cone = s.spread != null && ctx.camera
       ? (Math.tan(s.spread) / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (root.clientHeight / 2)
@@ -330,6 +356,7 @@ export function createHud(ctx, art) {
       f.life -= dt; f.style.opacity = Math.max(0, Math.min(1, f.life * 1.6));
       f.style.transform = `rotate(${Math.atan2(f.at.x - p.position.x, -(f.at.z - p.position.z)) - yaw}rad)`;
     }
+    if (got.until && t > got.until) { gain.style.opacity = 0; got.until = 0; }
     if (noteUntil && t > noteUntil) { note.style.opacity = 0; noteUntil = 0; }
     for (const row of [...feed.children]) { if (t > row.until) row.remove(); else if (t > row.until - 0.4) row.style.opacity = 0; }
     if (!dead.hidden) { if (p?.alive) dead.hidden = true; else text(deadWait, `Back in action in ${Math.max(1, Math.ceil(4 - (t - deadAt)))}`); }

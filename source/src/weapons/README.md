@@ -15,3 +15,5 @@
 - Aim help (`ctx.settings.aimHelp !== false`): near misses bend onto a visible enemy, and `playerState.lookScale` slows turning on target; core applies it.
 - Hit shapes follow the soldier's skeleton; the upright cylinder is only used for actors without bones.
 - Recoil settles back to the aim point between shots, minus whatever the player already pulled down.
+- Pickups (pickups.js): each dead soldier leaves his gun (white marker, E takes it) and an ammo pouch (gold marker, taken by walking over it, fits any gun, sometimes holds a grenade).
+  `playerState.pickup` is {key, id, name, rounds} or null. Events: weapon:ammo {weaponId, rounds, grenades}, weapon:pickup {weaponId}.

@@ -4,6 +4,7 @@ import { createBallistics } from './ballistics.js';
 import { createGrenades } from './grenades.js';
 import { createViewModel } from './viewmodel.js';
 import { createPlayerWeapons } from './player.js';
+import { createPickups } from './pickups.js';
 import { createPlaceholders } from './placeholder.js';
 
 export { DEFS, KITS };
@@ -17,10 +18,11 @@ export function create(ctx) {
   const ballistics = createBallistics(ctx);
   const grenades = createGrenades(ctx, ballistics, makeModel);
   const view = createViewModel(ctx, makeModel);
-  const player = createPlayerWeapons(ctx, ballistics, grenades, view, makeModel);
+  const pickups = createPickups(ctx, ballistics, makeModel);
+  const player = createPlayerWeapons(ctx, ballistics, grenades, view, pickups);
 
   ctx.events.on('actor:killed', ({ actor } = {}) => {
-    if (actor && actor !== ctx.player && actor.weaponId) player.drop(actor.weaponId, actor.position);
+    if (actor && actor !== ctx.player && !actor.armored) pickups.fromBody(actor);
   });
   ctx.events.on('player:respawn', () => player.setup());
 
@@ -41,7 +43,7 @@ export function create(ctx) {
       return grenades.launch(shooter, grenadeId, origin, grenades.aimAt(grenadeId, origin, target));
     },
     explode: ballistics.explode,
-    update(dt) { grenades.update(dt); player.update(dt); },
-    reset() { grenades.clear(); player.clearDrops(); player.setup(); },
+    update(dt) { grenades.update(dt); player.update(dt); pickups.update(dt); },
+    reset() { grenades.clear(); pickups.clear(); player.setup(); },
   };
 }

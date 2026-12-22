@@ -175,6 +175,8 @@ export const magIn = (seed) => mechanism(seed, 0.35, [[0, 'slide', 1500, 0.7], [
 export const roundIn = (seed) => mechanism(seed, 0.3, [[0, 'slide', 3200, 0.8], [0.09, 'clack', 1600, 0.8], [0.11, 'ring', 3300, 0.25]], 0.7);
 export const beltIn = (seed) => mechanism(seed, 0.8, [[0, 'ring', 2600, 0.4], [0.09, 'ring', 2900, 0.35], [0.18, 'ring', 2500, 0.4], [0.27, 'ring', 2750, 0.35], [0.5, 'clack', 950, 1]]);
 export const charge = (seed) => mechanism(seed, 0.45, [[0, 'slide', 2200, 0.9], [0.12, 'clack', 1250, 1], [0.24, 'clack', 1700, 0.8]]);
+export const ammoPickup = (seed) => mechanism(seed, 0.55, [[0, 'cloth', 950, 0.7], [0.1, 'ring', 3300, 0.6], [0.16, 'ring', 2850, 0.5], [0.21, 'ring', 3600, 0.45], [0.34, 'clack', 1100, 0.6]], 0.75);
+export const gunPickup = (seed) => mechanism(seed, 0.6, [[0, 'cloth', 750, 0.7], [0.12, 'clack', 850, 1], [0.15, 'ring', 1900, 0.3], [0.34, 'clack', 1400, 0.8]]);
 export const pin = (seed) => mechanism(seed, 0.3, [[0, 'slide', 3600, 0.5], [0.08, 'ring', 3400, 0.6]], 0.6);
 export const bounce = (seed) => mechanism(seed, 0.3, [[0, 'clack', 900, 1], [0.01, 'ring', 1700, 0.4]], 0.8);
 
