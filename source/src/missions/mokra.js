@@ -72,6 +72,13 @@ const WAVES = [
 ];
 // Scenes at the start of the German mission, and those that "hold out" can use.
 const OPENING = [[2, 'barrage', { seconds: 12 }, ['Artillery is firing on the Polish line', 'Go in behind the shells.', 'info']], [6, 'tank', { texts: TANK }]];
+// Scenes on the German side when a place is firmly taken, listed by the number of the next one.
+const ADVANCE = {
+  1: [[7, 'barrage', { seconds: 11, by: 'poland' }, ['Polish artillery', 'Their guns behind the railway have found you. Take cover.', 'warning']]],
+  2: [[6, 'tank', { texts: TANK }, ['A tank is coming up', 'Go forward with it.', 'info']]],
+  3: [[7, 'bombers', { seconds: 14 }, ['Dive bombers', 'They are bombing the village ahead. Keep your distance.', 'info']]],
+  4: [[7, 'barrage', { seconds: 13, rate: 1.3, by: 'poland' }, ['The armoured train Śmiały', 'It is shelling you from the railway line. Take cover.', 'warning']], [16, 'tank', { texts: TANK }]],
+};
 const SHELLING = [
   [6, 'barrage', { seconds: 13, rate: 1.3 }, ['Shelling', 'Take cover.', 'warning']],
   [6, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']],
@@ -89,5 +96,5 @@ const REASONS = {
 export const MOKRA = {
   id: 'mokra', name: 'Mokra', place: 'Mokra, Poland', date: DATE,
   sides: { poland: 'Defend. Hold the village and the railway.', germany: 'Invade. Take the village, then the railway.' },
-  briefings: BRIEFINGS, history: HISTORY, waves: WAVES, opening: OPENING, shelling: SHELLING, reasons: REASONS, defend: DEFEND, invade: INVADE,
+  briefings: BRIEFINGS, history: HISTORY, waves: WAVES, opening: OPENING, advance: ADVANCE, shelling: SHELLING, reasons: REASONS, defend: DEFEND, invade: INVADE,
 };

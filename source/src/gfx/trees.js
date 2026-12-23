@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rng } from '../map/util.js';
 import { roughLight } from './rough.js';
+import { cheapLight } from './skylight.js';
 
 // cells: which twig cards in the sheet. crown: where the branches start, as a share of the height. reach: branch length at the widest.
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
@@ -93,7 +94,7 @@ function patch(mat, U, part) {
     if (part === 'leaf') s.fragmentShader = shine(s.fragmentShader).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
   };
   mat.customProgramCacheKey = () => `gfx-tree-${part}`;
-  return mat;
+  return cheapLight(mat);
 }
 // Sunlight through leaves, seen when looking towards the sun.
 const shine = (shader) => shader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -160,6 +161,7 @@ export function createTrees(ctx, gfx, list, time) {
     o.position.set(t.x, t.y - 0.06, t.z); o.rotation.set(0, R() * 6.28, 0); o.scale.set(t.s, t.s * (0.92 + R() * 0.16), t.s); o.updateMatrix(); const k = 0.82 + R() * 0.32;
     return { x: t.x, z: t.z, shape, m: o.matrix.clone(), c: [k * (0.94 + R() * 0.16), k, k * 0.92], flip: R() < 0.5 ? -1 : 1 };
   });
+  group.userData.casters = () => all.map((s) => [s.wood, s.leaf, trees.filter((t) => t.shape === s).map((t) => t.m)]).filter((c) => c[2].length);
   const near = new Map();
   for (const s of all) {
     const count = trees.filter((t) => t.shape === s).length; if (!count) continue;

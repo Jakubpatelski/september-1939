@@ -33,3 +33,6 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 - `SCENE.city: true` makes the mission pick spawn points the player cannot see, so spawn points there belong indoors and in yards.
 - `addObstacle` now updates only the ground around the box (`nav.patch`, about 1 ms instead of 60).
 - A building with `own: true` is skipped by `structures.js` and drawn by the layout's `DRESS`.
+
+## Windows (glass.js)
+- `builder.pane(x0, y0, x1, y1, z, whole)` adds one breakable pane; all panes of a map are drawn at once. Bullets break the panes they cross, grenades all panes near the blast. A new battle puts the glass back. Panes stop nobody: not bullets, soldiers or sight.

@@ -93,52 +93,18 @@ function mount(b, g, m, ang, y, off, w, extra = [0, 0, 0]) {
 // Skull profile: height from the centre, half width, front depth, back depth
 const SKULL = [[0.118, 0.001, 0.001, 0.001], [0.112, 0.032, 0.036, 0.040], [0.090, 0.056, 0.066, 0.074], [0.060, 0.070, 0.082, 0.093], [0.030, 0.0745, 0.0885, 0.098], [0, 0.0735, 0.0885, 0.096], [-0.030, 0.0695, 0.088, 0.083], [-0.055, 0.0635, 0.0875, 0.064], [-0.080, 0.0545, 0.085, 0.044], [-0.100, 0.041, 0.078, 0.028], [-0.112, 0.024, 0.060, 0.015], [-0.118, 0.001, 0.02, 0.001]];
 function skull(y) { let i = 0; while (i < SKULL.length - 2 && SKULL[i + 1][0] > y) i++; const a = SKULL[i], b = SKULL[i + 1], t = Math.min(1, Math.max(0, (a[0] - y) / (a[0] - b[0]))); return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * t); }
-const ROWS = [0.118, 0.112, 0.10, 0.085, 0.068, 0.054, 0.044, 0.038, 0.034, 0.031, 0.028, 0.025, 0.022, 0.018, 0.014, 0.010, 0.006, 0.001, -0.004, -0.009, -0.014, -0.019, -0.024, -0.029, -0.034, -0.040, -0.045, -0.049, -0.052, -0.0545, -0.0568, -0.0585, -0.0602, -0.0625, -0.065, -0.068, -0.071, -0.075, -0.080, -0.086, -0.092, -0.098, -0.105, -0.112, -0.118];
-const TONES = [0xffffff, 0xf0ddcf, 0xfff4ec], SKIN = [0xc89878, 0xbd8a68, 0xd0a384];
+const TONES = [0xffffff, 0xf0ddcf, 0xfff4ec];
 function head(b, side, v, lo) {
-  if (!lo) {
-    b.raw(part('head' + v % 3), mat(TONES[v % 3], 0.56, 0, KIND.skin));
-    for (const s of [-1, 1]) {
-      const [x, y, z] = [s * -MESH.eye[0][0], MESH.eye[0][1], MESH.eye[0][2]];
-      b.add(ball(0.0121, 14, 10), mat(0xcfc6b8, 0.22), { p: [x, y, z], w: 4 }); b.add(ball(0.0060, 12, 6), mat([0x4d6a7d, 0x4a3420, 0x5f7360][v % 3], 0.12), { p: [x, y - 0.0008, z - 0.0083], s: [1, 1, 0.68], w: 4 }); b.add(ball(0.0028, 8, 5), mat(0x050505, 0.08), { p: [x, y - 0.0008, z - 0.0113], s: [1, 1, 0.5], w: 4 });
-    }
-    return;
+  b.raw(part('head' + v % 3 + (lo ? '_lo' : '')), mat(TONES[v % 3], 0.56, 0, KIND.skin));
+  for (const s of [-1, 1]) {
+    const [x, y, z] = [s * -MESH.eye[0][0], MESH.eye[0][1], MESH.eye[0][2]];
+    if (lo) { b.add(ball(0.0123, 6, 4), mat(0x2a211b, 0.3), { p: [x, y, z], w: 4 }); continue; } // far away an eye is a dark spot
+    b.add(ball(0.0121, 14, 10), mat(0xcfc6b8, 0.22), { p: [x, y, z], w: 4 }); b.add(ball(0.0060, 12, 6), mat([0x4d6a7d, 0x4a3420, 0x5f7360][v % 3], 0.12), { p: [x, y - 0.0008, z - 0.0083], s: [1, 1, 0.68], w: 4 }); b.add(ball(0.0028, 8, 5), mat(0x050505, 0.08), { p: [x, y - 0.0008, z - 0.0113], s: [1, 1, 0.5], w: 4 });
   }
-  const tone = [0xc89878, 0xbd8a68, 0xd0a384][v % 3], skin = mat(tone, 0.62, 0, KIND.skin), nu = lo ? 12 : 34, nv = lo ? 9 : ROWS.length - 1;
-  const wide = [1, 1.05, 0.96][v % 3], jaw = [1, 1.08, 0.92][v % 3], nose = [1, 0.85, 1.15][v % 3];
-  const pos = [], col = [], idx = [], g2 = (x, y, a, c, s, t) => Math.exp(-(((x - a) / s) ** 2 + ((y - c) / t) ** 2));
-  const brow = new THREE.Color([0x4b3423, 0x2f2118, 0x6b4d2c][v % 3]), lip = new THREE.Color(0x9c5b4c), stub = new THREE.Color(0x5b4a40), base = skin.c, tmp = new THREE.Color();
-  for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) {
-    const u = i / nu * 2 - 1, an = Math.PI * Math.sign(u) * Math.abs(u) ** 1.35; // more columns at the front of the face
-    const fy = lo ? 0.118 - 0.236 * j / nv : ROWS[j], [hw, hf, hb] = skull(fy), sx = Math.sin(an), cz = -Math.cos(an), front = Math.max(0, -cz), ex = 2 / 2.25;
-    let X = Math.sign(sx) * Math.abs(sx) ** ex * hw * wide * (fy < -0.04 ? 1 + (jaw - 1) * 0.8 : 1), Z = Math.sign(cz) * Math.abs(cz) ** ex * (cz < 0 ? hf : hb);
-    const F = sm(0.3, 0.65, front), A = Math.abs(X), k = F; let d = 0;
-    d += 0.0215 * nose * g2(X, fy, 0, -0.021, 0.0105, 0.0125) + 0.0125 * nose * g2(X, fy, 0, 0.001, 0.0078, 0.017) + 0.0055 * g2(A, fy, 0.0125, -0.027, 0.006, 0.007);
-    d += 0.0055 * g2(A, fy, 0.027, 0.029, 0.020, 0.007) - 0.0095 * g2(A, fy, 0.031, 0.011, 0.014, 0.0095) - 0.004 * g2(X, fy, 0, 0.018, 0.009, 0.007) + 0.005 * g2(A, fy, 0.046, -0.016, 0.016, 0.013);
-    d -= 0.0055 * g2(A, fy, 0.045, -0.050, 0.013, 0.017); d += 0.0062 * g2(X, fy, 0, -0.0525, 0.022, 0.0048) + 0.0068 * g2(X, fy, 0, -0.0645, 0.018, 0.0052) - 0.0050 * g2(X, fy, 0, -0.0585, 0.026, 0.0020) - 0.0045 * g2(X, fy, 0, -0.076, 0.024, 0.0055) + 0.0075 * jaw * g2(X, fy, 0, -0.094, 0.020, 0.011) - 0.002 * g2(X, fy, 0, -0.041, 0.004, 0.006);
-    Z -= d * F; pos.push(X, fy + 1.655, Z - 0.018);
-    tmp.copy(base);
-    tmp.lerp(stub, 0.42 * F * sm(-0.030, -0.055, fy) * [1, 0.35, 0.8][v % 3]);
-    tmp.lerp(lip, 0.8 * k * Math.max(g2(X, fy, 0, -0.0530, 0.021, 0.0045), g2(X, fy, 0, -0.0640, 0.018, 0.0050))); tmp.lerp(new THREE.Color(0x3a1a14), 0.8 * k * g2(X, fy, 0, -0.0585, 0.024, 0.0016));
-    tmp.lerp(brow, 0.9 * k * g2(A, fy, 0.030, 0.0275 - (A - 0.03) * 0.1, 0.016, 0.0036)); tmp.lerp(stub, 0.35 * k * g2(A, fy, 0.031, 0.010, 0.017, 0.009));
-    tmp.lerp(new THREE.Color(0xb86a55), 0.25 * k * (g2(A, fy, 0.043, -0.024, 0.016, 0.016) + g2(X, fy, 0, -0.022, 0.012, 0.01)));
-    if (cz > 0.05 || fy > 0.055) tmp.lerp(brow, 0.85 * sm(-0.045, -0.02, fy) * Math.max(sm(0.05, 0.3, cz), sm(0.055, 0.07, fy)));
-    col.push(tmp.clone());
-  }
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * nu + i, c = j * nu + (i + 1) % nu; idx.push(a, c, a + nu, c, c + nu, a + nu); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  let n = 0; b.add(g, skin, { w: 4, tint: (x, y, z, c) => c.copy(col[n++]) });
-  if (!lo) for (const s of [-1, 1]) {
-    const ex = s * 0.0305 * wide, ey = 1.667, ez = -0.0845;
-    b.add(ball(0.0118, 12, 8), mat(0xd9d2c6, 0.25), { p: [ex, ey, ez], w: 4 }); b.add(ball(0.0062, 10, 6), mat([0x4d6a7d, 0x4a3420, 0x5f7360][v % 3], 0.15), { p: [ex, ey, ez - 0.0078], s: [1, 1, 0.68], w: 4 }); b.add(ball(0.003, 8, 5), mat(0x050505, 0.1), { p: [ex, ey, ez - 0.0112], s: [1, 1, 0.5], w: 4 });
-    for (const [dy] of [[1], [-1]]) b.add(new THREE.SphereGeometry(0.0132, 10, 5, 0, Math.PI * 2, 0, dy > 0 ? 0.95 : 0.8), skin, { p: [ex, ey, ez], r: [dy > 0 ? -0.48 : Math.PI + 0.42, 0, 0], w: 4 });
-    b.add(ball(0.02, 9, 7), skin, { p: [s * 0.0755 * wide, 1.652, 0.002], s: [0.35, 1.45, 0.9], r: [0.15, 0, 0], w: 4 });
-  }
-  b.add(loft([[1.46, 0.062, 0.062, 0, 0.012], [1.52, 0.056, 0.058, 0, 0.010], [1.60, 0.055, 0.058, 0, 0.014]], lo ? 8 : 16), skin, { w: (x, y) => two(3, 4, sm(1.52, 1.58, y)) });
 }
 
 function helmet(b, side, K, lo) {
-  const seg = lo ? 14 : 36, pos = [], idx = [], ger = side === 'germany', rows = lo ? 5 : 14, P = (x, y, z) => pos.push(x, y, z);
+  const seg = lo ? 20 : 36, pos = [], idx = [], ger = side === 'germany', rows = lo ? 8 : 14, P = (x, y, z) => pos.push(x, y, z);
   // dome that turns into a skirt: rim height and flare depend on the angle around the head
   for (let j = 0; j <= rows; j++) for (let i = 0; i < seg; i++) {
     const a = i / seg * Math.PI * 2, x = Math.sin(a), z = -Math.cos(a), t = j / rows, front = Math.max(0, -z), back = Math.max(0, z), sideK = Math.abs(x);
@@ -166,16 +132,11 @@ function helmet(b, side, K, lo) {
   }
 }
 
-function hand(b, bone, x, side, m) { // simple fist for distance
-  b.add(loft([[WY + 0.03, 0.024, 0.030, x, SZ], [WY - 0.085, 0.015, 0.041, x, SZ, 2.8]], 6), m, { w: bone }); b.add(box(0.035, 0.05, 0.075), m, { p: [x - side * 0.02, WY - 0.10, SZ], w: bone });
-}
-
 export function arm(b, s, K, skin, lo, side, bare) {
   const o = { flip: s > 0, bones: s > 0 ? toRight : undefined, plain: false }, chest = 2;
   b.raw(part(lo ? 'sleeve_lo' : 'sleeve'), K.tunic, o);
-  if (lo) { const v0 = b.pos.length / 3; hand(b, s < 0 ? 7 : 10, s * SX, s, skin); b.move(TO_BIND, v0); return; }
-  b.raw(part('hand'), { ...skin, c: skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
-  if (bare || side === 'civilian') return;
+  b.raw(part(lo ? 'hand_lo' : 'hand'), { ...skin, c: skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
+  if (lo || bare || side === 'civilian') return;
   // shoulder strap
   ribbon(b, [[s * 1.62, 1.452], [s * 1.60, 1.470], [s * 1.57, 1.485], [s * 1.55, 1.492]], 0.044, 0.003, side === 'germany' ? K.collar : K.tunic, 0.007, 8, () => [[chest, 1]]);
 }
@@ -233,7 +194,7 @@ function torso(b, side, K, v, lo) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getZ(n * 2) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
     b.add(g, K.leather, { w: 0 });
   }
-  if (lo) { b.add(loft([[1.475, 0.075, 0.070, 0, 0.01], [1.525, 0.066, 0.066, 0, 0.012]], 10), K.collar, { w: 3 }); }
+  if (lo) { b.add(loft([[1.47, 0.082, 0.078, 0, 0.01], [1.54, 0.073, 0.074, 0, 0.012]], 12), K.collar, { w: 3 }); }
   // ammunition pouches
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const a = s * (0.42 + i * 0.30);

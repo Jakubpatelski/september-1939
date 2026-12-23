@@ -45,7 +45,7 @@ export function createViewModel(ctx, makeModel) {
     obj.traverse((o) => {
       if (!o.isMesh) return;
       o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
-      o.renderOrder = ORDER; o.frustumCulled = false; o.castShadow = o.receiveShadow = false;
+      o.renderOrder = ORDER; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = true;
     });
     return obj;
   }

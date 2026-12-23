@@ -73,7 +73,7 @@ export function create(ctx) {
       tickets: from?.tickets ?? cfg.tickets,
       ended: false,
       objectives: [],
-      fleeing: [], squad: { men: [], hold: false, wait: 3, told: false }, wave: -1, waveSpawned: 0, waveKilled: 0, truckLoss: 0, lull: 0, retake: false, fallback: null,
+      fleeing: [], squad: { men: [], hold: false, wait: 3, told: false }, sides: {}, wave: -1, waveSpawned: 0, waveKilled: 0, truckLoss: 0, lull: 0, retake: false, fallback: null,
       reserve: defend ? 0 : cfg.reserve,
       counter: null,
       civilians: { all: from?.civilians?.all || 0, you: from?.civilians?.you || 0 },
@@ -113,6 +113,7 @@ export function create(ctx) {
     scripted.light();
     if (!from) prelude(defend ? m.waves[0].before : battle.opening);
     else if (defend) prelude(m.waves[from.step].before, C.RESUME_LULL / C.LULL); // the same scenes, in the shorter pause
+    else prelude(battle.advance?.[from.step]);
     if (from) ctx.player?.spawn?.();
     else if (battle.startForward) { const p = ctx.map?.scene?.start?.[side]; ctx.player?.spawn?.(p && onGround(...p)); } // now that the zones exist, this picks a point near the front
     m.objectives.forEach(emitObjective);
@@ -221,7 +222,8 @@ export function create(ctx) {
     m.ended = true;
     orders.clear();
     if (won) { save.setStep(m.battle.id, m.side, m.difficulty, null); save.setWon(m.battle.id, m.side); }
-    const retry = !won && key !== 'civilians' && m.checkpoint ? { checkpoint: { label: m.checkpoint.label } } : {};
+    const last = m.checkpoint || (m.endless ? null : save.step(m.battle.id, m.side, m.difficulty)); // after "Restart battle" the older one still stands
+    const retry = !won && key !== 'civilians' && last ? { checkpoint: { label: last.label } } : {};
     ctx.events.emit('game:end', { won, cause: key, reason: m.endless && key !== 'civilians' ? heldOut() : m.battle.reasons[key], ...retry, history: m.battle.history, ...(ctx.map?.civilians ? { civilians: m.civilians } : {}), ...(won ? onward() : {}) });
   }
 
@@ -403,10 +405,44 @@ export function create(ctx) {
       type = retake ? 'attack' : 'defend';
       index = retake ? m.front - 1 : Math.min(m.front, last);
     }
-    const key = `${type}:${index}`;
+    const part = type === 'attack' ? partOf(actor, index) : null, key = `${type}:${index}:${part?.kind}`;
     if (actor.missionOrder === key) return;
     actor.missionOrder = key;
-    ctx.ai?.setOrder?.(actor, { type, position: inZone(m.zones[index], type === 'attack' ? 0.6 : 0.95) });
+    if (part?.kind === 'fire') return ctx.ai?.setOrder?.(actor, { type: 'defend', support: true, position: part.at, radius: 5 });
+    ctx.ai?.setOrder?.(actor, { type, position: inZone(m.zones[index], type === 'attack' ? 0.6 : 0.95), via: part?.kind === 'flank' ? part.at : undefined });
+  }
+
+  // An attack has parts: machine gunners fire from a distance for a while, some men go round one side, the rest go straight in.
+  function partOf(actor, index) {
+    let p = actor.missionPart;
+    if (p?.index !== index) {
+      const gunner = actor.weaponId === 'mg34' || actor.weaponId === 'wz28', kind = gunner ? 'fire' : Math.random() < C.FLANKERS ? 'flank' : 'storm';
+      const at = kind === 'fire' ? fireSpot(actor, m.zones[index]) : kind === 'flank' ? flankSpot(actor, m.zones[index]) : null;
+      p = actor.missionPart = { index, kind: at ? kind : 'storm', at, until: m.clock + C.FIRE_SUPPORT };
+    }
+    if (p.kind === 'fire' && m.clock > p.until) p.kind = 'storm';
+    return p;
+  }
+  const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  // Cover on his own side of the place, with a view of it.
+  function fireSpot(actor, zone) {
+    const { THREE } = ctx, back = actor.side === 'germany' ? 1 : -1, from = new THREE.Vector3(), to = new THREE.Vector3();
+    const spots = (ctx.map?.coverPoints || []).filter((c) => { const d = flat(c, zone.position); return d > zone.radius + 8 && d < 44 && (c.z - zone.position.z) * back > 8; })
+      .sort((a, b) => flat(a, actor.position) - flat(b, actor.position)).slice(0, 10);
+    const at = spots.find((c) => {
+      from.copy(onGround(c.x, c.z)); from.y += 1.6; to.copy(zone.position).setY(onGround(zone.position.x, zone.position.z).y + 1.3).sub(from);
+      const d = to.length(), hit = ctx.map.raycast?.(from, to.divideScalar(d), d); return !hit || hit.distance > d - 5;
+    });
+    return at ? onGround(at.x, at.z) : null;
+  }
+  // Beside the place. Everybody in the same attack uses the same side. Left and right as in spawnPoint().
+  function flankSpot(actor, zone) {
+    const key = `${actor.side}:${m.wave}:${zone.id}`, told = actor.side === 'germany' && m.defend && m.waves[m.wave]?.flank;
+    const s = told ? (told === 'left' ? 1 : -1) : (m.sides[key] ||= Math.random() < 0.5 ? 1 : -1), edge = (ctx.map?.bounds?.max ?? 99) - 6;
+    const want = { x: Math.max(-edge, Math.min(edge, zone.position.x + s * (zone.radius + 15))), z: zone.position.z + (actor.side === 'germany' ? 6 : -6) };
+    if (flat(actor.position, zone.position) < flat(want, zone.position) + 6) return null; // he is there already
+    let best = null, gap = 13; for (const c of ctx.map?.coverPoints || []) { const d = flat(c, want); if (d < gap) { gap = d; best = c; } }
+    return best && onGround(best.x, best.z);
   }
 
   function reinforce(side, wanted, dt, allowed = Infinity) {
@@ -577,6 +613,7 @@ export function create(ctx) {
     checkpoint(m.front, m.zones[m.front].name);
     orders.give('supply', m.zones[m.front - 1].position);
     m.nextOrder = 14;
+    prelude(m.battle.advance?.[m.front]);
   }
 
   function startCounter(zone) {

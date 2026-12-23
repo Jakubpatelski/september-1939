@@ -153,11 +153,13 @@ const southYards = [[26, 61], [30, 62], [35, 65], [27, 73], [20, 52.5], [20.5, 6
 const frontYards = [[25, 3], [29, 6], [35, 7], [27, 16], [35, 16.5], [20.5, 3.5], [20.5, 11.5], [20, 18.5], [41, 3.5], [41, 11.5], [41, 26], [-25, 3], [-29, 7], [-35, 5], [-27, 15], [-35, 16], [-20.5, 3.5], [-20.5, 11.5], [-41, 4], [-41, 11.5], [-41, 18.5]];
 const backYards = [[25, -26], [29, -28], [35, -31], [27, -36], [20.5, -17.5], [20.5, -23.5], [20.5, -30.5], [20.5, -36.5], [41, -17.5], [41, -36.5], [-25, -26], [-30, -28], [-35, -33], [-26, -36], [-20.5, -17.5], [-20.5, -23.5], [-20.5, -30.5], [-20.5, -36.5], [-41, -30.5], [-41, -36.5]];
 const north = [...row(-86, [-24, -21, -17, 17, 21, 24]), ...row(-91, [-23, -19, -15, 15, 19, 23]), ...row(-96, [-21, -17, 17, 21])];
-export const SPAWNS = { poland: north, germany: deepSouth };
+// Not under a tree, where leaves would fill the player's first view.
+const open = (list) => list.filter(([x, z]) => TREES.every(([, a, b]) => Math.hypot(x - a, z - b) > 4.5));
+export const SPAWNS = { poland: open(north), germany: open(deepSouth) };
 export const PHASE_SPAWNS = {
-  outpost: { germany: deepSouth, poland: [...frontYards, ...backYards.slice(4, 10)] },
-  crossing: { germany: southYards, poland: backYards },
-  square: { germany: frontYards, poland: north },
+  outpost: { germany: open(deepSouth), poland: open([...frontYards, ...backYards.slice(4, 10)]) },
+  crossing: { germany: open(southYards), poland: open(backYards) },
+  square: { germany: open(frontYards), poland: open(north) },
 };
 export const BLOCKS = [[-104, -104, -60, 104], [60, -104, 104, 104], [-104, -104, 104, -99]];
 

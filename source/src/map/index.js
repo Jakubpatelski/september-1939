@@ -7,6 +7,7 @@ import { Nav } from './nav.js';
 import { buildStructures } from './structures.js';
 import { treeList, buildTrees, clumpMeshes, grassTiles } from './foliage.js';
 import { makeTextures, canvasTexture } from './textures.js';
+import { createGlass } from './glass.js';
 import { rng, segDist } from './util.js';
 
 const GRASS = { high: [75, 1], medium: [50, 0.6], low: [28, 0.35] };
@@ -50,7 +51,7 @@ function build(ctx) {
   const phases = Object.fromEntries(Object.entries(PHASE_SPAWNS).map(([k, s]) => [k, both(s)]));
 
   const root = new THREE.Group(); root.name = 'map';
-  const time = { value: 0 }; let tiles = [], sails = null, tick = 0, growth = [], fresh = true;
+  const time = { value: 0 }; let tiles = [], sails = null, glass = null, tick = 0, growth = [], fresh = true;
   if (typeof document !== 'undefined' && ctx.scene) { draw(); ctx.scene.add(root); }
 
   function draw() {
@@ -63,6 +64,7 @@ function build(ctx) {
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: gfx ? std('cloth') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: gfx ? std('paint') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: gfx ? gfx.texture('sandN', { srgb: false }) : std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
     root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...(gfx ? [] : clumpMeshes(THREE, clumps, time)), ...sandbags(THREE, sacks, tex, gfx));
+    glass = createGlass(ctx, B.panes); root.add(glass.group);
     if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
     if (WATER != null) root.add(waterMesh(THREE, WATER, time, gfx && groundHeight));
     const open = (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9);
@@ -94,11 +96,11 @@ function build(ctx) {
       return () => { const i = colliders.indexOf(box); if (i >= 0) { colliders.splice(i, 1); nav.patch(box, false); ctx.physics?.refresh?.(); } };
     },
     update(dt) {
-      time.value += dt; if (sails) sails.rotation.z -= dt * 0.35;
+      time.value += dt; if (sails) sails.rotation.z -= dt * 0.35; glass?.update(dt);
       for (const g of growth) g.update(ctx.camera, ctx.settings?.quality, fresh); fresh = false;
       if (tick++ % 10 === 0) setGrass();
     },
-    reset() { setGrass(); fresh = true; }, // plant everything around the player at once, on the first step
+    reset() { setGrass(); glass?.reset(); fresh = true; }, // plant everything around the player at once, on the first step
   };
 }
 
@@ -166,7 +168,7 @@ function sandbags(THREE, list, tex, gfx) {
 function windmillSails(THREE, mat) {
   const B = new Builder(THREE, []);
   for (let i = 0; i < 4; i++) { B.at(0, 0, 0, 0, 0, (i * Math.PI) / 2 + 0.4); B.box('wood', -0.08, 0, -0.06, 0.08, 6, 0.06, 0x4c3d30); for (let y = 1.2; y < 6; y += 0.45) B.box('wood', -0.1, y, -0.02, 1.1, y + 0.06, 0.02, 0x75634f); for (const x of [0.5, 1.05]) B.box('wood', x, 1.2, -0.02, x + 0.06, 5.8, 0.02, 0x75634f); }
-  const g = new THREE.Group(); g.add(...B.meshes({ wood: mat })); g.position.set(WINDMILL.x, 7.2 + (WINDMILL.y || 0), WINDMILL.z + 3.2); return g;
+  const g = new THREE.Group(); g.userData.moves = true; g.add(...B.meshes({ wood: mat })); g.position.set(WINDMILL.x, 7.2 + (WINDMILL.y || 0), WINDMILL.z + 3.2); return g;
 }
 
 // Woods beyond the edge of the map, so there is no visible end to the world.

@@ -69,7 +69,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
         // sides of the opening
         const r = shade(trim, 0.8);
         B.quad('plaster', [[a, sill, 0], [a, sill, -D], [a, head, -D], [a, head, 0]], UV, r); B.quad('plaster', [[e, sill, -D], [e, sill, 0], [e, head, 0], [e, head, -D]], UV, r); B.quad('plaster', [[a, sill, 0], [e, sill, 0], [e, sill, -D], [a, sill, -D]], UV, r); B.quad('plaster', [[a, head, -D], [e, head, -D], [e, head, 0], [a, head, 0]], UV, shade(r, 0.7));
-        if (open) lining(x0, x1, y, a, e, sill, head); else if (broken) flat('cloth', a, sill, e, head, -D, charred ? 0x060505 : 0x15120f); else flat('glass', a, sill, e, head, -D, GLASS);
+        if (open) lining(x0, x1, y, a, e, sill, head); else if (broken) flat('cloth', a, sill, e, head, -D, charred ? 0x060505 : 0x15120f); else if (b.far) flat('glass', a, sill, e, head, -D, GLASS); else { flat('cloth', a, sill, e, head, -D, 0x191713); for (const [p, q, u, v] of [[a, sill, c, head - 0.6], [c, sill, e, head - 0.6], [a, head - 0.6, e, head]]) B.pane(p, q, u, v, -D + 0.022); }
         if (open || (b.far && !charred)) { /* no frames */ } else if (!charred) {
           const wood = b.plain ? 0x5b5a52 : 0xb7ac95;
           for (const [p, q, u, v] of [[a, sill, a + 0.07, head], [e - 0.07, sill, e, head], [c - 0.04, sill, c + 0.04, head], [a, sill, e, sill + 0.08], [a, head - 0.07, e, head], [a, head - 0.62, e, head - 0.55]]) if (!broken || R() < 0.75) flat('wood', p, q, u, v, -D + 0.03, wood, 2);

@@ -62,6 +62,13 @@ export const WESTERPLATTE = {
     { clock: '7 September, 04:30', title: 'The last attack', text: 'Everything they have is coming. Hold the barracks.', line: 0.75, lull: 38, fallback: 'The shelling has broken up the line.',
       before: [[9, 'guns', { seconds: 20, rate: 1.5 }, ['7 September, before dawn', 'The heaviest shelling so far. Take cover.', 'warning']]] },
   ],
+  // Scenes on the German side when a place is firmly taken, listed by the number of the next one.
+  advance: {
+    1: [[7, 'guns', { seconds: 12 }, ['The battleship fires again', 'The shells are falling ahead of you. Keep your distance.', 'info']]],
+    2: [[7, 'bombers', { seconds: 14 }, ['2 September, 18:05. Dive bombers', 'They are bombing the garrison. Keep your distance.', 'info']]],
+    3: [[7, 'train', {}, ['6 September, 03:00. The burning train', 'Fuel wagons are rolling towards the Polish line. Keep away from the rails.', 'warning']]],
+    4: [[7, 'barrage', { seconds: 13, rate: 1.3 }, ['Howitzers from the mainland', 'They are firing on the barracks. Keep your distance.', 'info']]],
+  },
   // Scenes that "hold out" can use.
   shelling: [
     [6, 'guns', { seconds: 14 }, ['The battleship opens fire', 'Get into a trench or a building.', 'warning']],

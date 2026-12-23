@@ -13,7 +13,9 @@ export function treeList() {
     const x = r[0] + R() * (r[2] - r[0]), z = r[1] + R() * (r[3] - r[1]);
     if (roadDist(x, z) < 1.6 || list.some((t) => Math.hypot(t.x - x, t.z - z) < 3.6) || keep.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2.2)) continue;
     if (BUILDINGS.some((b) => boxDist(b.r, x, z) < 3) || PROPS.some((p) => Math.hypot(p[1] - x, p[2] - z) < 3.4) || WALLS.some((w) => segDist(x, z, w[1], w[2], w[3], w[4]) < 1.6) || TRENCHES.some((t) => boxDist(t.r, x, z) < 1) || (EMBANKMENT && Math.abs(z - EMBANKMENT.z) < 9)) continue;
-    list.push({ kind: lime && R() < lime ? 'lime' : R() < 0.8 ? 'pine' : 'birch', x, z, s: 0.85 + R() * 0.4 }); i++;
+    const kind = lime && R() < lime ? 'lime' : R() < 0.8 ? 'pine' : 'birch';
+    // Close to where someone starts only pines, whose branches are high enough to see under.
+    list.push({ kind: keep.some((p) => Math.hypot(p[0] - x, p[1] - z) < 6.5) ? 'pine' : kind, x, z, s: 0.85 + R() * 0.4 }); i++;
   }
   return list;
 }

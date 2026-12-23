@@ -21,3 +21,10 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `life.js`: pollen, ash and birds. Set per battle by `motes` and `birds` in MOOD; `null` turns one off.
 - PLANTS kinds: grain, reed, dune (marram on sand), fern, bush.
 - `rough.js`: cheaper sky light for grass, leaves and dry ground. The ground and plants are drawn after solid things (renderOrder), so that hidden parts cost nothing.
+
+## Measured light (skylight.js)
+- When a battle starts, `measureLight` draws the depth of the map from 40 directions (about 0.3 s in software drawing) and stores in a 3D texture (one cell per 1.25 m, up to 26 m high) how much sky each place sees. So rooms, porches and woods get darker by themselves and nothing needs hand-placed light. It also makes one still sun shadow for everything beyond the moving shadow.
+- A mesh that moves (sails, trucks) needs `userData.moves = true`, or its shadow is burned in where it stood.
+- `cheapLight(material)` reads the light once per corner: use it for grass and leaves. All other materials get it from air.js without any work.
+- The darkest a room can get is the 0.32 in LIGHT_SKY; the eye in post.js brightens dark views up to 3 times. Check rooms with tools/gfx/rooms.mjs after changing either: Warsaw's rooms were once nearly black.
+- If measuring fails, `guardLight` in core/environment.js goes back to plain light. Low quality has the same grading and full resolution, but no glow, rays or corner shade.

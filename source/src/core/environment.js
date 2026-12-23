@@ -10,9 +10,9 @@ const MORNING = {
   motes: { count: 260, colour: 0xffe2b0, bright: 2, size: 0.012, wind: 0.25, fall: 0.02, shine: 1 }, birds: { count: 14, colour: 0x1c1b1a, high: 34, size: 0.75 }, // see gfx/life.js
 };
 const QUALITY = {
-  high: { ratio: 1.5, shadow: 2048, range: 62 },
-  medium: { ratio: 1, shadow: 2048, range: 48 },
-  low: { ratio: 0.75, shadow: 1024, range: 34 },
+  high: { ratio: 1.5, shadow: 2048, range: 48 }, // further away gfx/skylight.js draws the shadows of everything that stands still
+  medium: { ratio: 1, shadow: 2048, range: 42 },
+  low: { ratio: 1, shadow: 1024, range: 34 },
 };
 
 export function createEnvironment(ctx) {
@@ -122,8 +122,7 @@ export function createEnvironment(ctx) {
   let q = QUALITY.high;
   let scale = 1;
 
-  // Low quality has no film grading, which would leave the picture pale, so it is drawn a little darker.
-  function expose() { if (ctx.gfx) renderer.toneMappingExposure = mood.exposure * (ctx.settings.quality === 'low' ? 0.86 : 1); }
+  function expose() { if (ctx.gfx) renderer.toneMappingExposure = mood.exposure; }
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio) * scale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -169,10 +168,14 @@ export function createEnvironment(ctx) {
     scale -= 0.15; resize();
   }
 
-  let clock = 0;
+  let clock = 0, lit = null;
+  function guardLight(measure) { try { measure(); } catch (err) { console.error('[light] not measured, using plain sky light:', err); ctx.gfx.lightFor(null); } }
   function update(dt = 0) {
     ctx.gfx?.airTime(clock += dt);
     life?.update(dt);
+    if (ctx.gfx && ctx.map?.root && (lit?.map !== ctx.map || lit.mood !== mood)) { // a new map or a new sun
+      lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, sunDir, new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight * 0.55).multiply(new THREE.Color(0.62, 0.55, 0.42))));
+    }
     const cam = ctx.camera;
     cam.getWorldDirection(focus);
     focus.y = 0;

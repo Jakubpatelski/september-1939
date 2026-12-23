@@ -101,7 +101,7 @@ export function create(ctx) {
       const actor = object3D.userData.actor;
       if (actor) { if (actor.alive === false && stance !== 'die') api.play('die'); if (actor.weaponId && actor.weaponId !== wanted) { wanted = actor.weaponId; api.setWeapon(wanted); } const q = actor.target?.position; if (q && !manual) pitch = Math.max(-1, Math.min(1, Math.atan2(q.y - wpos.y, Math.hypot(q.x - wpos.x, q.z - wpos.z)))); }
       mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.material = actor.missionRole === 'squad' ? squadMat : markMat; if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : 2.04, 0);
-      const dist = cam.distanceTo(wpos), lo = dist > LOW_DETAIL * (ctx.settings?.quality === 'low' ? 0.5 : 1); meshes[0].visible = !lo; meshes[1].material = lo ? body : shadowOnly;
+      const dist = cam.distanceTo(wpos), lo = dist > LOW_DETAIL * (ctx.settings?.quality === 'low' ? 0.75 : 1) * 75 / (ctx.camera?.fov || 75); meshes[0].visible = !lo; meshes[1].material = lo ? body : shadowOnly;
       S.t += dt; shotT += dt; if (stance === 'die') S.dieT += dt; if (reloadT >= 0) { reloadT += dt; if (reloadT > (RELOAD[api.weaponId] || 2.4)) reloadT = -1; }
       aimHold = Math.max(0, aimHold - dt); const want = stance !== 'die' && (forceAim || aimHold > 0) ? 1 : 0; aim += (want - aim) * (1 - Math.exp(-dt * (want ? 16 : 6))); if (aim < 0.002) aim = 0;
       S.pitch += (pitch - S.pitch) * (1 - Math.exp(-dt * 12));
@@ -166,7 +166,7 @@ export function create(ctx) {
       const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(hold).invert(); m.premultiply(new THREE.Matrix4().makeRotationZ(s > 0 ? 0.85 : -0.30)).premultiply(new THREE.Matrix4().makeTranslation(0, s > 0 ? 0.010 : 0.022, 0));
       const g = b.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.applyMatrix4(m); armCache[key] = g;
     }
-    const o = new THREE.Group(), mesh = new THREE.Mesh(armCache[key], body); mesh.name = s > 0 ? 'armR' : 'armL'; o.add(mesh); return o;
+    const o = new THREE.Group(), mesh = new THREE.Mesh(armCache[key], body); mesh.name = s > 0 ? 'armR' : 'armL'; mesh.receiveShadow = true; o.add(mesh); return o;
   }
 
   return {

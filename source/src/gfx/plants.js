@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rng, fbm, smooth } from '../map/util.js';
 import { roughLight } from './rough.js';
+import { cheapLight } from './skylight.js';
 
 // Where each plant sits in the picture sheet (in cells of 512, from the top left), and its natural width and height in metres.
 const SHEET = [4, 3];
@@ -42,7 +43,7 @@ function material(gfx, U) {
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.1, .6) * directionalLights[0].color * pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.), 3.) * .16 * vTall;`);
   };
   m.customProgramCacheKey = () => 'gfx-plants';
-  return m;
+  return cheapLight(m);
 }
 
 /** land: { half, ground(x, z), cover(x, z), clear(x, z), open(x, z), plants, city }. Returns { group, update(camera, quality, all) }. */

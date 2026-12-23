@@ -36,6 +36,7 @@ export const BODY = {
 export const MEMORY_SECONDS = 12;     // how long a lost enemy is remembered
 export const DEFEND_RADIUS = 9;       // defenders stay this close to what they hold
 export const ATTACK_RADIUS = 5;       // attackers push on until this close to their point
+export const FLANK_SECONDS = 45;      // after this a man who goes round the side attacks from wherever he is
 export const GRENADE = { min: 9, max: 28, safe: 8 };
 export const CORPSES = { seconds: 40, max: 16 };
 

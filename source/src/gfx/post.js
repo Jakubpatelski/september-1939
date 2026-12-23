@@ -1,8 +1,8 @@
 // Draws the scene into a texture and adds what a camera would see: darker corners, glow, haze towards the sun, and film grading.
-// Quality "low" skips all of it and draws straight to the screen.
+// Quality "low" keeps the grading and the eye that gets used to the dark, and skips the rest.
 import * as THREE from 'three';
 
-const LEVELS = { high: { samples: 4, ao: 10, rays: 28 }, medium: { samples: 4, ao: 6, rays: 16 } };
+const LEVELS = { high: { samples: 4, ao: 10, rays: 28, glow: true }, medium: { samples: 4, ao: 6, rays: 16, glow: true }, low: { samples: 2, ao: 0, rays: 0 } };
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const VIEW = `
   uniform sampler2D tDepth; uniform vec2 uProj; uniform vec2 uNearFar;
@@ -71,6 +71,16 @@ export function createPost(ctx, env) {
       for (int i = 0; i < 4; i++) { vec2 d = vec2(i & 1, i >> 1) * 2. - 1.; c += texture2D(tMap, vUv + d * uTexel).rgb * 2. + texture2D(tMap, vUv + (i < 2 ? vec2(d.x, 0.) : vec2(0., d.x)) * 2. * uTexel).rgb; }
       gl_FragColor = vec4(texture2D(tFine, vUv).rgb + c / 12., 1.);
     }`, { tMap: { value: null }, tFine: { value: null }, uTexel: { value: new THREE.Vector2() } });
+  // How bright the picture is on average, one pixel, following slowly like an eye. The middle counts most.
+  const eye = pass(`uniform sampler2D tMap, tOld; uniform float uBlend;
+    void main() {
+      float s = 0., w = 0.;
+      for (int y = 0; y < 9; y++) for (int x = 0; x < 12; x++) {
+        vec2 q = (vec2(x, y) + .5) / vec2(12., 9.), c = q * 2. - 1.; float k = exp(-dot(c, c) * .8) * (q.y > .62 ? .35 : 1.);
+        s += log(clamp(dot(texture2D(tMap, q).rgb, vec3(.3, .6, .1)), .004, 4.)) * k; w += k;
+      }
+      gl_FragColor = vec4(mix(texture2D(tOld, vec2(.5)).r, s / w, uBlend), 0., 0., 1.);
+    }`, { tMap: { value: null }, tOld: { value: null }, uBlend: { value: 1 } });
   const rays = pass(`${VIEW} uniform vec3 uSun;
     void main() {
       vec2 d = (uSun.xy - vUv) / float(COUNT) * .8, uv = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); float s = 0.;
@@ -78,7 +88,7 @@ export function createPost(ctx, env) {
       gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
     }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
   const final = pass(`${VIEW}
-    uniform sampler2D tMap, tAo, tBloom, tRays, tGun; uniform float uGun; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye; uniform float uGun; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
       vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
@@ -90,23 +100,27 @@ export function createPost(ctx, env) {
       vec4 gun = texture2D(tGun, vUv) * uGun;
       c = c * (1. - min(gun.a, 1.)) + gun.rgb;
       c += texture2D(tBloom, vUv).rgb * .16;
+      c *= clamp(pow(.17 / exp(texture2D(tEye, vec2(.5)).r), .55), .8, 3.);
+      vec2 corner = vUv - .5; c *= 1. - dot(corner, corner) * .55;
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       vec3 g = gl_FragColor.rgb; float k = dot(g, vec3(.3, .59, .11));
-      g = mix(vec3(k), g, .94);
-      g = mix(g, g * smoothstep(-.12, .6, g), .45);
-      g = mix(g * vec3(.95, 1., 1.05), g * vec3(1.05, 1.01, .93), smoothstep(.04, .5, k));
+      g = mix(g, g * smoothstep(-.1, .55, g), .5); // deeper shadows
+      g = mix(g * vec3(.9, 1., 1.1), g * vec3(1.04, 1.005, .95), smoothstep(.02, .4, k)); // cool in the shade, warm in the light
+      g = mix(vec3(dot(g, vec3(.3, .59, .11))), g, 1.06);
       gl_FragColor.rgb = max(g, 0.);
       #include <colorspace_fragment>
       float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
       gl_FragColor.rgb += n * .022;
     }`, {
-    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, uGun: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
+    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uGun: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
     uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
   }, { toneMapped: true });
 
   let level = null, targets = null;
   const target = (w, h, opts = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...opts });
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); white.needsUpdate = black.needsUpdate = true;
+  let eyes = [0, 1].map(() => target(1, 1)), seen = 0;
   function dispose() {
     if (!targets) return;
     for (const t of [targets.main, targets.gun, targets.ao, targets.aoBlur, targets.rays, ...targets.down, ...targets.up]) t.dispose();
@@ -159,11 +173,10 @@ export function createPost(ctx, env) {
   const texel = (u, t) => u.uTexel.value.set(1 / t.width, 1 / t.height);
 
   function render() {
-    level = LEVELS[ctx.settings.quality];
-    if (!level) { dispose(); renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    level = LEVELS[ctx.settings.quality] || LEVELS.high;
     renderer.getDrawingBufferSize(size);
     if (!targets || targets.w !== size.x || targets.h !== size.y || targets.main.samples !== level.samples) build(size.x, size.y);
-    if (ao.defines.COUNT !== level.ao) {
+    if (level.ao && ao.defines.COUNT !== level.ao) {
       ao.defines.COUNT = level.ao; rays.defines.COUNT = level.rays;
       ao.needsUpdate = rays.needsUpdate = true;
     }
@@ -181,12 +194,23 @@ export function createPost(ctx, env) {
     const ahead = THREE.MathUtils.smoothstep(-sunView.z, 0.15, 0.5);
     rays.uniforms.uSun.value.set((sunView.x / -sunView.z) * shared.uProj.value.x * 0.5 + 0.5, (sunView.y / -sunView.z) * shared.uProj.value.y * 0.5 + 0.5, ahead);
 
-    draw(ao, t.ao);
-    aoBlur.uniforms.tMap.value = t.ao.texture; texel(aoBlur.uniforms, t.ao);
-    draw(aoBlur, t.aoBlur);
-    if (ahead > 0) draw(rays, t.rays);
-    else { renderer.setRenderTarget(t.rays); renderer.clear(); }
-
+    const now = performance.now(), waited = (now - seen) / 1000; seen = now; eyes.reverse();
+    eye.uniforms.tMap.value = t.main.texture; eye.uniforms.tOld.value = eyes[1].texture; eye.uniforms.uBlend.value = waited > 0.5 ? 1 : 1 - Math.exp(-waited * 2.2);
+    draw(eye, eyes[0]);
+    const f = final.uniforms;
+    f.tMap.value = t.main.texture; f.tEye.value = eyes[0].texture; f.tAo.value = white; f.tBloom.value = f.tRays.value = black;
+    if (level.ao) {
+      draw(ao, t.ao);
+      aoBlur.uniforms.tMap.value = t.ao.texture; texel(aoBlur.uniforms, t.ao);
+      draw(aoBlur, t.aoBlur); f.tAo.value = t.aoBlur.texture;
+    }
+    if (level.rays && ahead > 0) { draw(rays, t.rays); f.tRays.value = t.rays.texture; }
+    if (level.glow) f.tBloom.value = glow(t);
+    f.uSunTone.value.copy(env.sun.color).multiplyScalar(env.rays ?? 1); f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
+    draw(final, null);
+    renderer.info.autoReset = auto;
+  }
+  function glow(t) {
     bright.uniforms.tMap.value = t.main.texture; texel(bright.uniforms, t.main);
     draw(bright, t.down[0]);
     for (let i = 1; i < t.down.length; i++) {
@@ -199,11 +223,7 @@ export function createPost(ctx, env) {
       draw(up, t.up[i]);
       last = t.up[i];
     }
-    const f = final.uniforms;
-    f.tMap.value = t.main.texture; f.tAo.value = t.aoBlur.texture; f.tBloom.value = last.texture; f.tRays.value = t.rays.texture;
-    f.uSunTone.value.copy(env.sun.color).multiplyScalar(env.rays ?? 1); f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
-    draw(final, null);
-    renderer.info.autoReset = auto;
+    return last.texture;
   }
   return { render };
 }

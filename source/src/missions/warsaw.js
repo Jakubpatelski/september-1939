@@ -66,6 +66,11 @@ export const WARSAW = {
       before: [[7, 'barrage', { seconds: 15, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [20, 'tank', { texts: TANK }, COMING]] },
     { clock: '9 September, 16:20', title: 'Counterattack', goal: 'Counterattack: win back the barricade', text: 'Fresh companies are attacking along Opaczewska. Take the barricade back.', line: 0.5, retake: 1, lull: 26 },
   ],
+  // Scenes on the German side when a place is firmly taken, listed by the number of the next one.
+  advance: {
+    1: [[8, 'barrage', { seconds: 12, by: 'poland' }, ['Polish artillery', 'Guns inside the city are firing on this street. Take cover.', 'warning']]],
+    2: [[7, 'bombers', { seconds: 15 }, ['Dive bombers over the city', 'They are bombing the square ahead. Keep your distance.', 'info']]],
+  },
   // Scenes that "hold out" can use.
   shelling: [
     [6, 'barrage', { seconds: 14, rate: 1.4 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']],

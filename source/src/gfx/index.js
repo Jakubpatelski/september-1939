@@ -6,6 +6,7 @@ import { createTrees } from './trees.js';
 import { createPlants } from './plants.js';
 import { createLife } from './life.js';
 import { installAir, setAir, airTime } from './air.js';
+import { measureLight, useLight } from './skylight.js';
 
 const ROUGH_ONLY = { hay: 'thatch' };
 const TINT = { hay: [1.75, 1.62, 1.12] };
@@ -88,6 +89,8 @@ export async function loadGraphics(ctx) {
     plants: (land, time) => createPlants(ctx, api, land, time),
     sky: (name = 'sky') => texture(name, { repeat: false }),
     life: () => createLife(ctx),
+    // Light of the sky for a map, measured the first time it is needed. sun: direction, bounce: colour of light from sunlit ground.
+    lightFor(map, sun, bounce) { useLight(map && (map.light ||= measureLight(ctx.renderer, map.root, map.bounds.max + 1, sun, map.land ||= land, texture('branches', { repeat: false }))), bounce); },
     createPost: (env) => createPost(ctx, env),
   };
   return api;

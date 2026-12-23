@@ -1,9 +1,9 @@
 // Computer-controlled soldiers for both sides.
 //   ai.spawn(side, position, { weaponId, order, health, grenades, yaw }) -> Actor
-//   ai.setOrder(actor, { type: 'attack' | 'defend' | 'follow' | 'retreat', position, radius? })   follow keeps near the player, retreat runs without fighting
+//   ai.setOrder(actor, { type: 'attack' | 'defend' | 'follow' | 'retreat', position, radius?, via?, support? })   via: attack round this point; support: keep firing at where the enemy was; follow keeps near the player, retreat runs without fighting
 //   ai.actors, ai.clear(), ai.count(side)
 // Without an order, Poland defends and Germany attacks the nearest objective still in play.
-import { ATTACK_RADIUS, CORPSES, HANDLING, SIDES, SKILL, dist2D } from './config.js';
+import { ATTACK_RADIUS, CORPSES, FLANK_SECONDS, HANDLING, SIDES, SKILL, dist2D } from './config.js';
 import { createWorld } from './world.js';
 import { createSoldier, moveSoldier } from './soldier.js';
 import { createBrain } from './brain.js';
@@ -16,6 +16,7 @@ export function create(ctx) {
   const world = createWorld(ctx);
   const spawned = { poland: 0, germany: 0 };
   const grenadeWait = { poland: 8, germany: 8 };
+  let now = 0;
   let shooters = []; // soldiers allowed to aim properly at the player
 
   const team = {
@@ -28,6 +29,10 @@ export function create(ctx) {
 
     orderOf(s) {
       if (s.order?.type === 'follow' && ctx.player) return { type: 'follow', position: ctx.player.position, radius: 6 };
+      if (s.order?.via) { // first round the side, then at the place itself
+        if (now < s.order.until && dist2D(s.position, s.order.via) > 6) return s.viaOrder;
+        s.order.via = null; if (s.state === 'march' || s.state === 'flank') { s.goal = null; s.state = 'idle'; }
+      }
       if (s.order?.position) return s.order;
       let best = null;
       for (const o of ctx.map?.objectives ?? []) if (!best || dist2D(o.position, s.position) < dist2D(best.position, s.position)) best = o;
@@ -84,6 +89,7 @@ export function create(ctx) {
 
   function setOrder(s, order) {
     s.order = order ? { ...order, position: order.position?.clone?.() ?? order.position } : null;
+    if (order?.via) { s.order.until = now + FLANK_SECONDS; s.viaOrder = { type: 'attack', flank: true, position: order.via.clone(), radius: 7 }; }
     s.slotFor = undefined;
     if (!s.target && s.alive) { world.release(s); s.state = 'idle'; s.goal = null; s.path = null; s.atCover = false; s.step = null; s.crouching = false; }
   }
@@ -114,6 +120,7 @@ export function create(ctx) {
 
   let slotTimer = 0;
   function update(dt) {
+    now += dt;
     world.beginFrame();
     grenadeWait.poland -= dt; grenadeWait.germany -= dt;
     if ((slotTimer -= dt) <= 0) { slotTimer = 0.5; assignShooters(); }

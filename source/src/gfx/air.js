@@ -1,6 +1,7 @@
 // The air between the camera and things: haze that glows towards the sun, mist lying on low ground, and cloud shadows
 // drifting over the land. Built into three's own shader parts, so every material has it, at every quality level.
 import * as THREE from 'three';
+import { light, LIGHT_PARS, LIGHT_SUN, LIGHT_SKY, CHEAP_PARS, CHEAP_VERTEX } from './skylight.js';
 
 // Shared by all materials. Plain objects, because three copies its own vector types for each material.
 const mist = { x: 0, y: 0, z: 1, w: 0 }; // thickness, level of the ground it lies on, height it fades over, seconds
@@ -11,9 +12,12 @@ export function installAir() {
   const own = { airMist: { value: mist }, airGlow: { value: glow }, airWarm: { value: warm } }, C = THREE.ShaderChunk;
   Object.assign(THREE.UniformsLib.fog, own);
   for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms?.fogColor) Object.assign(lib.uniforms, own);
-  C.fog_pars_vertex = C.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogAt;');
-  C.fog_vertex = C.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z; vFogAt = mvPosition.xyz;');
-  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogAt; uniform vec4 airMist, airGlow, airWarm;');
+  // Textures cannot go in with the others: three copies them for each material. So they are handed over after the copy.
+  const copy = THREE.UniformsUtils.clone;
+  THREE.UniformsUtils.clone = (from) => { const to = copy(from); if (to.airMist) Object.assign(to, light); return to; };
+  C.fog_pars_vertex = C.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogAt;' + CHEAP_PARS);
+  C.fog_vertex = C.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z; vFogAt = mvPosition.xyz;' + CHEAP_VERTEX);
+  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogAt; uniform vec4 airMist, airGlow, airWarm;' + LIGHT_PARS);
   C.fog_fragment = `#ifdef USE_FOG
     vec3 airRay = vFogAt * mat3(viewMatrix); float airFar = length(airRay); airRay /= max(airFar, 1e-3);
     float airClear = exp(-fogDensity * fogDensity * airFar * airFar);
@@ -28,6 +32,8 @@ export function installAir() {
     vec3 airColor = fogColor * (1. + airWarm.rgb * (pow(airSun, 5.) * .7 + pow(airSun, 40.) * .9) * airGlow.w);
     gl_FragColor.rgb = mix(airColor, gl_FragColor.rgb, airClear);
   #endif`;
+  C.lights_fragment_begin = C.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) : 1.0;\n#ifdef USE_FOG' + LIGHT_SUN + '\n#endif');
+  C.lights_fragment_end = LIGHT_SKY + C.lights_fragment_end;
   C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
     #ifdef USE_FOG
     if (airWarm.w > 0.) {

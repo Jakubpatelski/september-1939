@@ -10,7 +10,7 @@ const WALL = {                       // look: [texture, texture size in metres, 
 const SHUTTER = [0x4f6b5c, 0x5d7486, 0x7a4a3a, 0x6b6a4a];
 
 export function buildStructures(B, ground, windows, sacks) {
-  const R = rng(1939), pick = (a) => a[(R() * a.length) | 0];
+  const R = rng(1939), G = rng(77), pick = (a) => a[(R() * a.length) | 0];
 
   function wallPiece(w, hex, x0, y0, z0, x1, y1, z1, skip) {
     if (y1 - y0 < 0.02 || x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
@@ -33,6 +33,13 @@ export function buildStructures(B, ground, windows, sacks) {
       deco('wood', trim, s, e, o.y1, o.y1 + 0.12, f0, f1);
       if (o.y0 > 0) {
         deco('wood', trim, s - 0.12, e + 0.12, o.y0 - 0.1, o.y0, f0, face + out * 0.12);
+        if (o.glass) { // four panes in a wooden cross, some already gone
+          const m = (o.y0 + o.y1) * 0.5 + 0.12, g0 = face - out * 0.09, g1 = face - out * 0.045, z = face - out * 0.067;
+          deco('wood', trim, o.c - 0.025, o.c + 0.025, o.y0, o.y1, g0, g1); deco('wood', trim, s, e, m - 0.02, m + 0.02, g0, g1);
+          if (alongX) B.at(0, 0, z, 0); else B.at(z, 0, 0, -1.5708);
+          for (const [p, q] of [[s, o.c - 0.025], [o.c + 0.025, e]]) for (const [y0, y1] of [[o.y0, m - 0.02], [m + 0.02, o.y1]]) B.pane(p, y0, q, y1, 0, G() > 0.22);
+          B.home();
+        }
         if (o.shutter) for (const q of [-1, 1]) { const m = q < 0 ? s - 0.12 - o.w * 0.5 : e + 0.12; deco('wood', o.shutter, m, m + o.w * 0.5, o.y0, o.y1, face, face + out * 0.06, 0.9); }
         windows.push({ x: alongX ? o.c : line - out * (T + 0.55), z: alongX ? line - out * (T + 0.55) : o.c, dx: alongX ? 0 : out, dz: alongX ? out : 0 });
       } else deco('wood', BEAM, s, e, 0.0, 0.03, l0, l1);
@@ -87,7 +94,7 @@ export function buildStructures(B, ground, windows, sacks) {
       for (let i = 0; i < n; i++) {
         const c = a0 + ((i + 0.5) * (a1 - a0)) / n;
         if (open.some((o) => Math.abs(o.c - c) < o.w / 2 + ww / 2 + 0.55) || (ax && b.part && Math.abs(c - b.part) < 1)) continue;
-        open.push({ c, w: ww, y0: 1, y1: b.chapel ? 3.4 : 2.05, shutter });
+        open.push({ c, w: ww, y0: 1, y1: b.chapel ? 3.4 : 2.05, shutter, glass: !b.barn });
       }
       wall(b, w, side, a0, a1, line, h, open, trim);
     }
@@ -132,7 +139,7 @@ export function buildStructures(B, ground, windows, sacks) {
       const m = a0 + ((i + 0.5) * (a1 - a0)) / c, y = h + 0.75, hole = R() < 0.25 ? 0x0d0c0b : 0x2a3236;
       for (const f of n ? [z0 - 0.03, z1 - 0.02] : [x0 - 0.03, x1 - 0.02]) {
         const P = (d, y0, y1, hex, q) => (n ? B.box('wood', m - d, y0, f - q, m + d, y1, f + 0.05 + q, hex, { uv: 9 }) : B.box('wood', f - q, y0, m - d, f + 0.05 + q, y1, m + d, hex, { uv: 9 }));
-        P(0.62, y - 0.08, y + 1.33, sill, 0); P(0.52, y, y + 1.25, hole, 0.015); P(0.03, y, y + 1.25, sill, 0.025);
+        P(0.62, y - 0.08, y + 1.33, sill, 0); P(0.52, y, y + 1.25, hole, 0.015); if (f > (n ? z0 : x0)) (n ? B.at(0, 0, f + 0.08) : B.at(f + 0.08, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); else (n ? B.at(0, 0, f - 0.03) : B.at(f - 0.03, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); B.home(); P(0.03, y, y + 1.25, sill, 0.025);
       }
     }
     if (b.flag) flag(x0 + 2.2, h + 0.3, z1);

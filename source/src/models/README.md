@@ -30,3 +30,6 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.
 - `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.
 - `flinch(x, z, k)`: a hit from which he recovers, pushing him along (x, z) in the world. Called by ai/soldier.js.
+
+## Soldiers far away
+- Beyond LOW_DETAIL a soldier is one simple mesh. Its head and hands are smaller versions of the real ones with the same pictures (head0_lo to head2_lo, hand_lo in kit.js), made by tools/gfx/lod.mjs with meshoptimizer.

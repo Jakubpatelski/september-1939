@@ -61,9 +61,9 @@ export function createEvents(ctx) {
       };
     },
 
-    // Guns far behind the German lines: only the shells arrive.
-    barrage({ seconds = 12, rate = 1 }) {
-      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, (ctx.map.bounds?.max ?? 99) + 160);
+    // Guns far behind the lines, German ones unless `by` says otherwise: only the shells arrive.
+    barrage({ seconds = 12, rate = 1, by = 'germany' }) {
+      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 160) * (by === 'poland' ? -1 : 1));
       return (dt) => {
         left -= dt; wait -= dt;
         if (left > 0 && wait <= 0) {

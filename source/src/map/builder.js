@@ -5,6 +5,7 @@ export class Builder {
     this.cache = new Map(); this.split = Infinity; // a second cut across the map, for places with a lot to draw on both sides of it
     this.chunk = 0; // for large maps: cut into squares this big (metres) instead of quarters, so that what is out of view is not drawn
     this.lift = 0; // raises whatever is built, for houses on a hill
+    this.panes = []; // window glass that can break, see glass.js
     this.whole = new Set(); this.flat = new Set(); // materials kept in one piece, and materials that throw no shadow of their own
   }
   at(x, y, z, ry = 0, rx = 0, rz = 0) { this.m.makeRotationFromEuler(new this.THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z); return this; }
@@ -21,6 +22,11 @@ export class Builder {
     if (this.lift) for (const a of q) a.y += this.lift;
     q.forEach((a, i) => { const s = i < 2 ? shade : 1; b.pos.push(a.x, a.y, a.z); b.nor.push(n.x, n.y, n.z); b.uv.push(uv[i][0], uv[i][1]); b.col.push(c[0] * s, c[1] * s, c[2] * s); });
     b.idx.push(k, k + 1, k + 2); if (!tri) b.idx.push(k, k + 2, k + 3);
+  }
+  // One pane of glass, upright, from (x0, y0) to (x1, y1) at depth z of the current place.
+  pane(x0, y0, x1, y1, z, whole = true) {
+    const V = this.THREE.Vector3, c = new V((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(this.m), right = new V(1, 0, 0).transformDirection(this.m), normal = new V(0, 0, 1).transformDirection(this.m);
+    this.panes.push({ x: c.x, y: c.y + this.lift, z: c.z, w: x1 - x0, h: y1 - y0, right, normal, whole });
   }
   // o.uv = texture size in metres, o.turn swaps the texture direction, o.skip = faces to leave out, o.shade = darkening at the foot.
   box(mat, x0, y0, z0, x1, y1, z1, hex, o = {}) {

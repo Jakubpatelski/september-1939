@@ -127,6 +127,12 @@ export function createBrain(ctx, world, team) {
 
     if (tryGrenade(s, d)) return;
 
+    // Going round the side: he keeps moving unless he is under heavy fire or somebody is close.
+    if (order.flank && s.suppression < 0.6 && !(s.target.visible && d < 16)) {
+      if (s.state !== 'flank' || !s.goal) { leaveCover(s); s.state = 'flank'; moveTo(s, post, 'run'); }
+      return;
+    }
+
     if (s.state === 'toCover') {
       if (s.goal) { // caught in the open at close range: stop and fight
         if (s.target.visible && d < 9) { halt(s); leaveCover(s); s.state = 'open'; }
@@ -272,7 +278,7 @@ export function createBrain(ctx, world, team) {
     s.targetTime = k.visible ? s.targetTime + dt : 0;
     if (s.reloadLeft > 0 || s.reaction > 0 || s.shotIn > 0 || s.yawError > 0.2 || d > s.handling.range || (s.atCover && !s.peeking)) return;
     if (k.actor.armored) return; // bullets only bounce off
-    if (!k.visible && !(k.age < 5 && s.handling.role === 'mg')) return; // machine gunners keep heads down
+    if (!k.visible && !(k.age < (s.order?.support ? 9 : 5) && s.handling.role === 'mg')) return; // machine gunners keep heads down
     shoot(s, k, d, running);
   }
 
@@ -329,7 +335,9 @@ export function createBrain(ctx, world, team) {
       const x = s.position.x - from.x, y = s.position.y + 1 - from.y, z = s.position.z - from.z;
       const along = x * way.x + y * way.y + z * way.z;
       if (along < 1 || along > 150) continue;
-      if (x * x + y * y + z * z - along * along < 2.6) s.suppression = clamp(s.suppression + 0.12, 0, 1);
+      if (x * x + y * y + z * z - along * along >= 2.6) continue;
+      // Only if the shot gets as far as him, or hits what he is hiding behind.
+      if (world.blockedAt(from.x, from.y, from.z, from.x + way.x * along, from.y + way.y * along, from.z + way.z * along) > along - 1.8) s.suppression = clamp(s.suppression + 0.12, 0, 1);
     }
   }
 
