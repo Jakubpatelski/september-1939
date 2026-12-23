@@ -9,7 +9,7 @@ const pick = (list) => list[(Math.random() * list.length) | 0];
 
 export async function create(ctx) {
   const { THREE, events } = ctx;
-  const audio = createAudio(ctx), visuals = createVisuals(ctx);
+  const audio = createAudio(ctx), visuals = await createVisuals(ctx);
   const shouts = createShouts(ctx, audio);
   const later = [];
   let walkers = new WeakMap(), rounds = new WeakMap();
@@ -56,7 +56,7 @@ export async function create(ctx) {
       nextTick = now + 0.07; if (headshot) audio.play('hit_head'); if (killed) audio.play('hit_kill'); else if (!headshot) audio.play('hit_tick');
     }
     const surface = surfaceOf(material);
-    visuals.impact(surface, point, normal, { decal: !target });
+    visuals.impact(target ? surface : material, point, normal, { decal: !target });
     audio.play(SOUNDS['impact_' + surface] ? 'impact_' + surface : 'impact_dirt', point);
     if ((surface === 'stone' || surface === 'metal') && now > nextRicochet && Math.random() < 0.3) { audio.play('ricochet', point); nextRicochet = now + 0.35; }
   });
@@ -116,7 +116,7 @@ export async function create(ctx) {
   function step(actor, gain) {
     a.copy(actor.position).setY(actor.position.y + 0.4);
     const surface = surfaceOf(ctx.map?.raycast?.(a, DOWN, 1.2)?.material);
-    audio.play(SOUNDS['step_' + surface] ? 'step_' + surface : 'step_stone', isPlayer(actor) ? undefined : actor.position, { gain });
+    audio.play(SOUNDS['step_' + surface] ? 'step_' + surface : surface === 'sack' ? 'step_dirt' : 'step_stone', isPlayer(actor) ? undefined : actor.position, { gain });
   }
 
   // Fighting beyond the edge of the map: single guns, bursts, shells, now and then an aircraft.

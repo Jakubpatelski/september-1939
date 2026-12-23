@@ -1,6 +1,9 @@
-import { createAtlas, createLayer, TILE } from './particles.js';
+import { createAtlas, createFlashes, createLayer, TILE } from './particles.js';
+import { createSprites } from './sprites.js';
+import { createDebris } from './debris.js';
+import { createMarks, HOLE } from './marks.js';
 
-const MAX_TRACERS = 64, MAX_HOLES = 160, MAX_SCORCH = 20;
+const MAX_TRACERS = 64;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Linear colours. dust: what a bullet kicks up. chip: solid bits thrown out.
@@ -9,14 +12,18 @@ const SURFACES = {
   grass: { dust: [0.2, 0.17, 0.105], chip: [0.075, 0.08, 0.03], puff: 0.8, hole: 0 },
   stone: { dust: [0.46, 0.41, 0.35], chip: [0.3, 0.25, 0.2], puff: 1.15, hole: 1, sparks: 3 },
   wood: { dust: [0.34, 0.26, 0.17], chip: [0.3, 0.19, 0.09], puff: 0.6, hole: 0.8 },
+  sack: { dust: [0.42, 0.34, 0.22], chip: [0.36, 0.28, 0.17], puff: 0.75, hole: 1.1 },
   metal: { dust: [0.25, 0.25, 0.25], chip: [0.1, 0.1, 0.1], puff: 0.35, hole: 0.75, sparks: 14 },
   glass: { dust: [0.6, 0.65, 0.65], chip: [0.6, 0.68, 0.68], puff: 0.4, hole: 0.6 },
   water: { dust: [0.55, 0.6, 0.62], chip: [0.5, 0.56, 0.6], puff: 0.9, hole: 0 },
   flesh: { dust: [0.16, 0.022, 0.016], chip: [0.09, 0.008, 0.006], puff: 0.4, hole: 0 },
 };
 
+// What shows where the surface is broken.
+const BARE = { plaster: [0.34, 0.27, 0.22], brick: [0.34, 0.16, 0.1], stone: [0.42, 0.4, 0.37], wood: [0.46, 0.32, 0.18], metal: [0.45, 0.45, 0.47], sack: [0.4, 0.33, 0.22], dirt: [0.16, 0.12, 0.08], glass: [0.6, 0.65, 0.65] };
+
 const MATCH = [
-  ['flesh', /flesh|body|skin|blood|person|soldier/], ['metal', /metal|steel|iron|armou?r|tank|vehicle/], ['glass', /glass|window/],
+  ['sack', /sandbag|sack/],  ['flesh', /flesh|body|skin|blood|person|soldier/], ['metal', /metal|steel|iron|armou?r|tank|vehicle/], ['glass', /glass|window/],
   ['water', /water|river|mud_?wet/], ['wood', /wood|plank|tree|bark|timber|log|crate|door|fence|bridge/],
   ['stone', /stone|brick|concrete|plaster|wall|rock|cobble|road|tile|roof|rubble|asphalt|gravel/],
   ['grass', /grass|hay|straw|leaf|bush|hedge|crop|wheat|field/],
@@ -28,26 +35,10 @@ export function surfaceOf(material) {
   return 'dirt';
 }
 
-function decalTexture(THREE, scorch) {
-  const n = 64, d = new Uint8Array(n * n * 4);
-  const spokes = Array.from({ length: 24 }, () => Math.random());
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) / n * 2 - 1, y = (j + 0.5) / n * 2 - 1, r = Math.hypot(x, y), k = (Math.atan2(y, x) / Math.PI + 1) * 12;
-    const f = k - Math.floor(k), edge = spokes[Math.floor(k) % 24] * (1 - f) + spokes[Math.floor(k + 1) % 24] * f;
-    const p = (j * n + i) * 4;
-    let shade, a;
-    if (scorch) { shade = 0.035; a = Math.max(0, 1 - r / (0.6 + edge * 0.4)) ** 0.8 * 0.85; }
-    else { const core = r < 0.3; shade = core ? 0.03 : 0.62; a = core ? 0.95 : Math.max(0, 1 - (r - 0.3) / (0.2 + edge * 0.5)) * 0.6; }
-    d[p] = d[p + 1] = d[p + 2] = shade * 255; d[p + 3] = Math.min(1, a) * 255;
-  }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
-  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return t;
-}
-
-export function createVisuals(ctx) {
-  const { THREE, scene } = ctx, atlas = createAtlas(THREE);
-  const smoke = createLayer(ctx, atlas, { count: 2200, glow: false });
+// Three layers: soft (smoke, dust and fire, see sprites.js), bits (small solid pieces) and glow (sparks and flashes).
+export async function createVisuals(ctx) {
+  const { THREE, scene } = ctx, atlas = createAtlas(THREE), soft = await createSprites(ctx);
+  const bits = createLayer(ctx, atlas, { count: 900, glow: false });
   const glow = createLayer(ctx, atlas, { count: 1200, glow: true });
   const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), WHITE = [1, 1, 1];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
@@ -63,28 +54,11 @@ export function createVisuals(ctx) {
   });
   let nextLight = 0;
   function flash(p, peak, life, big = false) { // slot 0 is kept for explosions
-    const l = big ? lights[0] : lights[1 + (nextLight++ % 3)];
+    const l = big ? lights[0] : lights[1 + (nextLight++ % 2)];
     l.position.copy(p); l.userData.peak = peak; l.userData.left = l.userData.life = life;
   }
 
-  function decals(count, scorch) {
-    const mat = new THREE.MeshBasicMaterial({ map: decalTexture(THREE, scorch), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, count);
-    mesh.name = scorch ? 'fx-scorch' : 'fx-holes'; mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.raycast = () => {};
-    scene.add(mesh);
-    let next = 0;
-    const clear = () => { m.makeScale(0, 0, 0); for (let i = 0; i < count; i++) mesh.setMatrixAt(i, m); mesh.instanceMatrix.needsUpdate = true; };
-    clear();
-    return {
-      clear,
-      add(p, normal, size) {
-        q.setFromUnitVectors(Z, normal).multiply(q2.setFromAxisAngle(Z, Math.random() * 6.283));
-        mesh.setMatrixAt(next, m.compose(v.copy(p).addScaledVector(normal, scorch ? 0.03 : 0.006), q, s.set(size, size, 1)));
-        mesh.instanceMatrix.needsUpdate = true; next = (next + 1) % count;
-      },
-    };
-  }
-  const holes = decals(MAX_HOLES, false), scorches = decals(MAX_SCORCH, true);
+  const debris = createDebris(ctx), boards = createDebris(ctx, 'board'), flashTexture = createFlashes(THREE), marks = createMarks(ctx);
 
   // Tracers: ribbons that face the camera and widen with distance so they stay visible across the field.
   const tGeo = new THREE.BufferGeometry(), tPos = new THREE.Float32BufferAttribute(new Float32Array(MAX_TRACERS * 12), 3), tCol = new THREE.Float32BufferAttribute(new Float32Array(MAX_TRACERS * 16), 4);
@@ -121,20 +95,23 @@ export function createVisuals(ctx) {
   // Random direction inside a cone around `axis`.
   const cone = (axis, spread, speed) => v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread).add(axis).normalize().multiplyScalar(speed);
 
-  const emitters = new Set();
+  const emitters = new Set(), hearth = new THREE.Vector3(), low = new THREE.Vector3(0, -1, 0); let hearthLeft = 0, hearthSize = 1, flicker = 1;
+  const groundOf = (p) => surfaceOf(ctx.map?.raycast?.(head.copy(p).setY(p.y + 0.4), low, 4)?.material);
 
   const api = {
+    sprites: soft, debris, boards, marks, flashTexture,
     muzzle(p, dir, { size = 1, sprite = true } = {}) {
       flash(p, 26 * size, 0.055);
       if (sprite) {
-        glow.spawn(p.x, p.y, p.z, dir.x, dir.y, dir.z, { life: 0.055, size0: 0.3 * size, size1: 0.42 * size, color: [2.6, 1.5, 0.6], tile: TILE.star });
-        glow.spawn(p.x, p.y, p.z, 0, 0, 0, { life: 0.07, size0: 0.5 * size, size1: 0.8 * size, color: [1.1, 0.5, 0.17], alpha: 0.45, tile: TILE.glow });
-        glow.spawn(p.x, p.y, p.z, dir.x * 7, dir.y * 7, dir.z * 7, { life: 0.05, size0: 0.11 * size, size1: 0.2 * size, color: [2.6, 1.3, 0.45], tile: TILE.fire, stretch: 0.05 });
+        const r = rand(0.75, 1.3) * size; // no two shots look alike
+        glow.spawn(p.x, p.y, p.z, dir.x, dir.y, dir.z, { life: 0.05, size0: 0.32 * r, size1: 0.46 * r, color: [3, 1.75, 0.7], tile: TILE.star });
+        glow.spawn(p.x + dir.x * 0.16 * r, p.y + dir.y * 0.16 * r, p.z + dir.z * 0.16 * r, dir.x * 5, dir.y * 5, dir.z * 5, { life: 0.045, size0: 0.26 * r, size1: 0.34 * r, color: [3.2, 1.7, 0.6], tile: TILE.tongue, stretch: 0.045 * r });
+        glow.spawn(p.x, p.y, p.z, 0, 0, 0, { life: 0.07, size0: 0.7 * size, size1: 1 * size, color: [1.1, 0.5, 0.17], alpha: 0.4, tile: TILE.glow });
+        if (eye.distanceTo(p) < 40) for (let i = 0; i < times(3); i++) { cone(dir, 0.35, rand(6, 16)); glow.spawn(p.x, p.y, p.z, v.x, v.y, v.z, { life: rand(0.05, 0.16), size0: 0.012, size1: 0.006, color: [5, 2.8, 1], drag: 3, gravity: 9.8, tile: TILE.spark, stretch: 0.02 }); }
       }
-      for (let i = 0; i < times(2); i++) {
-        cone(dir, 0.18, rand(1.5, 5) * size);
-        smoke.spawn(p.x + dir.x * 0.15, p.y + dir.y * 0.15, p.z + dir.z * 0.15, v.x, v.y, v.z, { life: rand(0.5, 1.1), size0: 0.12, size1: rand(0.6, 1) * size, color: [0.5, 0.49, 0.47], alpha: sprite ? 0.2 : 0.1, drag: 4.5, gravity: -0.25, tile: TILE.smoke, spin: rand(-0.8, 0.8) });
-      }
+      if (eye.distanceTo(p) > 70) return;
+      cone(dir, 0.18, rand(2, 5) * Math.sqrt(size));
+      soft.spawn('puff', p.x + dir.x * 0.15, p.y + dir.y * 0.15, p.z + dir.z * 0.15, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.7, 1.3) * Math.sqrt(size), from: 0.25, size0: 0.25 * size, size1: rand(1, 1.7) * size, color: [0.42, 0.41, 0.4], alpha: sprite ? 0.42 : 0.16, drag: 4.5, rise: 0.2, spin: rand(-0.5, 0.5), hold: 0.1 });
     },
 
     tracer(from, to, { bright = false } = {}) {
@@ -144,60 +121,75 @@ export function createVisuals(ctx) {
     },
 
     impact(material, p, normal, { decal = true } = {}) {
-      const name = surfaceOf(material), f = SURFACES[name];
+      const name = surfaceOf(material), f = SURFACES[name], bare = BARE[String(material?.name ?? material)] || BARE[name];
       n.copy(normal || UP).normalize();
-      const far = eye.distanceTo(p) > 60, { x, y, z } = p;
-      for (let i = 0; i < times(far ? 2 : 5); i++) {
-        cone(n, 0.45, rand(0.8, 4.5) * f.puff);
-        smoke.spawn(x, y, z, v.x, v.y, v.z, { life: rand(0.45, 1.3) * (0.6 + f.puff * 0.4), size0: 0.08, size1: rand(0.45, 1.1) * f.puff, color: f.dust, alpha: 0.65, drag: 4, gravity: 0.25, tile: name === 'flesh' ? TILE.splash : TILE.smoke, spin: rand(-1, 1) });
+      const far = eye.distanceTo(p) > 60, { x, y, z } = p, loose = (name === 'dirt' || name === 'grass' || name === 'water') && n.y > 0.6;
+      const light = far ? null : soft.lit(head.copy(p).addScaledVector(n, 0.15).setY(y - 1)), dust = name === 'stone' ? bare.map((c) => c * 0.75 + 0.1) : f.dust;
+      if (loose) soft.spawn('dirt', x, y - 0.03, z, { life: rand(0.7, 1), size0: 0.5 * f.puff, size1: rand(1.1, 1.8) * f.puff, color: f.dust, alpha: 0.95, upright: true, hold: 0.3, grow: 6, light }); // a spurt of earth
+      for (let i = 0; i < (far || loose ? 1 : 2); i++) {
+        cone(n, 0.35, rand(1.2, 4.5) * f.puff);
+        soft.spawn('puff', x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.8, 1.8) * (0.6 + f.puff * 0.4), from: 0.25, size0: 0.14, size1: rand(0.9, 1.7) * f.puff, color: dust, light, alpha: name === 'flesh' ? 0.35 : 0.6, drag: 4.5, rise: -0.08, spin: rand(-0.6, 0.6), hold: 0.1 });
       }
       if (far) return;
       for (let i = 0; i < times(name === 'flesh' ? 4 : 8); i++) {
         cone(n, 0.7, rand(1.5, 6));
-        smoke.spawn(x, y, z, v.x, v.y, v.z, { life: rand(0.35, 0.9), size0: rand(0.02, 0.055), size1: 0.03, color: f.chip, alpha: 1, drag: 0.6, gravity: 9.8, tile: TILE.clod, spin: rand(-9, 9) });
+        bits.spawn(x, y, z, v.x, v.y, v.z, { life: rand(0.35, 0.9), size0: rand(0.02, 0.055), size1: 0.03, color: f.chip, alpha: 1, drag: 0.6, gravity: 9.8, tile: TILE.clod, spin: rand(-9, 9) });
       }
       if (f.sparks) {
         for (let i = 0; i < times(f.sparks); i++) { cone(n, 0.8, rand(4, 13)); glow.spawn(x, y, z, v.x, v.y, v.z, { life: rand(0.1, 0.4), size0: 0.018, size1: 0.01, color: [5, 3, 1.1], drag: 1.5, gravity: 9.8, tile: TILE.spark, stretch: 0.025 }); }
         glow.spawn(x, y, z, 0, 0, 0, { life: 0.05, size0: 0.25, size1: 0.35, color: [3, 2, 0.9], alpha: f.sparks > 5 ? 0.9 : 0.35, tile: TILE.glow });
       }
-      if (decal && f.hole) holes.add(p, n, 0.13 * f.hole * rand(0.85, 1.25));
+      if (decal && f.hole && name !== 'glass') marks.hole(HOLE[name] || HOLE.dirt, p, n, 0.2 * f.hole * rand(0.8, 1.35), bare, name === 'wood');
+      if (name === 'wood' || name === 'stone') for (let i = 0; i < times(2); i++) { cone(n, 0.8, rand(1.5, 4)); const t = rand(0.012, 0.03); (name === 'wood' ? boards : debris).throw(x + n.x * 0.05, y, z + n.z * 0.05, v.x, v.y + 1, v.z, { size: name === 'wood' ? [t * 0.6, t * 0.6, t * 5] : [t * 1.6, t, t * 1.3], color: bare, life: 5, spin: 20 }); }
     },
 
     explosion(p, { radius = 7, ground = true } = {}) {
       const k = Math.min(1.8, Math.max(0.6, radius / 7)), { x, y, z } = p;
       flash(v.copy(p).setY(y + 1.2), 900 * k, 0.28, true);
       glow.spawn(x, y + 0.6, z, 0, 0, 0, { life: 0.12, size0: 4 * k, size1: 7 * k, color: [1.6, 0.9, 0.4], tile: TILE.glow });
-      for (let i = 0; i < times(16); i++) { // fireball
-        v.set(rand(-1, 1), rand(0, 1.3), rand(-1, 1)).normalize().multiplyScalar(rand(3, 13) * k);
-        glow.spawn(x, y + 0.4, z, v.x, v.y, v.z, { life: rand(0.22, 0.6), size0: 0.8 * k, size1: rand(1.8, 3.6) * k, color: [1.7, 0.62, 0.17], alpha: 0.7, drag: 5.5, gravity: -2, tile: TILE.fire, spin: rand(-2, 2) });
+      soft.flash(v.copy(p).setY(y + 1), 60 * k);
+      const light = soft.lit(p), floor = groundOf(p), wet = floor === 'water', { dust } = SURFACES[floor], { chip } = SURFACES[floor === 'grass' ? 'dirt' : floor], near = eye.distanceTo(p) < 90;
+      if (!ground && !wet) { // a vehicle or a store goes up: burning fuel and black smoke
+        for (let i = 0; i < 6; i++) soft.spawn('fire', x + rand(-1.2, 1.2) * k, y - rand(0.6, 1.4), z + rand(-1.2, 1.2) * k, { vy: rand(0.5, 3), drag: 1, life: rand(0.8, 1.6), size0: rand(2.5, 3.5) * k, size1: rand(5, 7) * k, heat: 2.4, upright: true, fadeIn: 0.06, hold: 0.35, delay: rand(0, 0.25), back: -0.3 });
+        for (let i = 0; i < 7; i++) { const c = rand(0.7, 1.4); soft.spawn('puff', x + rand(-1, 1) * k, y + rand(0.5, 2.5) * k, z + rand(-1, 1) * k, { vx: rand(-1.5, 1.5), vy: rand(2, 5), vz: rand(-1.5, 1.5), life: rand(4, 8), size0: 2.5 * k, size1: rand(6, 10) * k, color: [0.045 * c, 0.042 * c, 0.039 * c], alpha: 0.85, drag: 0.8, rise: 0.8, spin: rand(-0.2, 0.2), delay: rand(0.1, 0.6), fadeIn: 0.1, hold: 0.2, light }); }
       }
-      for (let i = 0; i < times(26); i++) { // dark column
-        v.set(rand(-1, 1), rand(0.3, 2.2), rand(-1, 1)).multiplyScalar(rand(1.5, 5.5) * k);
-        const c = rand(0.035, 0.12);
-        smoke.spawn(x + rand(-0.5, 0.5), y + rand(0.2, 1), z + rand(-0.5, 0.5), v.x, v.y, v.z, { life: rand(2.6, 8), size0: 1 * k, size1: rand(3, 6.5) * k, color: [c, c * 0.94, c * 0.86], alpha: rand(0.45, 0.85), drag: 1.9, gravity: -0.1, tile: TILE.smoke, spin: rand(-0.35, 0.35), delay: rand(0, 0.12) });
+      soft.spawn('blast', x, y - 0.5 * k, z, { life: 1.7, size0: 5.4 * k, size1: 6 * k, back: 0.1, color: [0.06, 0.057, 0.053], alpha: 0.95, heat: wet ? 1 : 2.6, rise: 0.25, upright: true, fadeIn: 0.001, hold: 0.45, light });
+      if (ground) for (const [size, shade, back] of [[11.5, 0.5, 0.2], [8, 0.26, -0.3]]) // earth thrown up in fingers
+        soft.spawn('dirt', x + rand(-0.2, 0.2), y - 0.3, z + rand(-0.2, 0.2), { life: rand(2.4, 3.2), size0: size * 0.62 * k, size1: size * k, color: dust.map((c) => c * shade), alpha: 1, upright: true, fadeIn: 0.001, hold: 0.4, grow: 8, back, delay: back < 0 ? 0.07 : 0.02, light });
+      for (let i = 0; i < (near ? times(ground ? 7 : 3) : 3); i++) { // dust rolling out along the ground
+        const a = (i + Math.random()) * 0.9, sp = rand(5, 10) * k;
+        soft.spawn('puff', x, y + 0.5 * k, z, { vx: Math.cos(a) * sp, vy: rand(0.1, 0.8), vz: Math.sin(a) * sp, life: rand(2.5, 5), size0: 1.4 * k, size1: rand(4, 7) * k, from: 0.3, color: dust.map((c) => c * 0.6 + 0.03), alpha: rand(0.4, 0.65), drag: 2.4, spin: rand(-0.2, 0.2), hold: 0.12, light });
       }
-      for (let i = 0; i < times(ground ? 20 : 6); i++) { // dust rolling out along the ground
-        const a = rand(0, 6.283), sp = rand(5, 13) * k;
-        smoke.spawn(x, y + 0.3, z, Math.cos(a) * sp, rand(0.2, 1.4), Math.sin(a) * sp, { life: rand(2.5, 6.5), size0: 0.7 * k, size1: rand(2.6, 5.4) * k, color: SURFACES.dirt.dust, alpha: rand(0.35, 0.65), drag: 2.8, gravity: -0.05, tile: TILE.smoke, spin: rand(-0.4, 0.4) });
+      for (let i = 0; i < (near ? times(6) : 3); i++) { // smoke that hangs and drifts off
+        const c = rand(0.8, 1.5), low = i / 6;
+        soft.spawn('puff', x + rand(-1, 1) * k, y + (0.8 + low * 3.2) * k, z + rand(-1, 1) * k, { vx: rand(-1, 1), vy: rand(0.5, 1.6) * k, vz: rand(-1, 1), life: rand(4, 8.5), size0: 2.2 * k, size1: rand(5, 8.5) * k, color: [0.1 * c, 0.092 * c, 0.082 * c], alpha: rand(0.55, 0.8), drag: 1.2, rise: 0.35, spin: rand(-0.12, 0.12), delay: 0.15 + low * 0.2, fadeIn: 0.12, hold: 0.15, light });
       }
-      for (let i = 0; i < times(55); i++) { // earth thrown up
-        v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar(rand(5, 19) * Math.sqrt(k));
-        smoke.spawn(x, y + 0.2, z, v.x, v.y, v.z, { life: rand(0.9, 2.6), size0: rand(0.07, 0.32), size1: rand(0.07, 0.25), color: SURFACES.dirt.chip, alpha: 1, drag: 0.35, gravity: 9.8, tile: TILE.clod, spin: rand(-8, 8) });
+      if (!wet) for (let i = 0; i < times(near ? 34 : 10); i++) { // lumps that fly off, fall and stay for a while
+        v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar(rand(4, 15) * Math.sqrt(k)); const t = rand(0.05, 0.09) + Math.random() ** 4 * 0.22, c = rand(0.7, 1.4);
+        debris.throw(x, y + 0.2, z, v.x, v.y, v.z, { size: [t * rand(0.8, 1.5), t * rand(0.6, 1), t], color: chip.map((q) => q * c), life: rand(7, 14) });
+      }
+      for (let i = 0; i < times(near ? 40 : 14); i++) { // grit
+        v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar(rand(6, 19) * Math.sqrt(k));
+        bits.spawn(x, y + 0.2, z, v.x, v.y, v.z, { life: rand(0.7, 1.9), size0: rand(0.04, 0.12), size1: 0.04, color: chip, alpha: 1, drag: 0.35, gravity: 9.8, tile: TILE.clod, spin: rand(-8, 8) });
       }
       for (let i = 0; i < times(26); i++) {
         v.set(rand(-1, 1), rand(0.1, 1.6), rand(-1, 1)).normalize().multiplyScalar(rand(12, 34));
         glow.spawn(x, y + 0.3, z, v.x, v.y, v.z, { life: rand(0.2, 0.75), size0: 0.05, size1: 0.02, color: [5, 2.6, 0.8], drag: 1.8, gravity: 9.8, tile: TILE.spark, stretch: 0.03 });
       }
-      if (ground) scorches.add(p, UP, rand(2.6, 3.6) * k);
+      if (ground && !wet) { marks.crater(p, rand(4.4, 5.4) * k, floor === 'stone' ? [0.3, 0.285, 0.27] : floor === 'wood' ? [0.2, 0.17, 0.14] : [0.2, 0.15, 0.105]); ctx.map?.flatten?.(x, z, 1.5 * k); }
+      if (ctx.map?.raycast) for (let i = 0; i < 6; i++) { // soot on walls close by
+        const h = ctx.map.raycast(head.copy(p).setY(y + 0.5), rear.set(Math.cos(i * 1.047), rand(0, 0.5), Math.sin(i * 1.047)).normalize(), 2.6 * k); if (h && !h.material?.includes?.('boundary') && Math.abs(h.normal.y) < 0.5) marks.hole(HOLE.soot, h.point, h.normal, rand(1.6, 2.6) * k, [0.03, 0.028, 0.026]);
+      }
     },
 
     puff(p, { color = [0.3, 0.29, 0.27], size = 2.5, count = 8, life = 3, alpha = 0.5 } = {}) {
-      for (let i = 0; i < times(count); i++) { cone(UP, 1.2, rand(0.4, 1.8)); smoke.spawn(p.x, p.y + 0.3, p.z, v.x, v.y, v.z, { life: rand(0.6, 1.2) * life, size0: size * 0.25, size1: size * rand(0.7, 1.3), color, alpha, drag: 1.4, gravity: -0.2, tile: TILE.smoke, spin: rand(-0.4, 0.4) }); }
+      const light = soft.lit(p), n = Math.max(1, Math.round(count * 0.5 * quality()));
+      for (let i = 0; i < n; i++) { cone(UP, 1.2, rand(0.4, 1.8)); soft.spawn('puff', p.x, p.y + 0.3, p.z, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.7, 1.3) * life, size0: size * 0.5, size1: size * rand(1.1, 2), color, alpha: Math.min(1, alpha * 1.4), drag: 1.4, rise: 0.15, spin: rand(-0.3, 0.3), hold: 0.1, light }); }
     },
 
     // A steady fire or smoke column. at: Vector3 or Object3D to follow.
     emitter(type, at, { size = 1 } = {}) {
-      const h = { type, at, size, wait: 0, stop() { emitters.delete(h); } };
+      const h = { type, at, size, wait: 0, puff: 0, light: null, stop() { emitters.delete(h); } };
       emitters.add(h);
       return h;
     },
@@ -209,25 +201,35 @@ export function createVisuals(ctx) {
         const k = u.left / u.life;
         l.intensity = u.peak * k * k;
       }
+      let closest = Infinity;
       for (const h of emitters) {
-        h.wait -= dt;
-        if (h.wait > 0) continue;
+        h.wait -= dt; h.puff -= dt;
+        if (h.wait > 0 && h.puff > 0) continue;
         if (h.at.isObject3D) h.at.getWorldPosition(head); else head.copy(h.at);
-        const far = eye.distanceTo(head) > 90, k = h.size, { x, y, z } = head;
-        h.wait = (h.type === 'fire' ? 0.07 : 0.16) * (far ? 2 : 1) / quality();
-        if (h.type === 'fire') glow.spawn(x + rand(-0.4, 0.4) * k, y + rand(0, 0.3), z + rand(-0.4, 0.4) * k, 0, rand(1.2, 2.8) * k, 0, { life: rand(0.5, 1.1), size0: rand(1, 1.6) * k, size1: 0.5 * k, color: [1.7, 0.65, 0.18], alpha: 0.7, tile: TILE.fire, spin: rand(-1.5, 1.5) });
-        if (h.type !== 'fire' || Math.random() < 0.4) {
-          const c = rand(0.03, 0.09);
-          smoke.spawn(x + rand(-0.3, 0.3) * k, y + 0.8 * k, z + rand(-0.3, 0.3) * k, rand(-0.3, 0.3), rand(2, 3.4), rand(-0.3, 0.3), { life: rand(5, 9), size0: 0.8 * k, size1: rand(4, 7) * k, color: [c, c, c * 0.95], alpha: 0.55, drag: 0.25, gravity: 0, tile: TILE.smoke, spin: rand(-0.3, 0.3) });
+        const away = eye.distanceTo(head), k = h.size, { x, y, z } = head; h.light ||= soft.lit(head);
+        if (h.type === 'fire') { if (away < closest) { closest = away; hearth.copy(head); hearthSize = k; } }
+        if (h.wait <= 0) {
+          h.wait = h.type === 'fire' ? 0.42 : 9;
+          if (h.type === 'fire') {
+            soft.spawn('fire', x + rand(-0.5, 0.5) * k, y - 0.35 * k, z + rand(-0.25, 0.25) * k, { life: rand(1.2, 1.5), size0: rand(2.6, 3.6) * k, size1: rand(3, 4) * k, heat: 2.1, upright: true, fadeIn: 0.28, hold: 0.5 });
+            if (away < 45) for (let i = 0; i < 2; i++) glow.spawn(x + rand(-0.4, 0.4) * k, y + rand(0.2, 1) * k, z + rand(-0.4, 0.4) * k, rand(-0.6, 0.6), rand(1.5, 3.5), rand(-0.6, 0.6), { life: rand(0.8, 2), size0: 0.03, size1: 0.015, color: [4, 1.6, 0.4], drag: 0.4, gravity: -0.6, tile: TILE.glow, delay: rand(0, 0.4) });
+          }
+        }
+        if (h.puff <= 0) {
+          h.puff = (away > 90 ? 1 : 0.42) / Math.max(0.6, quality()); const c = rand(0.8, 1.3);
+          soft.spawn('puff', x + rand(-0.3, 0.3) * k, y + (h.type === 'fire' ? 1.5 : 0.4) * k, z + rand(-0.3, 0.3) * k, { vx: rand(-0.3, 0.3), vy: 0.6, vz: rand(-0.3, 0.3), life: rand(6, 9), size0: 2 * k, size1: rand(6, 9) * k, color: [0.05 * c, 0.047 * c, 0.043 * c], alpha: 0.72, drag: 0.6, rise: rand(1.5, 2.3), spin: rand(-0.18, 0.18), fadeIn: 0.1, hold: 0.15, grow: 1.6, light: h.light });
         }
       }
+      // The nearest fire lends its flicker to its surroundings.
+      if (closest < 45) { hearthLeft = 0.6; } else hearthLeft -= dt;
+      if (hearthLeft > 0) { const l = lights[3]; if (l.userData.left <= 0) { flicker += (rand(0.6, 1.2) - flicker) * Math.min(1, dt * 12); l.position.copy(hearth).y += 1.1 * hearthSize; l.intensity = 22 * hearthSize * flicker; } }
       drawTracers(dt);
-      smoke.update(dt); glow.update(dt);
+      soft.update(dt); bits.update(dt); debris.update(dt); boards.update(dt); glow.update(dt);
     },
 
     reset() {
       emitters.clear(); tracers.length = 0;
-      smoke.clear(); glow.clear(); holes.clear(); scorches.clear();
+      soft.reset(); bits.clear(); glow.clear(); hearthLeft = 0; marks.clear(); debris.clear(); boards.clear();
       for (const l of lights) { l.intensity = 0; l.userData.left = 0; }
       tGeo.setDrawRange(0, 0);
     },

@@ -143,7 +143,7 @@ export const CSS = FONT_CSS + units(`
 .ui-dead h2{font-size:5.4u;line-height:1;background:var(--card);padding:1.6u 2.6u 1.4u} .ui-dead p{background:var(--card);width:100%;padding:0 2u .8u} .ui-dead p:empty{display:none}
 
 @media (max-width:1100px),(max-height:600px){
-  .m-left{left:2.4u;top:2u;bottom:2u;width:43u} .m-left h1{font-size:4.8u} .m-battles{margin-top:1.4u;gap:1.2u} .m-battle .m-in{padding:.6u 3.5u .7u .9u} .m-battle span{display:none}
+  .m-left{left:2.4u;top:2u;bottom:2u;width:43u} .m-left h1{font-size:4.8u} .m-battles{margin-top:1.4u;gap:1.2u} .m-battles:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;width:auto;gap:.9u 1.2u;margin-top:1u} .m-battle .m-in{padding:.6u 3.5u .7u .9u} .m-battle span{display:none}
   .m-sides{padding-top:2.4u} .m-side b{font-size:5.6u} .m-side .m-in{padding:.9u 1.6u 1.2u}
   .m-slip{right:2.4u;top:1.8u;width:49u;padding:1.6u 2u 1.8u;transform:none} .ui .m-lead{display:none} .m-kits{margin-top:1.2u;gap:1.2u} .m-kit .m-in{height:9.6u;padding:.6u 1u .7u} .m-kit img{height:4.8u}
   .m-levels{margin:1.4u 0;gap:1.2u} .m-links{right:2.4u;bottom:1.6u;max-width:49u;flex-wrap:wrap}

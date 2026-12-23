@@ -49,16 +49,16 @@ export function createPost(ctx, env) {
       }
       gl_FragColor = vec4(sum / w);
     }`, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
-  const bright = pass(`uniform sampler2D tMap, tGun; uniform float uGun; uniform vec2 uTexel;
+  const bright = pass(`uniform sampler2D tMap, tGun, tSoft; uniform float uGun, uSoft; uniform vec2 uTexel;
     void main() {
       vec3 c = vec3(0.);
       for (int i = 0; i < 4; i++) {
-        vec2 uv = vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * uTexel; vec4 g = texture2D(tGun, uv) * uGun;
-        vec3 s = clamp(texture2D(tMap, uv).rgb * (1. - min(g.a, 1.)) + g.rgb, 0., 12.); float l = max(s.r, max(s.g, s.b));
+        vec2 uv = vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * uTexel; vec4 g = texture2D(tGun, uv) * uGun, m = texture2D(tSoft, uv) * uSoft;
+        vec3 s = clamp((texture2D(tMap, uv).rgb * (1. - m.a) + m.rgb) * (1. - min(g.a, 1.)) + g.rgb, 0., 12.); float l = max(s.r, max(s.g, s.b));
         c += s * smoothstep(1.1, 2.6, l) / (1. + l * .25);
       }
       gl_FragColor = vec4(c * .25, 1.);
-    }`, { tMap: { value: null }, tGun: { value: null }, uGun: { value: 0 }, uTexel: { value: new THREE.Vector2() } });
+    }`, { tMap: { value: null }, tGun: { value: null }, uGun: { value: 0 }, tSoft: { value: null }, uSoft: { value: 0 }, uTexel: { value: new THREE.Vector2() } });
   const down = pass(`uniform sampler2D tMap; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb * 4.;
@@ -88,7 +88,7 @@ export function createPost(ctx, env) {
       gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
     }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
   const final = pass(`${VIEW}
-    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye; uniform float uGun; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye, tSoft; uniform float uGun, uSoft; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
       vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
@@ -97,6 +97,12 @@ export function createPost(ctx, env) {
       c *= mix(vec3(1.), mix(vec3(open), vec3(1.), .25 * smoothstep(.3, 1.2, l)), step(-uNearFar.y * .98, p.z));
       float s = max(dot(v, uSunView), 0.);
       c += uSunTone * texture2D(tRays, vUv).r * pow(s, 5.) * .32;
+      if (uSoft > 0.) { // smoke and fire from src/fx/sprites.js, half the size: at edges take the neighbour that is as far away as this point
+        vec4 smoke = texture2D(tSoft, vUv); vec2 half2 = vec2(textureSize(tSoft, 0)), at = vUv * half2 - .5, base = floor(at); float best = 1e9, worst = 0.; vec4 same = smoke;
+        for (int i = 0; i < 4; i++) { vec2 q = (base + vec2(i & 1, i >> 1) + .5) / half2; float off = abs(viewZ(texture2D(tDepth, q).x) - p.z); if (off < best) { best = off; same = texture2D(tSoft, q); } worst = max(worst, off); }
+        if (worst > .06 * -p.z + .15) smoke = same;
+        c = c * (1. - smoke.a) + smoke.rgb;
+      }
       vec4 gun = texture2D(tGun, vUv) * uGun;
       c = c * (1. - min(gun.a, 1.)) + gun.rgb;
       c += texture2D(tBloom, vUv).rgb * .16;
@@ -113,7 +119,7 @@ export function createPost(ctx, env) {
       float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
       gl_FragColor.rgb += n * .022;
     }`, {
-    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uGun: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
+    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uGun: { value: 0 }, tSoft: { value: null }, uSoft: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
     uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
   }, { toneMapped: true });
 
@@ -190,6 +196,8 @@ export function createPost(ctx, env) {
     shared.tDepth.value = t.main.depthTexture;
     shared.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
     shared.uNearFar.value.set(camera.near, camera.far);
+    const smoke = ctx.fx?.visuals?.sprites?.draw(t.main, shared.uNearFar.value);
+    bright.uniforms.tSoft.value = final.uniforms.tSoft.value = smoke || black; bright.uniforms.uSoft.value = final.uniforms.uSoft.value = smoke ? 1 : 0;
     sunView.copy(env.sunDir).transformDirection(camera.matrixWorldInverse);
     const ahead = THREE.MathUtils.smoothstep(-sunView.z, 0.15, 0.5);
     rays.uniforms.uSun.value.set((sunView.x / -sunView.z) * shared.uProj.value.x * 0.5 + 0.5, (sunView.y / -sunView.z) * shared.uProj.value.y * 0.5 + 0.5, ahead);

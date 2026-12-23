@@ -76,7 +76,28 @@ def pine(seed, bark=(96, 70, 50, 255)):
                 e = (u + math.sin(b) * l, v - math.cos(b) * l); h = ((u + e[0]) / 2 + R.uniform(-5, 5), (v + e[1]) / 2 + R.uniform(0, 7)); d.line([(u, v), h, e], fill=(int(82 * g * (1 + m)), int(104 * g), int(58 * g * (1 - m)), 255), width=4)
     return c.resize((512, 512), 1)
 
+def bush(seed, set_, tint, size=46, count=2100):
+    """Many stems from one root, thick with leaves down to the ground. Goes into the `bush` cell of the plants picture."""
+    R = random.Random(seed); c = Image.new('RGBA', (S, S)); lines = []
+    for i in range(17):
+        a = (i / 16 - .5) * 1.35 + R.uniform(-.1, .1); x, y = S / 2 + (i - 8) * 14, S - 1; l = S * (.86 - .2 * abs(a)) * R.uniform(.72, 1.05); q = [(x, y)]; b = a * .7
+        for _ in range(16): b += a * .035 + R.uniform(-.05, .05); x += math.sin(b) * l / 16; y -= math.cos(b) * l / 16; q.append((x, y))
+        lines.append((q, 7))
+        for j in (5, 8, 11, 13):
+            x, y = q[j]; s = R.choice((-1, 1)); d = b + s * R.uniform(.4, .9); f = [(x, y)]
+            for _ in range(7): x += math.sin(d) * l * .032; y -= math.cos(d) * l * .032; f.append((x, y))
+            lines.append((f, 3))
+    for i in range(count):
+        f = i / count
+        if i == int(count * .3): draw(c, lines, (78, 66, 52, 255))
+        q, _ = R.choice(lines); j = R.randrange(1, len(q)); (x0, y0), (x, y) = q[j - 1], q[j]; a = math.atan2(x - x0, y0 - y) + R.choice((-1, 1)) * R.uniform(.3, 1.3)
+        light = (.4 + .62 * f) * R.uniform(.8, 1.2) * (.62 + .45 * (1 - y / S)); warm = R.uniform(-.08, .16)
+        stamp(c, tone(R.choice(set_), light, (tint[0] * (1 + warm), tint[1], tint[2] * (1 - warm)), .6), x + R.uniform(-14, 14), y + R.uniform(-10, 14), a, size * R.uniform(.7, 1.15), R.uniform(.35, 1.))
+    return c.resize((512, 512), 1)
+
 if __name__ == '__main__':
+    if len(sys.argv) > 3: bush(11, leaves('LeafSet024') + leaves('LeafSet001'), (98, 112, 56)).save(OUT); sys.exit()  # any third word: only the bush
+
     lime, birch, poplar, apple = leaves('LeafSet023', 90) + leaves('LeafSet004', 0), leaves('LeafSet014'), leaves('LeafSet024'), leaves('LeafSet022') + leaves('LeafSet003')
     cells = [pine(1), pine(2), spray(3, lime, 1000, 56, (84, 104, 44), side=.56), spray(4, lime, 950, 56, (90, 106, 46), spread=70, bend=-60, side=.52), spray(5, birch, 900, 38, (112, 122, 52), n=13, spread=48, droop=.6, side=.36, bark=(92, 70, 60, 255)), spray(6, birch, 850, 38, (118, 124, 50), n=12, spread=52, droop=.7, bend=-50, side=.36, bark=(92, 70, 60, 255)),
              spray(7, poplar, 900, 48, (88, 104, 50), spread=44, side=.5), spray(8, apple, 720, 56, (92, 108, 58), spread=66, side=.52)]

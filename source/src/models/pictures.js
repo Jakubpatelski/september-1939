@@ -9,8 +9,10 @@ function setup(t, mip = true) { t.generateMipmaps = mip; t.minFilter = THREE.Lin
 
 const folds = setup(new THREE.DataTexture(fill(W * H, [128, 128, 255, 128]), W, H));
 const skin = setup(new THREE.DataTexture(fill(1, [222, 193, 173, 255]), 1, 1)); skin.colorSpace = THREE.SRGBColorSpace;
+const hand = setup(new THREE.DataTexture(fill(1, [200, 148, 124, 255]), 1, 1)); hand.colorSpace = THREE.SRGBColorSpace;
 const detail = setup(new THREE.DataArrayTexture(fill(S * S * LAYERS, [128, 128, 128, 255]), S, S, LAYERS)); detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
 export const uniforms = { uFolds: { value: folds }, uSkin: { value: skin }, uDetail: { value: detail } };
+export const handUniforms = { ...uniforms, uSkin: { value: hand } }; // the player's own hands have their own picture
 
 async function pixels(url) {
   const im = new Image(); im.src = url; await im.decode();
@@ -23,6 +25,6 @@ export function loadPictures() {
     const mix = async (tex, keys) => { const src = await Promise.all(keys.map(k => pixels(PIC[k]))), d = tex.image.data; src.forEach((s, c) => { const a = s.data; for (let i = 0; i < a.length; i += 4) d[i + c] = a[i]; }); tex.needsUpdate = true; };
     await mix(folds, ['nx', 'ny', 'ao', 'mul']);
     await mix(detail, ['lum', 'dnx', 'dny']);
-    const s = await pixels(PIC.skin); skin.dispose(); skin.image = { data: new Uint8Array(s.data.buffer), width: s.width, height: s.height }; skin.needsUpdate = true;
+    for (const [tex, key] of [[skin, 'skin'], [hand, 'hand']]) { const s = await pixels(PIC[key]); tex.dispose(); tex.image = { data: new Uint8Array(s.data.buffer), width: s.width, height: s.height }; tex.needsUpdate = true; }
   })().catch(e => console.warn('models: pictures did not load, using plain surfaces', e));
 }

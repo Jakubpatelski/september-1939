@@ -143,7 +143,7 @@ export function buildStructures(B, ground, windows, sacks) {
   function flatRoof(b, h) {
     const [x0, z0, x1, z1] = b.r, top = h + (b.top || 0.5), w = WALL[b.wall], sill = 0xcfc8b8;
     B.box(w[0], x0, h, z0, x1, top, z1, b.color, { uv: w[1], skip: 'TB' }); B.solid(x0, h, z0, x1, top, z1, w[3]);
-    B.box('stone', x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 0xa8a294, { uv: 2.6 }); B.solid(x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 'stone');
+    B.box('plaster', x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 0xb5b0a2, { uv: 3.4 }).box('metal', x0 - 0.38, top + 0.28, z0 - 0.38, x1 + 0.38, top + 0.31, z1 + 0.38, 0x4d504f, { uv: 3 }); B.solid(x0 - 0.35, top, z0 - 0.35, x1 + 0.35, top + 0.28, z1 + 0.35, 'stone');
     B.box('brick', x1 - 2.6, top + 0.28, z0 + 1.2, x1 - 1.7, top + 1.5, z0 + 2.1, 0xffffff, { uv: 2 });
     if (b.top > 1.8) for (const [n, a0, a1] of [[1, x0, x1], [0, z0, z1]]) for (let i = 0, c = Math.floor((a1 - a0) / 2.9); i < c; i++) {
       const m = a0 + ((i + 0.5) * (a1 - a0)) / c, y = h + 0.75, hole = R() < 0.25 ? 0x0d0c0b : 0x2a3236;
@@ -152,7 +152,7 @@ export function buildStructures(B, ground, windows, sacks) {
         P(0.62, y - 0.08, y + 1.33, sill, 0); P(0.52, y, y + 1.25, hole, 0.015); if (f > (n ? z0 : x0)) (n ? B.at(0, 0, f + 0.08) : B.at(f + 0.08, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); else (n ? B.at(0, 0, f - 0.03) : B.at(f - 0.03, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); B.home(); P(0.03, y, y + 1.25, sill, 0.025);
       }
     }
-    D.flat(b.r, h, top); if (b.flag) flag(x0 + 2.2, h + 0.3, z1);
+    D.flat(b.r, h, top, b.doors, b.top > 1.8); if (b.flag) flag(x0 + 2.2, h + 0.3, z1);
   }
 
   function flag(x, y, z) {
@@ -194,19 +194,20 @@ export function buildStructures(B, ground, windows, sacks) {
 
   function run([type, x0, z0, x1, z1]) {
     const alongX = z0 === z1, len = alongX ? x1 - x0 : z1 - z0, H = { stone: 1.1, fence: 1.1, sandbag: 1.0 }[type], th = { stone: 0.5, fence: 0.12, sandbag: 0.7 }[type];
-    for (let a = 0; a < len - 0.01; a += 2) { // short pieces follow the ground
+    const piece = (make) => (type === 'fence' ? B.unit('fence', make) : make());
+    for (let a = 0; a < len - 0.01; a += 2) piece(() => { // short pieces follow the ground
       const e = Math.min(a + 2, len), m = (a + e) / 2, y = alongX ? Math.min(ground(x0 + a, z0), ground(x0 + e, z0), ground(x0 + m, z0)) : Math.min(ground(x0, z0 + a), ground(x0, z0 + e));
       const yy = type === 'sandbag' || type === 'stone' ? y - 0.1 : y, X0 = alongX ? x0 + a : x0 - th / 2, X1 = alongX ? x0 + e : x0 + th / 2, Z0 = alongX ? z0 - th / 2 : z0 + a, Z1 = alongX ? z0 + th / 2 : z0 + e;
       B.solid(X0, yy, Z0, X1, y + H, Z1, { stone: 'stone', fence: 'wood', sandbag: 'sandbag' }[type], true);
       if (type === 'stone') { const t = y + H - 0.12 + R() * 0.14; B.box('stone', X0, yy, Z0, X1, t, Z1, 0xffffff, { uv: 2.2, shade: 0.7, skip: 'B' }); for (let k = a; k < e; k += 0.5) { const q = 0.18 + R() * 0.12; B.at(alongX ? x0 + k + 0.25 : x0, t, alongX ? z0 : z0 + k + 0.25, R()).box('stone', -0.22, -0.06, -q, 0.22, q * 0.5, q, 0xf4efe4, { uv: 2.2 }); } B.home(); }
       if (type === 'fence') {
-        for (let k = a; k < e; k += 0.17) { if (R() < 0.05) continue; const t = y + 1.02 + R() * 0.14, p = alongX ? [x0 + k, z0] : [x0, z0 + k]; B.at(p[0], y, p[1], alongX ? 0 : 1.5708, 0, (R() - 0.5) * 0.06).box('wood', 0, 0, 0.02, 0.1, t - y, 0.05, 0x9b8a72, { uv: 1.3, skip: 'B' }); }
+        for (let k = a; k < e; k += 0.17) { if (R() < 0.05) continue; const t = y + 1.02 + R() * 0.14, p = alongX ? [x0 + k, z0] : [x0, z0 + k]; B.at(p[0], y, p[1], alongX ? 0 : 1.5708, 0, (R() - 0.5) * 0.06).box('splinter', 0, 0, 0.02, 0.1, t - y, 0.05, 0x9b8a72, { uv: 1.3, skip: 'B' }); }
         B.at(alongX ? x0 + a : x0, y, alongX ? z0 : z0 + a, alongX ? 0 : -1.5708); const L = e - a;
-        for (const q of [0.3, 0.8]) B.box('wood', 0, q, -0.05, L, q + 0.08, 0, 0x85745e, { turn: true }); B.box('wood', 0, 0, -0.08, 0.12, 1.2, 0.04, 0x6e5e4a); B.home();
+        for (const q of [0.3, 0.8]) B.box('splinter', 0, q, -0.05, L, q + 0.08, 0, 0x85745e, { turn: true }); B.box('splinter', 0, 0, -0.08, 0.12, 1.2, 0.04, 0x6e5e4a); B.home();
       }
-    }
+    });
     if (type === 'sandbag') for (let l = 0; l < 6; l++) for (let a = (l % 2) * 0.27 + 0.05; a < len - 0.2; a += 0.54) for (const s of l < 5 ? [-0.17, 0.17] : [0]) {
-      const x = alongX ? x0 + a + 0.25 : x0 + s, z = alongX ? z0 + s : z0 + a + 0.25; sacks.push([x, ground(alongX ? x : x0, alongX ? z0 : z) + 0.07 + l * 0.165, z, (alongX ? 0 : 1.5708) + (R() - 0.5) * 0.25, 0.9 + R() * 0.2]);
+      const x = alongX ? x0 + a + 0.25 : x0 + s, z = alongX ? z0 + s : z0 + a + 0.25; sacks.push([x, ground(alongX ? x : x0, alongX ? z0 : z) + 0.07 + l * 0.165, z, (alongX ? 0 : 1.5708) + (R() - 0.5) * 0.25, 0.9 + R() * 0.2, l]);
     }
   }
 
@@ -223,12 +224,12 @@ export function buildStructures(B, ground, windows, sacks) {
       B.box('wood', -0.75, 0.85, -1.74, 0.75, 1.4, -1.66, PLANK, { turn: true }); B.box('hay', -0.7, 0.85, -1.6, 0.7, 1.3, 1.2, 0xffffff, { uv: 1.2 }); B.box('wood', -0.05, 0.5, 1.7, 0.05, 0.6, 3.1, BEAM);
       B.home(); const r = turnBox(x, z, q, 0.95, 1.75); B.solid(r[0], y, r[1], r[2], y + 1.4, r[3], 'wood', true);
     },
-    crates(x, z, y) {
+    crates: (x, z, y) => B.unit('crates', () => {
       for (const [a, c, s, l] of [[-0.6, 0, 0.55, 0], [0.55, 0.05, 0.5, 0], [-0.5, 0.05, 0.4, 1.1]]) {
-        const h = s * 1.0 * (l ? 1 : 2) * (l ? 1.2 : 1), g = y + l; B.box('wood', x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 0x8c8061, { uv: 1.1 });
-        for (const e of [-s, s - 0.08]) B.box('wood', x + a + e - 0.01, g - 0.01, z + c - s - 0.02, x + a + e + 0.09, g + h + 0.02, z + c + s + 0.02, 0x6b6047); B.solid(x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 'wood', !l);
+        const h = s * 1.0 * (l ? 1 : 2) * (l ? 1.2 : 1), g = y + l; B.box('splinter', x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 0x8c8061, { uv: 1.1 });
+        for (const e of [-s, s - 0.08]) B.box('splinter', x + a + e - 0.01, g - 0.01, z + c - s - 0.02, x + a + e + 0.09, g + h + 0.02, z + c + s + 0.02, 0x6b6047); B.solid(x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 'wood', !l);
       }
-    },
+    }),
     haystack(x, z, y) {
       const prof = [[1.55, 0], [1.75, 0.8], [1.6, 1.6], [1.0, 2.4], [0.1, 3]]; for (let i = 0; i < 4; i++) B.cyl('hay', x, y - 0.1 + prof[i][1], z, prof[i][0], prof[i + 1][0], prof[i + 1][1] - prof[i][1], i ? 0xffffff : 0xc9c2ae, { seg: 14, caps: false, uv: 1.3 });
       B.cyl('wood', x, y, z, 0.05, 0.04, 3.6, BEAM); B.solid(x - 1.35, y - 0.3, z - 1.35, x + 1.35, y + 2.1, z + 1.35, 'hay', true);

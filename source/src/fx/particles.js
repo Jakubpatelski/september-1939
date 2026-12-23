@@ -1,19 +1,33 @@
 import { rng } from './synth.js';
 
 // Tiles in the 4x4 sprite sheet.
-export const TILE = { smoke: [0, 1, 2, 3], fire: [4, 5, 6, 7], glow: 8, star: 9, spark: 10, clod: [11, 12], splash: 13 };
+export const TILE = { smoke: [0, 1, 2, 3], fire: [4, 5, 6, 7], glow: 8, star: [9, 14], tongue: 15, spark: 10, clod: [11, 12], splash: 13 };
 const GRID = 4, CELL = 128;
 
-// Sprite sheet painted from noise. Alpha is the shape, rgb the shading.
-export function createAtlas(THREE) {
-  const size = GRID * CELL, data = new Uint8Array(size * size * 4), r = rng(1939);
-  const lattice = Float32Array.from({ length: 64 * 64 }, r);
-  const at = (x, y) => lattice[(y & 63) * 64 + (x & 63)];
+// A muzzle flash seen from the front: uneven tongues round a hot middle.
+function burst(fbm, x, y, seed) {
+  const d = Math.hypot(x, y), a = Math.atan2(y, x), f = fbm(Math.cos(a) * 1.7 + 30 + seed, Math.sin(a) * 1.7 + 30), g = fbm(Math.cos(a) * 5 + 50 + seed, Math.sin(a) * 5 + 50), reach = 0.16 + 1.5 * Math.pow(Math.max(0, f * 0.75 + g * 0.5 - 0.28), 1.7);
+  return [1, Math.min(1, Math.pow(Math.max(0, 1 - d / reach), 0.9) * 1.7) * Math.min(1, Math.max(0, (1 - d) * 6))];
+}
+function field(r) { // smooth random field
+  const lattice = Float32Array.from({ length: 64 * 64 }, r), at = (x, y) => lattice[(y & 63) * 64 + (x & 63)];
   const value = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
     return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
   };
-  const fbm = (x, y) => value(x, y) * 0.52 + value(x * 2.1, y * 2.1) * 0.27 + value(x * 4.3, y * 4.3) * 0.14 + value(x * 8.7, y * 8.7) * 0.07;
+  return (x, y) => value(x, y) * 0.52 + value(x * 2.1, y * 2.1) * 0.27 + value(x * 4.3, y * 4.3) * 0.14 + value(x * 8.7, y * 8.7) * 0.07;
+}
+// Four flash shapes, 2 x 2, white on black, for the player's own gun.
+export function createFlashes(THREE) {
+  const S = 128, fbm = field(rng(1940)), d = new Uint8Array(S * S * 16);
+  for (let y = 0; y < S * 2; y++) for (let x = 0; x < S * 2; x++) { const c = burst(fbm, ((x % S) + 0.5) / S * 2 - 1, ((y % S) + 0.5) / S * 2 - 1, (Math.floor(x / S) + Math.floor(y / S) * 2) * 6.3)[1] * 255, k = (y * S * 2 + x) * 4; d[k] = d[k + 1] = d[k + 2] = d[k + 3] = c; }
+  const t = new THREE.DataTexture(d, S * 2, S * 2, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+
+// Sprite sheet painted from noise. Alpha is the shape, rgb the shading.
+export function createAtlas(THREE) {
+  const size = GRID * CELL, data = new Uint8Array(size * size * 4), r = rng(1939);
+  const fbm = field(r);
   const clamp = (x) => Math.min(1, Math.max(0, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   const paint = (tile, x, y) => { // x, y in -1..1; returns [shade, alpha]
@@ -27,16 +41,16 @@ export function createAtlas(THREE) {
       return [clamp(0.72 + (n2 - n) * 2.6 - y * 0.17 + (n - 0.5) * 0.35), a * (0.5 + 0.5 * n) * 1.15];
     }
     if (tile === TILE.glow) return [1, Math.pow(clamp(1 - d), 2.4)];
-    if (tile === TILE.star) {
-      const jag = fbm(Math.cos(ang) * 2.4 + 30, Math.sin(ang) * 2.4 + 30), spikes = 0.24 + 0.75 * Math.pow(Math.abs(Math.cos(ang * 2.5 + 0.4)), 5) * (0.5 + jag);
-      return [1, clamp(Math.pow(clamp(1 - d / spikes), 1.1) * 1.8) * smooth(1, 0.85, d)];
+    if (tile === 9 || tile === 14) return burst(fbm, x, y, tile * 3.1);
+    if (tile === TILE.tongue) { // seen from the side: a torn flame that leaves the barrel at the bottom edge
+      const t = (y + 1) / 2, wide = 0.75 * Math.pow(t + 0.02, 0.45) * Math.pow(1 - t, 0.8) * (0.55 + fbm(x * 2 + 60, y * 3.2 + 60) * 0.9); return [1, clamp(1.35 * (1 - Math.abs(x) / Math.max(wide, 0.01)))];
     }
     if (tile === TILE.spark) return [1, Math.pow(clamp(1 - Math.abs(x) * 3.2), 1.6) * smooth(1, 0.2, Math.abs(y))];
     if (tile === 11 || tile === 12) { const n = fbm(x * 2.5 + o, y * 2.5 + o); return [0.5 + n * 0.6 - y * 0.2, smooth(0.02, 0.12, 0.62 - d + (n - 0.5) * 0.9)]; }
     if (tile === TILE.splash) { const n = fbm(Math.cos(ang) * 3 + 50, Math.sin(ang) * 3 + 50 + d * 1.5); return [0.8, smooth(0, 0.25, n * 1.25 - d * 0.95) * smooth(1, 0.8, d)]; }
     return [0, 0];
   };
-  for (let t = 0; t < 14; t++) {
+  for (let t = 0; t < 16; t++) {
     const ox = (t % GRID) * CELL, oy = Math.floor(t / GRID) * CELL;
     for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) {
       const [s, a] = paint(t, (i + 0.5) / CELL * 2 - 1, (j + 0.5) / CELL * 2 - 1);

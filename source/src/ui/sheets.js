@@ -3,6 +3,7 @@ import { MAP, contourPath } from './staffmap.js';
 import { FONTS } from './theme.js';
 import * as FIELD from '../map/layouts/mokra.js';
 import * as SPIT from '../map/layouts/westerplatte.js';
+import * as HILL from '../map/layouts/wizna.js';
 
 function rng(seed) {
   return () => {
@@ -255,11 +256,95 @@ function warsaw(c) {
     c.save(); c.translate(x, y); c.rotate(turn); c.fillStyle = MAP.ink; c.font = `500 ${size}px ${FONTS.title}`; c.lineJoin = 'round'; c.strokeStyle = MAP.paper; c.lineWidth = 4; c.strokeText(t, 0, 0); c.fillText(t, 0, 0); c.restore();
   };
   // Polish names, as on a Polish map: street, square, church, student house, market.
-  word('pl. Narutowicza', 774, 300, 28); word('Kościół św. Jakuba', 888, 146); word('Dom Akademicki', 622, 372);
+  word('pl. Narutowicza', 774, 327, 28); word('Kościół św. Jakuba', 888, 146); word('Dom Akademicki', 622, 372);
   word('ul. Opaczewska', 634, 706); word('ul. Kopińska', 634, 518); word('ul. Grójecka', 884, 872, 18, -Math.PI / 2); word('Zieleniak', 652, 866);
 }
 
-const DRAW = { mokra, westerplatte, warsaw };
+// Wizna, drawn from the battlefield's own data: Germans from the south over the Narew, the bunkers on the hill above it.
+// One metre is 2.4 units here, with the middle of the battlefield at 850, 380.
+function wizna(c) {
+  const { w, h } = SHEET, n = noise(73), r = rng(73), S = 2.4, X = (x) => 850 + x * S, Y = (z) => 380 + z * S;
+  const { ROADS = [], BUILDINGS = [], WOODS = [], TRENCHES = [], LAND } = HILL;
+  c.fillStyle = MAP.paper; c.fillRect(0, 0, w, h);
+  // The banks run straight on the battlefield and start to wind beyond it
+  const wind = (x) => { const out = Math.max(0, Math.abs(x - 850) - 330); return (out * out) / 5200 * Math.sin(x / 210 + 1); };
+  const near = (x) => Y(102) + Math.sin(x / 46) * 3 + wind(x), far = (x) => Y(160) + Math.sin(x / 61 + 2) * 4 + wind(x);
+
+  const woods = WOODS.map(({ r: [a, b, d, e] }) => [a < -140 ? -999 : a, b < -140 ? -999 : b, d > 140 ? 999 : d, e]);
+  const wood = (px, py) => {
+    const x = (px - 850) / S, z = (py - 380) / S, loose = (n(px / 30, py / 30) - 0.5) * 20 + 2;
+    return woods.some(([a, b, d, e]) => x > a - loose && x < d + loose && z > b - loose && z < e + loose) || (py > far(px) + 60 && n(px / 80 + 5, py / 80) > 0.72 && Math.abs(px - 850) > 330);
+  };
+  c.fillStyle = MAP.forest;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (wood(x, y)) c.fillRect(x, y, 2.3, 2.3);
+  c.strokeStyle = 'rgba(31,38,34,.42)'; c.lineWidth = 0.8; c.beginPath();
+  for (let i = 0; i < 5000; i++) { const x = r() * (w - 8), y = r() * h; if (wood(x, y)) { c.moveTo(x + 2, y); c.arc(x, y, 2, 0, Math.PI); } }
+  c.stroke();
+
+  // Height lines from the real ground, 1.25 m apart; beyond the battlefield the hill runs on more loosely
+  const step = 8, cols = w / step + 1, rows = h / step + 1, height = new Float32Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const px = x * step, py = y * step, mx = (px - 850) / S, mz = (py - 380) / S, out = Math.min(1, Math.max(0, Math.abs(mx) - 120) / 60);
+    const real = LAND?.height(Math.max(-150, Math.min(150, mx)), Math.max(-150, Math.min(100, mz))) ?? 0;
+    height[y * cols + x] = mz > 100 ? n(px / 120, py / 90) * 4 : real * (1 - out * 0.35) + (n(px / 150, py / 110) - 0.5) * 9 * out;
+  }
+  c.save(); c.beginPath(); c.moveTo(0, 0); c.lineTo(w, 0); for (let x = w; x >= 0; x -= 8) c.lineTo(x, near(x) - 8); c.closePath();
+  c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, far(x) + 8); c.lineTo(w, h); c.closePath(); c.clip();
+  c.strokeStyle = MAP.contour;
+  for (let k = 0; k < 17; k++) { c.lineWidth = k % 4 === 3 ? 1.5 : 0.7; c.globalAlpha = k % 4 === 3 ? 0.85 : 0.6; c.stroke(contourPath(height, cols, rows, 1.6 + k * 1.25, step, step)); }
+  c.restore(); c.globalAlpha = 1;
+
+  // The Narew, with lines that follow the banks, and reeds
+  const river = '#a9c3c7';
+  c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, near(x)); for (let x = w; x >= 0; x -= 8) c.lineTo(x, far(x)); c.closePath();
+  c.fillStyle = river; c.fill(); c.strokeStyle = MAP.ink; c.lineWidth = 1.8; c.stroke();
+  c.strokeStyle = MAP.water; c.lineWidth = 1;
+  for (const q of [0.08, 0.2, 0.36, 0.64, 0.8, 0.92]) { c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, near(x) + (far(x) - near(x)) * q); c.stroke(); }
+  c.strokeStyle = 'rgba(31,38,34,.5)'; c.lineWidth = 0.9; c.beginPath();
+  for (let i = 0; i < 170; i++) { const x = r() * w, y = (i % 2 ? near(x) - 5 - r() * 9 : far(x) + 6 + r() * 9); if (Math.abs(x - 850) > 16) { c.moveTo(x - 5, y); c.lineTo(x + 5, y); c.moveTo(x, y); c.lineTo(x, y - 5); } }
+  c.stroke();
+
+  // Roads, smoothed, all outlines first so that crossings stay open. The road to Wizna goes on behind the bridge.
+  c.lineJoin = c.lineCap = 'round';
+  const road = (pts) => {
+    const p = pts.map(([x, z]) => [X(x), Y(z)]); c.beginPath(); c.moveTo(...p[0]);
+    for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+    c.lineTo(...p.at(-1));
+  };
+  const all = [...ROADS, { w: 2.5, pts: [[0, 160], [0, 186], [-6, 210], [-4, 270]] }, { w: 1.7, pts: [[-225, 206], [-110, 194], [-50, 192], [0, 200], [60, 199], [140, 208], [320, 200]] }];
+  for (const [color, more] of [[MAP.ink, 2], [MAP.road, 0]]) for (const { w: half, pts } of all) { road(pts); c.strokeStyle = color; c.lineWidth = half * 2.3 + more; c.stroke(); }
+  c.lineCap = 'butt';
+  // The bridge: both ends stand, the middle is gone
+  c.strokeStyle = MAP.ink; c.lineWidth = 1.8; c.beginPath();
+  for (const [a, b] of [[100, 117], [144, 161]]) { for (const x of [-3.4, 3.4]) { c.moveTo(X(x), Y(a)); c.lineTo(X(x), Y(b)); } for (let z = a; z <= b; z += 3) { c.moveTo(X(-3.4), Y(z)); c.lineTo(X(3.4), Y(z)); } }
+  c.stroke();
+
+  c.fillStyle = 'rgba(31,38,34,.38)'; for (const { r: [a, b, d, e] } of TRENCHES) c.fillRect(X(a), Y(b), (d - a) * S, (e - b) * S);
+  c.fillStyle = MAP.ink; c.strokeStyle = MAP.ink; c.lineWidth = 2;
+  for (const { r: [a, b, d, e], bunker } of BUILDINGS) {
+    c.fillRect(X(a), Y(b), (d - a) * S, (e - b) * S);
+    // A bunker has a rim on the side it fires to
+    if (bunker) { c.beginPath(); c.arc(X((a + d) / 2), Y((b + e) / 2), 21, -0.15, Math.PI + 0.15); c.stroke(); }
+  }
+  // Wizna on the far bank, with its church
+  const houses = [[-128, 200], [-104, 188], [-86, 199], [-68, 190], [-47, 199], [12, 194], [30, 206], [60, 192], [82, 201], [106, 190], [132, 199]];
+  for (const [x, z] of houses) c.fillRect(X(x) - 8 - r() * 4, Y(z) - 7, 17 + r() * 9, 13);
+  { const [x, y] = [X(-18), Y(201)]; c.fillRect(x - 9, y - 6, 18, 24); c.lineWidth = 2.4; c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x, y - 24); c.moveTo(x - 6, y - 17); c.lineTo(x + 6, y - 17); c.stroke(); }
+
+  c.strokeStyle = 'rgba(31,38,34,.28)'; c.lineWidth = 0.7; c.beginPath();
+  for (let x = 100; x < w; x += 200) { c.moveTo(x, 0); c.lineTo(x, h); }
+  for (let y = 100; y < h; y += 200) { c.moveTo(0, y); c.lineTo(w, y); }
+  c.stroke();
+  c.fillStyle = MAP.ink;
+  const word = (t, x, y, size = 17, halo = MAP.paper) => {
+    c.font = `500 ${size}px ${FONTS.title}`; c.lineJoin = 'round'; c.strokeStyle = halo; c.lineWidth = 4; c.strokeText(t, x, y); c.fillText(t, x, y);
+  };
+  // Polish names, as on a Polish map: hill, hamlet, command bunker, meadows, river, blown bridge.
+  word('Strękowa Góra', 898, 220, 28); word('Schron dowodzenia', 896, 150); word('Kurpiki', 684, 465, 22); word('Łąki', 1010, 556, 20);
+  word('Narew', 1010, 708, 28, river); word('zerwany most', 648, 704, 17, river); word('Wizna', 1004, 820, 28);
+}
+
+const DRAW = { mokra, westerplatte, warsaw, wizna };
 
 // Pencil marks per battle: the Polish line, and the German arrows with their tips.
 const MARKS = {
@@ -277,6 +362,11 @@ const MARKS = {
     line: ['M628 722C700 734 780 742 840 742S990 734 1062 720'], teeth: [660, 732, 804, 876, 948, 1020].map((x) => `M${x} 736l0 22`),
     push: ['M836 985C846 930 832 870 838 806', 'M1060 985C1052 930 1068 870 1060 806'], tips: ['M810 834L839 797L866 836', 'M1032 836L1060 797L1088 832'],
     taken: ['M838 806C848 690 832 540 836 352', 'M1060 806C1072 640 1064 470 978 352'], takenTips: ['M810 382L836 342L862 382', 'M978 388L971 344L1012 360'],
+  },
+  wizna: {
+    line: ['M640 566C720 580 790 584 850 580S1000 584 1070 570'], teeth: [670, 742, 814, 886, 958, 1030].map((x) => `M${x} 578l0 24`),
+    push: ['M770 880C784 800 770 720 782 640', 'M948 880C936 800 952 720 940 640'], tips: ['M754 670L782 632L810 672', 'M912 670L940 632L968 668'],
+    taken: ['M782 640C776 500 800 360 822 226', 'M940 640C946 500 920 360 884 262'], takenTips: ['M790 252L824 216L844 262', 'M876 304L881 254L918 286'],
   },
 };
 

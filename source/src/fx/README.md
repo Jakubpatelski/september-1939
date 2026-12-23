@@ -1,8 +1,13 @@
 # fx: sounds and effects
-Everything is generated in code: no audio files, no image files, nothing to license.
+Sounds and effects are made for this game in code: nothing to license. (Voices: see below.)
 
 - `synth.js` makes the sound samples. `audio.js` plays them in 3D: the `SOUNDS` table holds loudness (`vol`), range (`ref`) and variants.
-- `particles.js` is the GPU particle layer and sprite sheet. `visuals.js` holds flashes, tracers, impacts, explosions, marks and fires.
+- `visuals.js` puts the effects together: flashes, tracers, impacts, explosions, fires. Its layers:
+  - `sprites.js`: smoke, dust and fire as moving pictures from a 3D simulation (`pictures.js`, made by `tools/fx/simulate.py` and `pack.py`), lit by the battle's sun. Drawn at half size after the world, only while there is any, and laid over it in `gfx/post.js` (`tSoft`), so it fades softly at walls and ground. `FILL` limits how many screens of smoke are drawn at once.
+  - `particles.js`: grit, sparks and flashes at full size. `flashTexture`: four flash shapes for the player's own gun.
+  - `debris.js`: solid lumps and boards that fly, bounce once and lie still. `marks.js`: bullet holes per material, soot, and craters that follow the ground.
+- Crates, fences and sandbags that break are in `map/breakables.js`.
+- Trap: three takes two materials for the same program when their `onBeforeCompile` has the same text. Set `customProgramCacheKey`.
 - `index.js` connects both to the shared events. Other parts normally only emit events and need not call fx.
 
 ## Calls

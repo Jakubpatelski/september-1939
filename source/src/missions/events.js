@@ -1,6 +1,7 @@
 // Scripted scenes for a battle: naval gunfire, artillery, dive bombers, the burning train and tanks.
 // They need ctx.map.scene (see layouts/westerplatte.js and warsaw.js); without it they do nothing.
 import { createCaptured } from './captured.js';
+import { createRiver } from './boats.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the shorter way from one heading to another
 // How a tank fights the player: miss = metres beside them once it has found the range, loose = spread of its machine gun, gap = length of its pauses.
@@ -23,6 +24,8 @@ export function createEvents(ctx) {
   const { THREE } = ctx;
   const bystanders = (ctx.bystanders ||= []); // can be hit, but the soldiers do not aim at them
   let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = []; const garage = [], arrivals = [];
+  const river = createRiver(ctx, { route, bystanders, arrivals, cleanup: { push: (f) => cleanup.push(f) } }); // boats and the floating bridge, only where the map has a river
+  const ground = (x, z) => river.floor(x, z);
 
   const edge = () => (ctx.map?.bounds?.max ?? 99) - 4;
   const tanks = []; // where tanks have been knocked out: the next one stops behind them
@@ -41,7 +44,10 @@ export function createEvents(ctx) {
     const from = new THREE.Vector3(best[0], 45, best[1]);
     return ctx.map.raycast?.(from, new THREE.Vector3(0, -1, 0), 80)?.point || from.setY(ctx.map.groundHeight(...best));
   }
-  const blast = (at, radius, damage) => ctx.weapons?.explode?.(at, { radius, damage });
+  const blast = (at, radius, damage) => {
+    const water = ctx.map.scene?.water; if (at.y < water) { at.y = water; ctx.fx?.burst?.('water', at); }
+    ctx.weapons?.explode?.(at, { radius, damage });
+  };
 
   const KINDS = {
     guns({ seconds = 12, rate = 1 }) {
@@ -100,11 +106,11 @@ export function createEvents(ctx) {
     // Its shooting is heard like any other, so the Polish soldiers learn where it is and throw grenades at it.
     // It halts in front of the place that is being fought over, or behind a tank that already burns on the road.
     tank({ stop, texts = {}, onEnd, onSpawn, onCrew, onEmpty } = {}) {
-      const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false;
+      const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false; river.ready();
       const turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
       const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0, end = way0.length;
       for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if (q.z <= front.position.z + 14 || tanks.concat(bystanders.filter((b) => b.id === 'captured').map((b) => b.position)).some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
-      const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(x, z + d)); return y; };
+      const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ground(x, z + d)); return y; };
       const start = way0.at(0); model.position.set(start.x, height(start.x, start.z), start.z); model.rotation.y = start.yaw; ctx.scene.add(model);
       let speed = 7, wait = 2, burst = 0, held = 0, look = 0, foe = null, sure = 0, rake = 0, rakeWait = 3, facing = start.yaw, wreck = 0, free = null, fire = null, prize = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
       const self = {
@@ -183,10 +189,12 @@ export function createEvents(ctx) {
     // A lorry drives in, stops, lets its men out at the back and reverses away. `parked`: it already stands there.
     // The mission takes men from it through `arrivals` until `seats` is zero. A grenade stops it for good.
     truck({ road, seats = 6, parked = false, near = false, stay = 14, onLost }) {
+      if (road.boat) return river.boat({ road, seats, parked, onLost });
+      river.ready();
       const model = garage.find((g) => !g.parent) || (garage[garage.push(ctx.models?.vehicle?.('opel')) - 1]); if (!model) { garage.length = 0; return () => false; }
       const pts = road.path.map(([x, z], i) => (near && road.near && i === road.path.length - 1 ? [x, road.near] : [x, z])), way = route(pts), [w, h, l] = model.userData.size.toArray(), p = model.position;
       let gone = parked ? way.length : 0, speed = 9, state = parked ? 'stop' : 'come', idle = 0, free = null, fire = null, sound = null;
-      const place = () => { const q = way.at(gone); p.set(q.x, ctx.map.groundHeight(q.x, q.z), q.z); model.rotation.y = q.yaw; const t = Math.abs(Math.sin(q.yaw)), hx = (w + (l - w) * t) / 2, hz = (l + (w - l) * t) / 2; self.hitBox.min.set(p.x - hx, p.y, p.z - hz); self.hitBox.max.set(p.x + hx, p.y + h, p.z + hz); };
+      const place = () => { const q = way.at(gone); p.set(q.x, ground(q.x, q.z), q.z); model.rotation.y = q.yaw; const t = Math.abs(Math.sin(q.yaw)), hx = (w + (l - w) * t) / 2, hz = (l + (w - l) * t) / 2; self.hitBox.min.set(p.x - hx, p.y, p.z - hz); self.hitBox.max.set(p.x + hx, p.y + h, p.z + hz); };
       const block = () => { free = ctx.map.addObstacle?.(self.hitBox.clone()); };
       const self = {
         id: 'truck', name: 'German truck', side: 'germany', armored: true, alive: true, health: 24, position: p, hitBox: new THREE.Box3(), road, seats,
@@ -215,6 +223,9 @@ export function createEvents(ctx) {
         return true;
       };
     },
+
+    // Engineers lay the floating bridge that `scene.bridge` describes.
+    bridge: (options) => river.build(options),
 
     bombers({ seconds = 15 }) {
       planes ||= [0, 1, 2].map(() => stuka(THREE));
@@ -282,7 +293,7 @@ export function createEvents(ctx) {
       live = live.filter((run) => run(dt));
     },
     // Fires that burn from the start of the battle.
-    light() { for (const [x, y, z, size] of ctx.map?.scene?.fires || []) ctx.fx?.emitter?.('fire', new THREE.Vector3(x, y, z), { size }); },
+    light() { river.far(); for (const [x, y, z, size] of ctx.map?.scene?.fires || []) ctx.fx?.emitter?.('fire', new THREE.Vector3(x, y, z), { size }); },
     stop() { queue = []; live = []; tanks.length = 0; cleanup.forEach((f) => f()); cleanup = []; },
   };
 }

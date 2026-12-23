@@ -9,6 +9,8 @@
 - Forests on the horizon: a layout with `FOREST = true` gets two rows of forest edge beyond the map (`horizon` in `trees.js`) and strips of fields up to them (`ground.js`).
 - Fields are cut into strips by `parcel(x, z)` in `map/terrain.js`: stubble, ploughed or green, with grassy balks. The ground mask and the plants both read it.
 - Close to the player grass and stubble are separate blades (layer `blades` in `plants.js`); the grass cards shrink away there, so change `far` of `blades` and both follow. Keep the colours of cards, blades and ground alike, and check Low, where plants stand further apart.
+- `FOREST` also means inland water: `mud` in `ground.js` makes the sand of the map a muddy bed, and `water.js` draws a dark stream that mirrors its banks instead of the sea.
+- `starts` (all spawn points) keeps bushes 5 m and reeds and ferns 2.5 m away. Soldiers see through bushes, so plant them only at the edges of woods.
 - `flatten(x, z, radius)` and `reset()` in `plants.js` (also `ctx.map.flatten`) take plants away where a shell lands.
 - `plants(land, time)` (`plants.js`): grass, weeds and ferns by cover, and the layout's `PLANTS` areas (`grain`, `reed`, `fern`, `bush`). Planted in squares as the player moves; far and share per quality in `LAYERS`.
 - `air.js`: haze that glows towards the sun, ground mist, cloud shadows. Changes three's own shader parts, so it must run before any material is used.

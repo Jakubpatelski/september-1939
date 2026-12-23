@@ -371,7 +371,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     if (reload) {
       const s = reload.steps[reload.i], k = reload.st / s.dur;
       rl = reload.bolt
-        ? { mode: 'bolt', open: s.kind === 'open' ? k : s.kind === 'close' ? 1 - k : 1, feed: s.kind === 'feed' ? k : 0 }
+        ? { mode: 'bolt', open: s.kind === 'open' ? k : s.kind === 'close' ? 1 - k : 1, feed: s.kind === 'feed' ? k : 0, empty: reload.empty }
         : { mode: 'mag', t: reload.t / reload.total, empty: reload.empty };
     }
     view.update(dt, {

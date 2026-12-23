@@ -1,5 +1,5 @@
 // Scenery that only Westerplatte has: the boundary wall, siding, wire, quay, beach and the battleship.
-import { gun75 } from './parts.js';
+import { gun75, wire } from './parts.js';
 
 const GREY = 0x6f757a, DARK = 0x3a3e41, DECK = 0x7d6a52, IRON = 0x4a4a48, POST = 0x5b4632;
 
@@ -43,15 +43,7 @@ export function dress(B, ground, { rng: R }) {
   }
 
   // Barbed wire: stops walking, not bullets.
-  for (const [x0, x1, z] of [[-34, -18, 93], [10, 30, 94], [40, 56, 88], [-60, -44, 75], [-46, -40, 54], [15, 25, 56], [-22, -8, -77], [8, 22, -77], [62, 84, 92], [10, 20, 19], [-46, -36, -25], [44, 56, -34]]) {
-    for (let x = x0; x <= x1; x += 2) for (const s of [-0.55, 0.55]) { const y = ground(x, z + s); B.at(x, y - 0.1, z + s, 0, s * 0.35).box('wood', -0.035, 0, -0.035, 0.035, 1.1, 0.035, POST); }
-    B.home();
-    for (let x = x0; x < x1; x += 2) for (let k = 0; k < 5; k++) {
-      const s = [-0.55, 0.55, 0, -0.55, 0.55][k], q = [0.35, 0.35, 0.6, 0.85, 0.85][k], a = [x, ground(x, z) + q + R() * 0.08, z + s], b = [x + 2, ground(x + 2, z) + q + R() * 0.08, k > 1 ? z - s : z + s], u = (p) => [p[0], p[1] + 0.018, p[2]], uv = [[0, 0], [1, 0], [1, 0.1], [0, 0.1]];
-      B.quad('metal', [a, b, u(b), u(a)], uv, 0x4b4640); B.quad('metal', [b, a, u(a), u(b)], uv, 0x4b4640);
-    }
-    B.solid(x0, ground((x0 + x1) / 2, z) - 0.5, z - 0.5, x1, ground((x0 + x1) / 2, z) + 1.1, z + 0.5, 'wire').boundary = true;
-  }
+  for (const [x0, x1, z] of [[-34, -18, 93], [10, 30, 94], [40, 56, 88], [-60, -44, 75], [-46, -40, 54], [15, 25, 56], [-22, -8, -77], [8, 22, -77], [62, 84, 92], [10, 20, 19], [-46, -36, -25], [44, 56, -34]]) wire(B, ground, R, x0, x1, z);
 
   // Trees brought down by shells and by the garrison, and splintered stumps.
   for (const [x, z, l, ax] of [[-26, 95.5, 9, 1], [22, 97, 8, 1], [48, 105, 8, 0], [-54, 101, 7, 1], [-6, 101.5, 6, 1], [30, 92, 7, 1], [38, 52, 8, 1], [-20, 35, 7, 1], [54, 38, 7, 0], [-40, 49, 7, 1], [14, -73, 7, 1], [-30, 94, 6, 1], [50, 24, 8, 1], [-46, 30, 7, 1], [12, -40, 8, 1], [40, -38, 7, 0], [74, 60, 8, 1], [80, -30, 7, 1], [-14, -30, 7, 1], [84, 104, 8, 1]]) {

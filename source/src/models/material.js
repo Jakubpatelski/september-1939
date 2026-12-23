@@ -89,12 +89,12 @@ if(mk==2){ float w=dot(normal,directLight.direction), t=max(0.,(w+.42)/1.42)-max
 #endif
 `;
 
-export function makeMaterial(opts = {}) {
+export function makeMaterial(opts = {}, pictures = uniforms) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...opts });
   const burn = { value: 0 }; loadPictures();
   m.userData.burn = burn;
   m.onBeforeCompile = s => {
-    s.uniforms.uBurn = burn; Object.assign(s.uniforms, uniforms);
+    s.uniforms.uBurn = burn; Object.assign(s.uniforms, pictures);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf; attribute vec2 amap; varying vec4 vSurf; varying vec3 vOP; varying vec2 vMap;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=surf; vOP=position; vMap=amap;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE)
@@ -108,6 +108,6 @@ export function makeMaterial(opts = {}) {
   };
   m.customProgramCacheKey = () => 'ww-models-3';
   // three does not copy shader hooks when a material is cloned, so do it here
-  m.clone = () => { const c = makeMaterial(); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
+  m.clone = () => { const c = makeMaterial({}, pictures); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
   return m;
 }

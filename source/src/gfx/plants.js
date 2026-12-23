@@ -8,7 +8,7 @@ import { cheapLight } from './skylight.js';
 const SHEET = [4, 3];
 const LOOKS = {
   grass: { at: [0, 0, 2, 1], w: 0.95, h: 0.38 }, wild: { at: [2, 0, 2, 1], w: 0.95, h: 0.46 }, grain: { at: [0, 1, 2, 1], w: 1.15, h: 1.02 }, nettle: { at: [2, 1, 1, 1], w: 0.85, h: 0.75 },
-  seed: { at: [3, 1, 1, 1], w: 0.5, h: 0.34 }, fern: { at: [0, 2, 2, 1], w: 1.5, h: 0.8 }, reed: { at: [2, 2, 1, 1], w: 1.45, h: 2.35 }, bush: { at: [3, 2, 1, 1], w: 1.7, h: 1.6 },
+  seed: { at: [3, 1, 1, 1], w: 0.5, h: 0.34 }, fern: { at: [0, 2, 2, 1], w: 1.5, h: 0.8 }, reed: { at: [2, 2, 1, 1], w: 1.45, h: 2.35 }, bush: { at: [3, 2, 1, 1], w: 2.1, h: 1.9 },
 };
 for (const l of Object.values(LOOKS)) l.uv = [l.at[0] / SHEET[0], 1 - (l.at[1] + l.at[3]) / SHEET[1], l.at[2] / SHEET[0], l.at[3] / SHEET[1]];
 // size: metres of one square. far: how far they are drawn. share: how many are kept.
@@ -64,7 +64,7 @@ function material(gfx, U, blades = false) {
   return cheapLight(m);
 }
 
-/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), open(x, z), dry(x, z), plants, city }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
+/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), open(x, z), dry(x, z), plants, starts, city }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
 export function createPlants(ctx, gfx, land, time) {
   const group = new THREE.Group(); group.name = 'map-plants';
   const quads = [], uv = [], index = []; // two crossed cards
@@ -88,7 +88,7 @@ export function createPlants(ctx, gfx, land, time) {
       if (kind < 2) return R() < (kind ? 0.985 : 0.95) ? null : lush > 0.5 ? ['nettle', 0.25 + q * 0.25, k, k, 0.9 * k] : ['wild', 0.35 + q * 0.3, 1.2 * k, 1.2 * k, 0.85 * k]; // weeds
     }
     if (R() < sand) return R() < 0.72 + 0.6 * (0.5 - lush) ? null : ['wild', 0.8 + q * 0.7, 1.35 * k, 1.35 * k, 1.0 * k];
-    if (R() < needles) return R() < 0.8 ? null : lush > 0.52 && q > 0.3 ? ['fern', 0.55 + q * 0.5, k * 0.95, k * 0.86, k * 0.5] : ['grass', 0.5 + q * 0.4, k * 1.05, k * 0.98, k * 0.8];
+    if (R() < needles) return R() < 0.8 ? null : lush > 0.52 && q > 0.3 ? ['fern', 0.55 + q * 0.5, ...bracken(x, z, k)] : ['grass', 0.5 + q * 0.4, k * 1.05, k * 0.98, k * 0.8];
     if (dirt > 0.12) return ['wild', 0.35 + q * 0.4, 1.15 * k, 1.2 * k, 0.85 * k]; // thin tufts along the lanes
     if (lush > 0.62 && R() < 0.12) return ['nettle', 0.5 + q * 0.6, k * 1.05, k, k * 0.9];
     if (R() < 0.1) return ['seed', 0.8 + q * 0.6, k, k * 0.92, k * 0.75];
@@ -101,13 +101,15 @@ export function createPlants(ctx, gfx, land, time) {
     if (field < 0.5 || R() < dirt * 1.2 + burnt) return null; const { kind, balk } = land.parcel(x, z); if (kind || balk > 0.3) return null;
     const k = 0.8 + R() * 0.45; return ['stubble', 0.8 + R() * 0.5, 1.5 * k, 1.2 * k, 1.35 * k];
   }
+  // Bracken turns from green to yellow and brown in September, some patches sooner than others.
+  function bracken(x, z, k) { const t = smooth(0.4, 0.75, fbm(x / 6 + 31, z / 6 + 7, 0, 3)); return [k * (0.95 + t * 1.5), k * (0.8 + t * 0.25), k * (0.42 - t * 0.1)]; }
   function tall(R, x, z, kind) {
     const q = R(), k = 0.85 + q * 0.3, patch = fbm(x / 5, z / 5, 0, 2);
     if (kind === 'grain') return ['grain', 0.9 + patch * 0.25, k * 0.92, k * 0.87, k * 0.82];
     if (kind === 'reed') return R() < smooth(0.75, 0.35, patch) * 0.8 ? null : ['reed', 0.65 + q * 0.5, k, k, k];
     if (kind === 'dune') return R() < smooth(0.62, 0.4, patch) ? null : ['wild', 1.1 + q * 0.8, k * 1.45, k * 1.42, k * 1.05]; // marram on the sand
-    if (kind === 'fern') return R() < smooth(0.7, 0.35, patch) ? null : ['fern', 0.8 + q * 0.6, k, k * 0.9, k * 0.52];
-    return ['bush', 0.55 + q * 0.75, k, k, k];
+    if (kind === 'fern') return R() < smooth(0.7, 0.35, patch) ? null : ['fern', 0.8 + q * 0.6, ...bracken(x, z, k)];
+    return ['bush', 0.55 + q * 0.6, k * (1.2 + patch * 0.3), k * 1.05, k * 0.62];
   }
   const PER = { grain: 5, reed: 2.4, dune: 5, fern: 1.4, bush: 0.12 }; // plants per square metre at full density
 
@@ -129,6 +131,7 @@ export function createPlants(ctx, gfx, land, time) {
       for (let i = Math.round(w * d * PER[a.kind] * (a.density ?? 1)); i > 0; i--) {
         const x = x1 + R() * w, z = z1 + R() * d, p = tall(R, x, z, a.kind);
         if (!p || !(a.kind === 'reed' || a.kind === 'dune' ? land.open : land.clear)(x, z)) continue;
+        if (a.kind !== 'grain' && a.kind !== 'dune' && land.starts?.some((s) => Math.hypot(s[0] - x, s[1] - z) < (a.kind === 'bush' ? 5 : 2.5))) continue; // nobody starts with leaves in the face
         if (a.kind === 'grain' && land.cover(x, z)[0] > 0.4) continue;
         if (a.kind === 'bush') for (let k = 0; k < 3; k++) found.push(x + (R() - 0.5) * 0.7, z + (R() - 0.5) * 0.7, p); // a few together
         found.push(x, z, p);

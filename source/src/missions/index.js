@@ -5,6 +5,7 @@
 import { MOKRA } from './mokra.js';
 import { WESTERPLATTE } from './westerplatte.js';
 import { WARSAW } from './warsaw.js';
+import { WIZNA } from './wizna.js';
 import { FINALE } from './finale.js';
 import { createEvents } from './events.js';
 import { createOrders } from './orders.js';
@@ -12,7 +13,7 @@ import { createSave } from './save.js';
 import * as C from './config.js';
 
 // In the order they are played: winning one leads to the next.
-const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW };
+const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW, wizna: WIZNA };
 const ORDER = Object.keys(BATTLES);
 const battleOf = (id) => BATTLES[id] || MOKRA;
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
@@ -21,6 +22,8 @@ const FALLBACK_ZONES = [
   { id: 'village', name: 'Mokra village', z: 0 },
   { id: 'railway', name: 'Railway crossing', z: -45 },
 ];
+
+const small = (title) => title[0].toLowerCase() + title.slice(1); // names inside a title keep their capitals
 
 export function create(ctx) {
   let m = null; // state of the running mission
@@ -128,7 +131,7 @@ export function create(ctx) {
     };
     m.cfg.waves[n] = C.endlessWave(n, m.difficulty);
   }
-  const goalOf = (w, i) => objective(`attack${i + 1}`, w.retake ? w.goal : `Repel ${m.endless ? '' : 'the '}${w.title.toLowerCase()}`);
+  const goalOf = (w, i) => objective(`attack${i + 1}`, w.retake ? w.goal : `Repel ${m.endless ? '' : 'the '}${small(w.title).replace(/^the /, '')}`);
 
   // Before some attacks the brigade gives up ground, as the real defenders did. Before others the enemy is already in.
   function setLine(n) {
@@ -287,17 +290,18 @@ export function create(ctx) {
     const roads = ctx.map?.scene?.trucks; if (!roads || (m.truckTimer -= dt) > 0) return;
     m.truckTimer = 2;
     const n = m.wave + (m.lull > 0 ? 1 : 0), w = m.waves[n]?.retake ? null : m.cfg.waves?.[n], left = m.defend ? (w ? w.size - (m.lull > 0 ? 0 : m.waveSpawned) : 0) : m.tickets - alive('germany');
-    if (left < 2 || (m.defend && m.lull > 11)) return;
-    const here = scripted.arrivals.filter((t) => t.alive), free = roads.filter((r) => !scripted.arrivals.some((t) => t.road === r) && (m.front === 0 || r.near));
-    if (here.length > 1 || !free.length) return;
+    if (left < 2 || (m.defend && m.lull > (m.front === 0 && roads[0].boat ? 14 : 11))) return;
+    const here = scripted.arrivals.filter((t) => t.alive), free = roads.filter((r) => !scripted.arrivals.some((t) => t.road === r) && (m.front === 0 ? !r.late : r.near));
+    const boats = !!free[0]?.boat; if (here.length >= (boats && ctx.map.scene.landings || 2) || !free.length) return;
     const booked = here.reduce((n, t) => n + t.seats, 0); if (m.defend && booked >= left) return;
-    const lost = (men, byPlayer) => {
+    const lost = (men, byPlayer, boat) => { // boat: 'man' = one man in it was hit, 'crew' = the last one, 'boat' = it went down with all of them
       if (m.defend && m.lull <= 0) { const n = Math.min(men, m.cfg.waves[m.wave].size - m.waveSpawned); m.waveSpawned += n; m.waveKilled += n; }
       else if (m.defend) m.truckLoss += men; // they were meant for the next attack
+      if (boat) { if (boat !== 'man' && men) say(byPlayer ? 'You stopped a boat' : 'A boat has been hit', m.defend ? 'Nobody from it will land.' : 'Reinforcements are coming over in another one.', m.defend ? 'good' : 'warning'); return; }
       say(byPlayer ? 'You destroyed a truck' : 'A truck has been hit', m.defend ? (men ? 'Its men did not get out.' : 'It had already unloaded.') : 'Reinforcements will have to take another street.', m.defend ? 'good' : 'warning');
     };
     scripted.now('truck', { road: free[Math.floor(Math.random() * free.length)], near: m.front > 0, seats: Math.min(6, m.defend ? left - booked : 5), onLost: lost });
-    m.truckTimer = m.defend ? 4 : 26;
+    m.truckTimer = m.defend ? (boats ? 3 : 4) : 26;
   }
 
   function spawnOne(side, position = spawnPoint(side), role = 'line', weaponId = pickWeapon(side)) {
@@ -596,7 +600,7 @@ export function create(ctx) {
     m.lull = (next.lull || C.LULL) + (moved ? 8 : 0);
     m.timeLeft = m.lull;
     m.nextOrder = 5;
-    checkpoint(n, next.title.toLowerCase());
+    checkpoint(n, small(next.title));
     const men = relief ? `${relief} more ${relief === 1 ? 'man has' : 'men have'} come up.` : 'There is nobody left to send.';
     say(won ? 'The counterattack has worked' : 'The attack has been repelled', moved ? `${next.fallback || 'The line is being pulled back.'} Fall back to: ${m.fallback.name}. ${men}`
       : m.front > m.floor ? `Retake ${m.zones[m.front - 1].name} before the next attack. ${men}` : `Reload and get back into cover. ${men}`, moved ? 'warning' : 'good');

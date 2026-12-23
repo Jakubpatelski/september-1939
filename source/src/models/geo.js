@@ -102,6 +102,22 @@ export class Builder {
   }
 }
 
+// Appends coarser versions to a geometry's index: corners in the same small cube (size in metres) become one.
+// Returns [start, count] of the full version and of each coarse one, for setDrawRange. Costs no extra corners.
+export function coarser(g, ...sizes) {
+  const p = g.attributes.position, full = Array.from(g.index.array), all = full.slice(), out = [[0, full.length]];
+  for (const s of sizes) {
+    const cells = new Map(), to = new Uint32Array(p.count), start = all.length, seen = new Set();
+    for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) / s)},${Math.round(p.getY(i) / s)},${Math.round(p.getZ(i) / s)}`; if (!cells.has(k)) cells.set(k, i); to[i] = cells.get(k); }
+    for (let i = 0; i < full.length; i += 3) {
+      const a = to[full[i]], b = to[full[i + 1]], c = to[full[i + 2]]; if (a === b || b === c || a === c) continue;
+      const m = Math.min(a, b, c), k = m === a ? `${a},${b},${c}` : m === b ? `${b},${c},${a}` : `${c},${a},${b}`; if (!seen.has(k)) { seen.add(k); all.push(a, b, c); }
+    }
+    out.push([start, all.length - start]);
+  }
+  g.setIndex(all); g.setDrawRange(0, full.length); return out;
+}
+
 function fromArrays(pos, idx, nor) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);

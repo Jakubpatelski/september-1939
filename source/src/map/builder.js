@@ -6,7 +6,8 @@ export class Builder {
     this.chunk = 0; // for large maps: cut into squares this big (metres) instead of quarters, so that what is out of view is not drawn
     this.lift = 0; // raises whatever is built, for houses on a hill
     this.panes = []; // window glass that can break, see glass.js
-    this.whole = new Set(); this.flat = new Set(); // materials kept in one piece, and materials that throw no shadow of their own
+    this.units = []; // things that can break, see breakables.js
+    this.whole = new Set(['splinter']); this.flat = new Set(); // materials kept in one piece, and materials that throw no shadow of their own
   }
   at(x, y, z, ry = 0, rx = 0, rz = 0) { this.m.makeRotationFromEuler(new this.THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z); return this; }
   home() { this.m.identity(); return this; }
@@ -28,8 +29,11 @@ export class Builder {
     const V = this.THREE.Vector3, c = new V((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(this.m), right = new V(1, 0, 0).transformDirection(this.m), normal = new V(0, 0, 1).transformDirection(this.m);
     this.panes.push({ x: c.x, y: c.y + this.lift, z: c.z, w: x1 - x0, h: y1 - y0, right, normal, whole });
   }
+  // Everything drawn with the material "splinter" and made solid inside `make` is one thing that breaks as a whole.
+  unit(kind, make) { const b = this.batch('splinter', 0, 0), solids = this.colliders.length, boards = (this.boards = []); make(); this.boards = null; this.units.push({ kind, solids: this.colliders.slice(solids), parts: boards.map((at, i) => ({ from: at, end: boards[i + 1] ?? b.pos.length / 3 })) }); return this; }
   // o.uv = texture size in metres, o.turn swaps the texture direction, o.skip = faces to leave out, o.shade = darkening at the foot.
   box(mat, x0, y0, z0, x1, y1, z1, hex, o = {}) {
+    if (this.boards && mat === 'splinter') this.boards.push(this.batch(mat, 0, 0).pos.length / 3);
     const s = 1 / (o.uv || 2.4), t = o.turn, sh = o.shade ?? 1, k = o.skip || '';
     const u = (a, b) => (t ? [b * s, a * s] : [a * s, b * s]);
     if (!k.includes('S')) this.quad(mat, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [u(x0, y0), u(x1, y0), u(x1, y1), u(x0, y1)], hex, sh);

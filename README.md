@@ -1,6 +1,6 @@
 # September 1939
 
-A first-person shooter for the browser, set in September 1939. Play as Poland or Germany at Mokra, Westerplatte or Warsaw.
+A first-person shooter for the browser, set in September 1939. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw.
 
 **Play:** https://jakubpatelski.github.io/september-1939/
 

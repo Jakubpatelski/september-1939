@@ -201,10 +201,30 @@ export function solve(o, S, bones, gun) {
   // legs
   for (const [a, x, i] of [[11, -1, 26], [14, 1, 30]]) {
     T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? (S.dieV === 1 || S.dieV === 4 ? 0.05 : S.dieV === 3 ? 0.15 : 0.9) * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q));
-    limb(a, a + 1, a + 2, DIM.th, DIM.sh, T, -1); eq(o[i + 3], -x * 0.14 + o[4] * 0.4, 0, wq[a + 2]);
+    limb(a, a + 1, a + 2, DIM.th, DIM.sh, T, -1); eq(o[i + 3], -x * 0.14 + o[4] * 0.4 + ((x < 0 ? S.turnL : S.turnR) || 0), 0, wq[a + 2]);
   }
+  write(bones);
+}
+function write(bones) {
   for (let i = 0; i < 17; i++) {
     const b = bones[i], p = PARENT[i];
     if (p < 0) { b.position.copy(wp[0]); b.quaternion.copy(wq[0]); } else b.quaternion.copy(q.copy(wq[p]).invert()).multiply(wq[i]);
   }
+}
+
+// Bones from the points of a falling body (ragdoll.js), already in the man's own space.
+const HAND = eq(0.25, 0, 0, Qn()), FOOT = eq(-0.42, 0, 0, Qn()), up2 = V(), x2 = V(), qh = Qn(), qc = Qn();
+const basisOf = (x, y, out) => { za.crossVectors(x, y).normalize(); ya.crossVectors(za, x).normalize(); return out.setFromRotationMatrix(m.makeBasis(xa.copy(x).normalize(), ya, za)); };
+export function bodyFromPoints(P, bones) {
+  up2.copy(P[2]).add(P[3]).sub(P[0]).sub(P[1]).normalize();
+  basisOf(x2.copy(P[1]).sub(P[0]).normalize(), up2, qh); basisOf(x2.copy(P[3]).sub(P[2]).normalize(), up2, qc);
+  wq[0].copy(qh); wp[0].copy(P[0]).add(P[1]).multiplyScalar(0.5).sub(v.set(0, REST[11][1] - REST[0][1], REST[11][2]).applyQuaternion(qh));
+  const world = (i, w) => { q.copy(wq[PARENT[i]]).invert().multiply(w); fwd(i, q); };
+  world(1, q2.copy(qh).slerp(qc, 0.5)); world(2, qc);
+  T.copy(P[5]).sub(P[4]).normalize(); hinge.set(0, 0, 1).applyQuaternion(qc); frame(d.copy(T).negate(), hinge, gq); world(3, q2.copy(qc).slerp(gq, 0.5)); world(4, gq);
+  for (const [bone, r, mid, end, sign] of [[5, 2, 6, 7, 1], [8, 3, 8, 9, 1], [11, 0, 10, 11, -1], [14, 1, 12, 13, -1]]) {
+    pole.copy(P[r]).add(P[end]).multiplyScalar(-0.5).add(P[mid]); v2.set(0, 0, sign).applyQuaternion(sign > 0 ? qc : qh); pole.addScaledVector(v2, 0.02); T.copy(P[end]);
+    limb(bone, bone + 1, bone + 2, sign > 0 ? DIM.ua : DIM.th, sign > 0 ? DIM.fa : DIM.sh, T, sign); wq[bone + 2].copy(wq[bone + 1]).multiply(sign > 0 ? HAND : FOOT);
+  }
+  write(bones);
 }

@@ -3,8 +3,8 @@ import { DEFS } from './defs.js';
 
 const ORDER = 1000;
 const HIP = {
-  rifle: { p: [0.105, -0.115, -0.3], r: [0.01, 0.035, 0] },
-  smg: { p: [0.11, -0.13, -0.34], r: [0.01, 0.04, 0] },
+  rifle: { p: [0.118, -0.122, -0.40], r: [0.015, 0.05, -0.02] },
+  smg: { p: [0.115, -0.125, -0.42], r: [0.01, 0.04, 0] },
   mg: { p: [0.12, -0.15, -0.34], r: [0.01, 0.035, 0] },
   pistol: { p: [0.1, -0.12, -0.42], r: [0.02, 0.05, 0] },
 };
@@ -36,10 +36,11 @@ export function createViewModel(ctx, makeModel) {
   wipe.onBeforeRender = (r) => { r.state.buffers.depth.setMask(true); r.clearDepth(); };
   root.add(wipe);
 
+  // Fog stays on: at arm's length it can't be seen, and the light of rooms and woods only reaches materials that have it.
   function overlay(obj) {
     const seen = new Map();
     const own = (m) => {
-      if (!seen.has(m)) { const c = m.clone(); c.transparent = true; c.depthWrite = true; c.fog = false; seen.set(m, c); }
+      if (!seen.has(m)) { const c = m.clone(); c.transparent = true; c.depthWrite = true; seen.set(m, c); }
       return seen.get(m);
     };
     obj.traverse((o) => {
@@ -102,6 +103,12 @@ export function createViewModel(ctx, makeModel) {
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
     map: flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
   }));
+  // The effects part has better pictures of a flash, four in one sheet. Take them once they are there.
+  let sheet = null;
+  function flashPicture() {
+    const t = ctx.fx?.visuals?.flashTexture; if (!t || sheet) return;
+    sheet = t.clone(); sheet.repeat.set(0.5, 0.5); sheet.needsUpdate = true; flash.material.map = sheet; flash.material.color.set(0xffd9a0).multiplyScalar(2.2);
+  }
   flash.renderOrder = ORDER + 1; flash.frustumCulled = false; flash.visible = false;
   let flashTime = 0;
 
@@ -200,6 +207,17 @@ export function createViewModel(ctx, makeModel) {
     flash.visible = false; flashTime = 0; kick = kickV = 0;
   }
 
+  // What the right hand feeds into a rifle: a clip of five rounds, or a single one.
+  const clip = overlay(new THREE.Group()), rounds = [];
+  {
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc09445, metalness: 0.75, roughness: 0.32 }), copper = new THREE.MeshStandardMaterial({ color: 0xa8683f, metalness: 0.7, roughness: 0.35 });
+    const shell = new THREE.LatheGeometry([[0, 0.028], [0.0059, 0.028], [0.0059, -0.018], [0.0044, -0.023], [0.0043, -0.029]].reverse().map(([r, y]) => new THREE.Vector2(r, -y)), 12).rotateX(-Math.PI / 2);
+    const bullet = new THREE.LatheGeometry([[0.0041, 0.028], [0.0039, 0.040], [0.0022, 0.050], [0.0003, 0.054]].map(([r, y]) => new THREE.Vector2(r, y)), 12).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 5; i++) { const one = new THREE.Group(); one.add(new THREE.Mesh(shell, brass), new THREE.Mesh(bullet, copper)); one.position.y = -i * 0.0122; clip.add(one); rounds.push(one); }
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.0135, 0.062, 0.004), new THREE.MeshStandardMaterial({ color: 0x6d6e70, metalness: 0.8, roughness: 0.4 })); strip.position.set(0, -0.0245, 0.027); clip.add(strip); rounds.push(strip);
+    overlay(clip); clip.visible = false; pose.add(clip);
+  }
+
   const nades = new Map();
   let nade = null;
   function showGrenade(id) {
@@ -218,6 +236,7 @@ export function createViewModel(ctx, makeModel) {
     roll = (Math.random() - 0.5) * cur.def.kick * 1.4;
     flashTime = 0.045;
     const s = (cur.def.type === 'mg' ? 0.34 : cur.def.type === 'rifle' ? 0.32 : 0.2) * (0.8 + Math.random() * 0.45);
+    flashPicture(); if (sheet) sheet.offset.set(Math.random() < 0.5 ? 0 : 0.5, Math.random() < 0.5 ? 0 : 0.5);
     flash.scale.setScalar(s); flash.rotation.z = Math.random() * 6.28;
   }
 
@@ -275,7 +294,7 @@ export function createViewModel(ctx, makeModel) {
     pos.y -= 0.34 * lo; rot.x -= 0.75 * lo; rot.z += 0.2 * lo;
 
     // parts and hands
-    const { mag, bolt } = cur;
+    const { mag, bolt } = cur; clip.visible = false;
     for (const part of [mag, bolt]) if (part) { part.o.position.copy(part.p); part.o.rotation.copy(part.r); part.o.visible = true; }
     handR.copy(cur.grip); handL.copy(cur.fore);
     let boltPull = 0, boltTurn = 0;
@@ -311,14 +330,16 @@ export function createViewModel(ctx, makeModel) {
         const jolt = kf(t, [[end - 0.03, 0], [end, 1], [end + 0.05, 0]]);
         pos.y += jolt * 0.012;
       } else { // rifle: bolt back, feed from the top, bolt home
-        const { open, feed } = st.reload;
+        const { open, feed, empty } = st.reload; // open 0-1 the bolt, feed 0-1 one push of the hand
         const tilt = open;
         rot.z -= tilt * 0.3; rot.x += tilt * 0.2; pos.y += tilt * 0.03; pos.x -= tilt * 0.03; pos.z -= tilt * 0.08;
         boltTurn = Math.min(1, open * 2.2); boltPull = Math.max(0, open * 2 - 1);
         const push = Math.sin(feed * Math.PI);
-        const top = tmp.set(0.012, cur.sightDrop + 0.075 - push * 0.035, cur.boltAt.z - 0.09);
+        const top = tmp.set(0.040, cur.sightDrop + 0.082 - push * 0.035, cur.boltAt.z - 0.09);
         handR.lerp(cur.boltAt, Math.min(1, open * 2)).lerp(top, Math.max(0, open * 2 - 1));
         pos.y -= push * 0.006;
+        const five = empty && !cur.def.scope; // the hand comes up with the rounds and goes back empty
+        if (open > 0.6 && feed > 0 && feed < 0.55) { clip.visible = true; rounds.forEach((o, i) => { o.visible = five || i === 0; }); clip.position.copy(top).add(tmp2.set(-0.040, five ? 0.006 - push * 0.030 : -0.030, 0.012)); clip.rotation.x = 0.10; }
       }
     }
     if (bolt) {
@@ -329,7 +350,7 @@ export function createViewModel(ctx, makeModel) {
 
     pose.updateMatrix();
     handR.applyMatrix4(pose.matrix); handL.applyMatrix4(pose.matrix);
-    handR.y -= 0.012; handL.y -= 0.012;
+    handR.y -= 0.012 + (type === 'rifle' ? 0.014 * ads : 0); handL.y -= 0.012;
     if (type === 'pistol' && armsFor) { handR.y -= 0.03; handL.y -= 0.042; } // real hands are bigger: keep the sights clear
 
     // grenade: gun hand drops away, left hand holds the pin, right hand throws
@@ -365,5 +386,7 @@ export function createViewModel(ctx, makeModel) {
     kick = kickV = roll = 0; lastYaw = null; flash.visible = false; showGrenade(null);
   }
 
-  return { root, show, showGrenade, fired, eject, muzzleWorld, update, dress, clear };
+  const api = { root, show, showGrenade, fired, eject, muzzleWorld, update, dress, clear };
+  root.userData.view = api; // for test pictures
+  return api;
 }

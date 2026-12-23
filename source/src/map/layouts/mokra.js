@@ -190,6 +190,8 @@ export const SIGNPOST = [5.4, -6.6];
 // Standing plants: ripe rye that was not cut yet, and reeds along the water.
 export const PLANTS = [
   { kind: 'grain', r: [-144, 76, -132, 124], density: 1 }, { kind: 'grain', r: [96, 60, 144, 68], density: 1 }, { kind: 'grain', r: [-68, 34, -44, 42], density: 1 }, { kind: 'grain', r: [44, 12, 82, 32], density: 0.9 }, { kind: 'grain', r: [-132, 30, -114, 42], density: 0.9 },
+  // Bushes only along the edges of the woods: soldiers see through them, so they must not stand between the lines.
+  { kind: 'bush', r: [-140, -112, 140, -107], density: 0.7 }, { kind: 'bush', r: [-125, -104, -119, -44], density: 0.8 }, { kind: 'bush', r: [117, -78, 123, -30], density: 0.8 }, { kind: 'bush', r: [-136, -20, -130, 54], density: 0.7 }, { kind: 'bush', r: [-147, 143, 147, 149], density: 0.8 },
   ...STREAM.pts.slice(0, -1).filter(([x]) => !CAUSEWAYS.some((c) => c > x - 5 && c < x + 15)).map(([x]) => { const z = streamAt(x + 5); return { kind: 'reed', r: [x, z - 5, x + 10, z + 5], density: 0.5 }; }),
 ];
 

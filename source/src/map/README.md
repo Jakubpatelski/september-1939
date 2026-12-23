@@ -35,6 +35,15 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 - `addObstacle` now updates only the ground around the box (`nav.patch`, about 1 ms instead of 60).
 - A building with `own: true` is skipped by `structures.js` and drawn by the layout's `DRESS`.
 
+## Wizna
+`layouts/wizna.js` holds the data, `layouts/wizna-dress.js` builds the bunkers, the unfinished bunker, the blown bridge and the village on the far bank. The river lies along +Z from z 107 to 158; `BLOCKS` keeps everyone out of it. New, all optional:
+- `FRINGE(x, z, r)`: kind of tree beyond the edge ('pine', 'birch', 'lime') or null for none. Without it: pines and a few birches.
+- `SCENE.water`: height of the water, for splashes. `SCENE.landings`: how many boats may be on their way at once. `SCENE.bridge` {x, from, to, y, w}: where the floating bridge goes. `SCENE.far` [id, x, z, facing]: vehicles standing on the other bank.
+- `SCENE.trucks` roads may have `boat: true` (a rubber boat, the path ends at the shore) or `late: true` (only after the first place has fallen, over the floating bridge).
+- Bunker walls stand on multiples of 5 m and are 1.25 m thick, like the grid of the ground, or the earth thrown up outside shows through inside.
+- `parts.js` has `wire()`, the barbed wire of Westerplatte and Wizna.
+- The ground mask ends at the edge of the map, and what it says about sand there goes on beyond it. So the sand stops at z 147, or the far bank looks like water.
+
 ## Windows (glass.js)
 - `builder.pane(x0, y0, x1, y1, z, whole)` adds one breakable pane; all panes of a map are drawn at once. Bullets break the panes they cross, grenades all panes near the blast. A new battle puts the glass back. Panes stop nobody: not bullets, soldiers or sight.
 
@@ -43,3 +52,10 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 
 ## Rooms (rooms.js)
 - `Rooms.room(rect, height, openings, kind)` fills a room: `home`, `army` (flat concrete buildings), `store` (tall brick ones) or `school`. Furniture with colliders keeps to free stretches of wall, away from doors, windows and spawn points; the rest is only for the eye. structures.js picks the kind from the building. Warsaw's shops use only `clutter`, `hangings` and `chair`.
+
+- `flat` also gives concrete buildings canopies, steps, window surrounds, vents and an aerial. The trams and the church in Warsaw are built in warsaw-city.js; the church buttresses have colliders.
+
+## Things that break (breakables.js)
+- `B.unit(kind, make)` in the builder: everything drawn with the material `splinter` and made solid inside `make` breaks as one thing. Kinds: `crates` (25 rifle hits), `fence` (15); other guns count half; explosions within about 3 m break both. All pieces of a map are one mesh.
+- A broken thing loses its colliders, path blocks and cover points (`point.gone = true`, taken out of `coverPoints`). `reset()` brings all back. At most a third round an objective may go; the rest there only shows damage.
+- Sandbag walls stay as cover; explosions only knock off top bags.

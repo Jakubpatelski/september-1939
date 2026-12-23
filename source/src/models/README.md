@@ -25,7 +25,7 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 ## Look
 - `kit.js`: draped uniforms, nine heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads and hands come from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
 - `pictures.js`: decodes them. Until then, or if decoding fails, surfaces stay plain.
-- `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left). Origin = what the hand holds, forearm along +Z.
+- `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left), with its own finer, painted hand (`ownR`, `ownL`, made by tools/models/hands.py and pack-hands.mjs). Origin = what the hand holds, forearm along +Z.
 - Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
 - Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.
 - `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.
@@ -38,3 +38,8 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - `PEOPLE` in soldier.js: head shape, one of four painted faces (young, unshaven, older with moustache, woman), tint and eyes. 0 to 5 are soldiers, 6 to 8 civilians.
 - All heads share corners, weights and map with head0, so a new one costs about 25 KB. `tools/models/heads.py` shapes them from the MakeHuman base mesh (CC0) and paints the skin, `tools/models/pack-heads.mjs` puts both into kit.js.
 - Cloth and skin have no metal, so `surf.y` holds their dirt there (0 clean to 1), set by `soil()`.
+
+## Falling, feet and shadows
+- `ragdoll.js`: a man who dies within 85 m falls freely, pushed by the bullet or blast (`actor:killed`, `grenade:exploded`) and stopped by ground and walls. Further off, and after `lie()`, the drawn poses are used. `fallen` on the soldier is the fall, or null.
+- Feet follow the ground and step when he turns on the spot, within 32 m.
+- `coarser(geometry, ...sizes)` in geo.js adds simpler versions behind the full one in the same geometry. Guns and light bodies use them for shadows, guns also for the picture beyond 22 m. The draw range is set just before and put back just after each draw.

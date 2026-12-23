@@ -1,7 +1,7 @@
 // The small things that give a house depth: round logs, battens, doors, gutters, rafters, ridges, firewood. Only looks, nothing here stops a bullet.
 import { rng } from './util.js';
 
-const T = 0.4, BEAM = 0x5b4632, PLANK = 0x8a7053, ZINC = 0x6f7473, LOG = 0.264;
+const T = 0.4, BEAM = 0x5b4632, PLANK = 0x8a7053, ZINC = 0x6f7473, LOG = 0.264, IRONWORK = 0x3a3c3a;
 
 export function createDetail(B) {
   const R = rng(4711);
@@ -106,12 +106,27 @@ export function createDetail(B) {
   }
 
   // Bands and rainwater pipes on the plain concrete buildings.
-  function flat(r, h, top) {
-    const [x0, z0, x1, z1] = r;
+  function flat(r, h, top, doors = [], upper = false) {
+    const [x0, z0, x1, z1] = r, C = 0xc9c4b6;
     for (const [side, a, e, line] of [['S', x0, x1, z1], ['N', x0, x1, z0], ['E', z0, z1, x1], ['W', z0, z1, x0]]) {
       const k = face(side, line), u0 = Math.min(k * a, k * e), u1 = Math.max(k * a, k * e);
       B.box('plaster', u0 - 0.06, h - 0.05, 0, u1 + 0.06, h + 0.13, 0.07, 0xd2ccbd, { uv: 4, skip: 'N' }); B.box('plaster', u0 - 0.1, top - 0.16, 0, u1 + 0.1, top, 0.16, 0xd2ccbd, { uv: 4, skip: 'N' }); B.box('stone', u0 - 0.04, 0, 0, u1 + 0.04, 0.3, 0.05, 0x9c978b, { skip: 'NB' });
+      const bays = Math.floor((u1 - u0) / 2.9), w = (u1 - u0) / bays; // the same bays as the upper windows
+      if (upper) for (let i = 0; i < bays; i++) {
+        const c = u0 + (i + 0.5) * w, y = h + 0.75; for (const [p, q, v, t, d] of [[-0.72, -0.56, -0.02, 1.33, 0.09], [0.56, 0.72, -0.02, 1.33, 0.09], [-0.78, 0.78, 1.33, 1.5, 0.16], [-0.8, 0.8, -0.2, -0.06, 0.2]]) B.box('plaster', c + p, y + v, 0, c + q, y + t, d, C, { uv: 3, skip: 'N' });
+        if (i && i % 2 === 0) B.box('plaster', u0 + i * w - 0.17, h + 0.13, 0, u0 + i * w + 0.17, top - 0.16, 0.055, C, { uv: 3.4, skip: 'NTB' });
+      }
+      for (const [d, at, wide = 1.6] of doors) if (d === side) { // slab on brackets over the door, steps, a lamp
+        const c = k * at, a = wide / 2 + 0.45; B.box('plaster', c - a, 2.5, 0, c + a, 2.64, 0.95, C, { uv: 3 }).box('metal', c - a - 0.02, 2.62, 0, c + a + 0.02, 2.66, 0.98, 0x4d504f);
+        for (const e of [-a + 0.12, a - 0.24]) B.quad('plaster', [[c + e, 2.1, 0.01], [c + e + 0.12, 2.1, 0.01], [c + e + 0.12, 2.5, 0.7], [c + e, 2.5, 0.7]], [[0, 0], [0.1, 0], [0.1, 0.3], [0, 0.3]], C, 0.7);
+        B.box('stone', c - a + 0.1, 0, 0.05, c + a - 0.1, 0.09, 0.75, 0xa7a294, { uv: 2, skip: 'B' }); B.cyl('metal', c, 2.36, 0.4, 0.13, 0.05, 0.1, 0x3b3f3c, { seg: 8, inside: true }).cyl('plaster', c, 2.31, 0.4, 0.035, 0.04, 0.07, 0xe9e0c0, { seg: 6 });
+      }
       const n = Math.max(1, Math.round((u1 - u0) / 14)); for (let i = 0; i <= n; i++) { const x = u0 + 0.3 + ((u1 - u0 - 0.6) * i) / n; if (i && i < n && side === 'N') continue; B.cyl('metal', x, 0.15, 0.13, 0.055, 0.055, top - 0.2, ZINC, { seg: 6, caps: false }); for (let y = 0.8; y < top; y += 1.8) B.box('metal', x - 0.075, y, 0, x + 0.075, y + 0.04, 0.2, 0x55595a); }
+    }
+    if (upper) { // vents and an aerial on the roof, a ladder up to it
+      for (let i = 0, n = Math.max(1, Math.round((x1 - x0) / 9)); i < n; i++) { const x = x0 + 2 + i * 9, z = (z0 + z1) / 2 + (i % 2 ? 1.5 : -1); B.cyl('metal', x, top + 0.28, z, 0.13, 0.13, 0.7, ZINC, { seg: 7, caps: false }).cyl('metal', x, top + 0.98, z, 0.26, 0.05, 0.16, ZINC, { seg: 7 }); }
+      const mx = x0 + 1.5, mz = z0 + 1.5; B.cyl('metal', mx, top + 0.28, mz, 0.05, 0.025, 5, 0x3c3e3d, { seg: 5 }); for (const y of [3.6, 4.6]) B.box('metal', mx - 0.7, top + y, mz - 0.015, mx + 0.7, top + y + 0.03, mz + 0.015, 0x3c3e3d);
+      face('N', z0); for (const e of [0, 0.42]) B.box('metal', -x1 + 1.2 + e, 0.6, 0.12, -x1 + 1.24 + e, top + 0.9, 0.16, IRONWORK); for (let y = 0.8; y < top + 0.8; y += 0.32) B.box('metal', -x1 + 1.2, y, 0.125, -x1 + 1.64, y + 0.03, 0.155, IRONWORK);
     }
     B.home();
   }

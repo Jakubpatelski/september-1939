@@ -1,6 +1,6 @@
 // Weapon models. Origin = right-hand grip, barrel along -Z, metres.
 import * as THREE from 'three';
-import { Builder, mat, KIND, box, loft, cylZ, cylX, cylY, ball, torus, lathe, prism, tube } from './geo.js';
+import { coarser, Builder, mat, KIND, box, loft, cylZ, cylX, cylY, ball, torus, lathe, prism, tube } from './geo.js';
 
 const STEEL = mat(0x3a3e44, 0.38, 0.55), DARK = mat(0x24262a, 0.45, 0.45), WORN = mat(0x7d7f82, 0.32, 0.65), HOLE = mat(0x050505, 1, 0);
 const WALNUT = mat(0x6a4a30, 0.52, 0, KIND.wood), BEECH = mat(0x7d5c3b, 0.55, 0, KIND.wood), BAKE = mat(0x3a1f14, 0.4, 0), BLACKGRIP = mat(0x1a1817, 0.55, 0);
@@ -66,7 +66,7 @@ function mauser(o) {
   b.add(tube([[sx, -0.045 + sy, 0.24], [sx * 1.3, -0.075 + sy, 0.05], [sx * 1.3, -0.06 + sy, -0.2], [sx * 1.05, 0.012 + sy * 0.6, o.bands[0][0]]], 0.0035, 20, 5), LEATHER, { s: o.sideSling ? [1, 1, 1] : [2.6, 1, 1] });
   // bolt
   const k = g.part('bolt', [0, 0.040, 0.02]);
-  k.add(cylZ(0.0085, 0.0085, 0.135, 14), WORN, at(0, 0.004, -0.055)).add(cylZ(0.0115, 0.0105, 0.045, 14), STEEL, at(0, 0, 0.036)).add(box(0.006, 0.018, 0.014, 0.002), STEEL, at(0, 0.013, 0.048));
+  k.add(cylZ(0.0085, 0.0085, 0.135, 14), WORN, at(0, 0.004, -0.055)).add(cylZ(0.0115, 0.0105, 0.045, 26), STEEL, at(0, 0, 0.036)).add(box(0.006, 0.018, 0.014, 0.002), STEEL, at(0, 0.013, 0.048));
   if (o.bent) k.add(tube([[0.008, 0, 0.004], [0.024, -0.004, 0.005], [0.037, -0.022, 0.008]], 0.0042, 8, 7), WORN).add(ball(0.0095, 12, 9), WORN, at(0.041, -0.03, 0.009));
   else k.add(cylX(0.0042, 0.045, 8), WORN, at(0.03, 0, 0.004)).add(ball(0.0095, 12, 9), WORN, at(0.056, 0, 0.004));
   g.points = { muzzle: [0, 0.041, o.muz], support: [0, 0.0, -0.31], sight: [0, 0.069, -0.195], eject: [0.018, 0.055, -0.05], boltHand: [0.045, 0.02, 0.03] };
@@ -242,7 +242,8 @@ export function weaponData(id) {
   for (const [n, { b, pivot }] of Object.entries(g.parts)) {
     b.bake(0.004, 0.7); parts[n] = { geometry: b.build(), pivot };
   }
-  return (cache[id] = { id, body: g.b.build(), parts, merged: mergedFrom(g, parts), points: g.points });
+  const merged = mergedFrom(g, parts);
+  return (cache[id] = { id, body: g.b.build(), parts, merged, ranges: coarser(merged, 0.009, 0.016), points: g.points });
 }
 function mergedFrom(g, parts) {
   const o = new Builder(), put = (b, p) => {

@@ -1,6 +1,6 @@
 // Soldier bodies: one merged skinned mesh per side and variant, plus a light version for distance.
 import * as THREE from 'three';
-import { Builder, mat, KIND, box, loft, cylY, cylZ, cylX, ball, torus, plate, tube } from './geo.js';
+import { coarser, Builder, mat, KIND, box, loft, cylY, cylZ, cylX, ball, torus, plate, tube } from './geo.js';
 import { MESH } from './kit.js';
 
 // Unpack the draped uniform, heads and hands.
@@ -12,6 +12,14 @@ function lightHead(i) {
   const name = `head${i}_lo`; if (MESH[name]) return MESH[name];
   const k = part('head' + i), at = bytes(MESH.headLo.s, Uint16Array), pick = (a, n) => { const r = new a.constructor(at.length * n); at.forEach((v, q) => { for (let j = 0; j < n; j++) r[q * n + j] = a[v * n + j]; }); return r; };
   return (MESH[name] = { p: pick(k.p, 3), n: pick(k.n, 3), u: pick(k.u, 2), j: pick(k.j, 4), w: pick(k.w, 4), i: bytes(MESH.headLo.i, Uint16Array), count: at.length });
+}
+// The hands the player sees are finer, one pose per hand, and hang on the hand bone as a whole.
+let ownMap;
+function ownHand(name) {
+  const k = MESH[name]; if (k.count) return k;
+  ownMap ||= { u: Float32Array.from(bytes(MESH.ownR.u, Uint16Array), (v, i) => i % 2 ? 1 - v / 65535 : v / 65535), i: bytes(MESH.ownR.i, Uint16Array) };
+  const p = Float32Array.from(bytes(k.p, Int16Array), v => v / 16000), n = Float32Array.from(bytes(k.n, Int8Array), v => v / 127), count = p.length / 3;
+  return Object.assign(k, ownMap, { p, n, count, j: new Uint8Array(count * 4).fill(7), w: Float32Array.from({ length: count * 4 }, (_, i) => i % 4 ? 0 : 1) });
 }
 const toRight = b => b >= 5 && b <= 7 || b >= 11 && b <= 13 ? b + 3 : b;
 
@@ -153,7 +161,8 @@ function helmet(b, side, K, lo) {
 export function arm(b, s, K, skin, lo, side, bare) {
   const o = { flip: s > 0, bones: s > 0 ? toRight : undefined, plain: false }, chest = 2;
   b.raw(part(lo ? 'sleeve_lo' : 'sleeve'), K.tunic, o);
-  b.raw(part(lo ? 'hand_lo' : 'hand'), { ...skin, c: skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
+  if (bare) b.raw(ownHand(s > 0 ? 'ownR' : 'ownL'), mat(0xffffff, 0.6, 0, KIND.skin), o); // painted
+  else b.raw(part(lo ? 'hand_lo' : 'hand'), { ...skin, c: skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
   if (lo || bare || side === 'civilian') return;
   // shoulder strap
   ribbon(b, [[s * 1.62, 1.452], [s * 1.60, 1.470], [s * 1.57, 1.485], [s * 1.55, 1.492]], 0.044, 0.003, side === 'germany' ? K.collar : K.tunic, 0.007, 8, () => [[chest, 1]]);
@@ -430,5 +439,7 @@ export function soldierGeometry(side, v, lo) {
   for (const s of [-1, 1]) { arm(b, s, K2, skin, lo, side); b.bake(vox, 0.7); }
   return done(soil(b, DIRT[v % MEN]).build());
 }
+// Coarser versions of the light body: whole, and for the shadows of men further off.
+export const shadowRange = g => g.userData.ranges ||= coarser(g, 0.034);
 export const skinFor = v => mat([0xd2ae98, 0xc49c84, 0xd6b29c][v % 3], 0.62, 0, KIND.skin);
 export const kitFor = side => KIT[side];
