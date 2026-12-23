@@ -165,6 +165,35 @@ const DEF = {
     const tyre = () => { const q = new Builder(); q.add(torus(0.355, 0.115, 14, 34), RUBBER, { r: [0, rot, 0] }); for (let i = 0; i < 34; i++) { const a = i / 34 * Math.PI * 2; both(s => q.add(box(0.105, 0.022, 0.05, 0.005), RUBBER, { p: [s * 0.052, Math.cos(a) * 0.463, Math.sin(a) * 0.463], r: [a, 0, 0] })); } q.add(cylX(0.27, 0.13, 26), G); both(s => { q.add(torus(0.255, 0.018, 6, 26), G, { p: [s * 0.07, 0, 0], r: [0, rot, 0] }); q.add(cylX(0.09, 0.05, 16), G, { p: [s * 0.08, 0, 0] }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; q.add(rivet(0.014), STEEL, { p: [s * 0.066, Math.cos(a) * 0.14, Math.sin(a) * 0.14], r: [0, 0, -s * rot] }); } }); return q.bake(0.03, 0.85).build(); };
     return { size: [1.95, 2.0, 4.80], b, t, g, turret: [0, 1.60, 0.02], gun: [0, 0.23, -0.52], muzzle: [-0.07, 0, -1.23], paint: G, wheels, wheelGeo: { tyre } };
   },
+
+  // Three-ton Opel Blitz lorry with a canvas cover, open at the back. No gun.
+  opel() {
+    const b = new Builder(), G = GREY, W = 1.12;
+    both(s => b.add(box(0.09, 0.2, 5.5, 0.01), STEEL, { p: [s * 0.4, 0.68, 0.1] })); b.add(box(1.9, 0.14, 0.1, 0.02), G, { p: [0, 0.62, -2.98] });
+    // bonnet, radiator and cab
+    b.add(frustum([[-0.42, -2.72], [0.42, -2.72], [0.56, -1.5], [-0.56, -1.5]], [[-0.32, -2.66], [0.32, -2.66], [0.46, -1.5], [-0.46, -1.5]], 0.78, 1.42), G);
+    b.add(box(0.72, 0.68, 0.06, 0.03), G, { p: [0, 1.08, -2.72] }); for (let i = 0; i < 11; i++) b.add(box(0.03, 0.54, 0.02, 0.004), SLIT, { p: [-0.25 + i * 0.05, 1.08, -2.755] }); b.add(cylY(0.035, 0.035, 0.07, 10), STEEL, { p: [0, 1.45, -2.68] });
+    both(s => { for (let i = 0; i < 9; i++) b.add(box(0.012, 0.22, 0.03, 0.003), SLIT, { p: [s * (0.445 + i * 0.012), 1.14, -2.4 + i * 0.09], r: [0, 0, s * 0.15] }); });
+    b.add(box(1.76, 0.85, 1.25, 0.05), G, { p: [0, 1.12, -0.92] }); b.add(frustum(rect(1.74, -1.5, -0.3), [[-0.78, -1.26], [0.78, -1.26], [0.78, -0.32], [-0.78, -0.32]], 1.54, 2.14), G); b.add(box(1.62, 0.07, 1.02, 0.03), G, { p: [0, 2.16, -0.8] });
+    both(s => { b.add(box(0.66, 0.4, 0.02, 0.01), GLASS, { p: [s * 0.37, 1.83, -1.395], r: [0.38, 0, 0] }); b.add(box(0.02, 0.4, 0.62, 0.01), SLIT, { p: [s * 0.835, 1.83, -0.82], r: [0, 0, s * 0.15] }); b.add(box(0.014, 0.8, 0.86, 0.01), G, { p: [s * 0.885, 1.14, -0.88] }); b.add(cylZ(0.014, 0.014, 0.12, 8), STEEL, { p: [s * 0.905, 1.4, -0.6] }); });
+    // front mudguards, running boards and lamps
+    both(s => {
+      const arc = new THREE.CylinderGeometry(0.56, 0.56, 0.34, 18, 1, true, rot - 1.3, 2.6); b.add(arc, G, { p: [s * 0.88, 0.5, -1.95], r: [0, 0, rot] }); b.add(arc, G, { p: [s * 0.88, 0.5, -1.95], r: [0, 0, rot], s: [0.985, -1, 0.985] });
+      b.add(box(0.32, 0.03, 1.05, 0.01), G, { p: [s * 0.9, 0.56, -0.86] }); headlamp(b, s * 0.62, 1.12, -2.62, 0.13, G); b.add(box(0.02, 0.36, 0.02, 0.004), STEEL, { p: [s * 1.02, 0.95, -2.35] });
+      cross(b, 0.34, place(s * 0.896, 1.08, -0.86, s * rot));
+    });
+    // plank body, frames and the canvas
+    b.add(box(2 * W, 0.1, 3.3, 0.01), WOOD, { p: [0, 1.0, 1.35] }); both(s => { for (let i = 0; i < 3; i++) b.add(box(0.045, 0.2, 3.3, 0.01), G, { p: [s * W, 1.16 + i * 0.215, 1.35] }); for (let i = 0; i < 5; i++) b.add(box(0.05, 0.72, 0.07, 0.01), G, { p: [s * (W + 0.03), 1.32, -0.2 + i * 0.77] }); b.add(box(0.36, 0.05, 3.1, 0.01), WOOD, { p: [s * 0.86, 1.45, 1.35] }); b.add(box(0.34, 0.42, 0.7, 0.03), G, { p: [s * 0.82, 0.72, 0.35] }); b.add(box(0.5, 0.03, 0.95, 0.01), G, { p: [s * 0.86, 0.96, 1.72] }); });
+    b.add(box(2 * W, 0.62, 0.05, 0.01), G, { p: [0, 1.36, -0.28] }); b.add(box(2 * W, 0.6, 0.04, 0.01), G, { p: [0, 0.72, 3.04], r: [-0.12, 0, 0] }); // tailgate, let down
+    const hoop = [[-W, 1.7], [-W * 0.97, 2.3], [-W * 0.72, 2.62], [0, 2.74], [W * 0.72, 2.62], [W * 0.97, 2.3], [W, 1.7]];
+    for (let i = 0; i < 6; i++) { const [x0, y0] = hoop[i], [x1, y1] = hoop[i + 1], L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0); b.add(box(L + 0.03, 0.035, 3.32, 0.012), CANVAS, { p: [(x0 + x1) / 2, (y0 + y1) / 2, 1.35], r: [0, 0, a] }); }
+    b.add(box(2 * W - 0.05, 0.75, 0.03, 0.01), CANVAS, { p: [0, 2, -0.29] }); b.add(box(1.4, 0.35, 0.03, 0.01), CANVAS, { p: [0, 2.48, -0.29] }); b.add(box(2 * W - 0.08, 0.85, 0.02, 0.005), SLIT, { p: [0, 1.95, 0.35] }); // dark inside
+    for (const z of [0.4, 1.3, 2.2, 2.98]) both(s => b.add(cylY(0.016, 0.016, 0.66, 6), CANVAS, { p: [s * (W + 0.012), 1.98, z] }));
+    b.add(cylX(0.12, 0.7, 14), RUST, { p: [0.1, 0.55, 2.6] });
+    const wheels = []; both(s => wheels.push(['front', s * 0.86, 0.45, -1.95, 0.45], ['rear', s * 0.86, 0.45, 1.75, 0.45]));
+    const wheel = twin => () => { const q = new Builder(); for (const x of twin ? [-0.13, 0.13] : [0]) { q.add(torus(0.35, 0.1, 10, 26), RUBBER, { p: [x, 0, 0], r: [0, rot, 0] }); q.add(cylX(0.28, 0.12, 20), G, { p: [x, 0, 0] }); } both(s => { q.add(cylX(0.09, 0.08, 12), G, { p: [s * (twin ? 0.2 : 0.08), 0, 0] }); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; q.add(cylX(0.035, 0.01, 8), SLIT, { p: [s * (twin ? 0.192 : 0.062), Math.cos(a) * 0.18, Math.sin(a) * 0.18] }); } }); return q.bake(0.04, 0.85).build(); };
+    return { size: [2.3, 2.76, 6.05], b, paint: G, wheels, wheelGeo: { front: wheel(false), rear: wheel(true) } };
+  },
 };
 
 export const VEHICLE_IDS = Object.keys(DEF);
@@ -173,7 +202,7 @@ function data(id) {
   if (!DEF[id]) { console.warn('models: unknown vehicle', id); id = 'panzer2'; }
   if (cache[id]) return cache[id];
   const d = DEF[id](); d.id = id;
-  d.bodyGeo = d.b.bake(0.05, 1).build(); if (d.t) d.turretGeo = HIGH(d.t.bake(0.035, 0.9)).build(); d.gunGeo = HIGH(d.g.bake(0.022, 0.8)).build();
+  d.bodyGeo = d.b.bake(0.05, 1).build(); if (d.t) d.turretGeo = HIGH(d.t.bake(0.035, 0.9)).build(); if (d.g) d.gunGeo = HIGH(d.g.bake(0.022, 0.8)).build();
   d.geos = {}; for (const k in d.wheelGeo) d.geos[k] = d.wheelGeo[k]();
   if (d.track) { d.path = beltPath(d.track.circles); d.links = Math.round(d.path.total / d.track.pitch); d.linkGeo = trackLink(d.path.total / d.links, d.track.w); }
   d.b = d.t = d.g = null;
@@ -191,9 +220,12 @@ export function makeVehicle(id) {
   const mesh = (g, name) => { const m = new THREE.Mesh(g, material); m.name = name; m.castShadow = m.receiveShadow = true; return m; };
   v.add(mesh(d.bodyGeo, 'body'));
   let mount = v; if (d.turretGeo) { const t = new THREE.Group(); t.name = 'turret'; t.position.fromArray(d.turret); t.add(mesh(d.turretGeo, 'turret-body')); v.add(t); mount = t; }
-  const g = new THREE.Group(); g.name = 'gun'; g.position.fromArray(d.gun); g.add(mesh(d.gunGeo, 'gun-body')); mount.add(g);
-  const mz = new THREE.Object3D(); mz.name = 'muzzle'; mz.position.fromArray(d.muzzle); g.add(mz);
-  const inst = (geo, n, name) => { const m = new THREE.InstancedMesh(geo, material, n); m.name = name; m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.2); v.add(m); return m; };
+  const g = new THREE.Group(); g.name = 'gun';
+  if (d.gunGeo) {
+    g.position.fromArray(d.gun); g.add(mesh(d.gunGeo, 'gun-body')); mount.add(g);
+    const mz = new THREE.Object3D(); mz.name = 'muzzle'; mz.position.fromArray(d.muzzle); g.add(mz);
+  }
+  const inst = (geo, n, name) => { const m = new THREE.InstancedMesh(geo, material, n); m.name = name; m.castShadow = !!d.track; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.2); v.add(m); return m; };
   const rig = { d, left: 0, right: 0, wheels: {}, last: new THREE.Vector3(NaN, 0, 0), yaw: 0 };
   for (const k in d.geos) { const list = d.wheels.filter(w => w[0] === k); rig.wheels[k] = { list, mesh: inst(d.geos[k], list.length, k) }; }
   if (d.linkGeo) rig.track = inst(d.linkGeo, d.links * 2, 'tracks');

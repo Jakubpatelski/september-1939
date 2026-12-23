@@ -44,8 +44,8 @@ export function createPlayer(ctx) {
       }
     },
 
-    spawn() {
-      const point = pickSpawn();
+    spawn(at) {
+      const point = at || pickSpawn();
       player.position.copy(point);
       player.position.y = ctx.physics.supportAt(point.x, point.y + 0.5, point.z, player.radius, 0.5);
       smoothY = player.position.y;

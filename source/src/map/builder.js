@@ -2,13 +2,14 @@
 export class Builder {
   constructor(THREE, colliders) {
     this.THREE = THREE; this.colliders = colliders; this.batches = new Map(); this.m = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.low = []; this.c = new THREE.Color();
-    this.cache = new Map();
+    this.cache = new Map(); this.split = Infinity; // a second cut across the map, for places with a lot to draw on both sides of it
+    this.whole = new Set(); this.flat = new Set(); // materials kept in one piece, and materials that throw no shadow of their own
   }
   at(x, y, z, ry = 0, rx = 0, rz = 0) { this.m.makeRotationFromEuler(new this.THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z); return this; }
   home() { this.m.identity(); return this; }
   linear(hex) { let c = this.cache.get(hex); if (!c) { this.c.set(hex); c = [this.c.r, this.c.g, this.c.b]; this.cache.set(hex, c); } return c; }
   batch(mat, x, z) {
-    const k = `${mat}|${x > 0 ? 1 : 0}${z > -6 ? 1 : 0}`; let b = this.batches.get(k);
+    const k = this.whole.has(mat) ? mat : `${mat}|${x > 0 ? 1 : 0}${z > this.split ? 2 : z > -6 ? 1 : 0}`; let b = this.batches.get(k);
     if (!b) this.batches.set(k, b = { mat, pos: [], nor: [], uv: [], col: [], idx: [] }); return b;
   }
   // Corners in order round the face, seen from outside anticlockwise. shade darkens the first two corners.
@@ -51,7 +52,7 @@ export class Builder {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(b.nor, 3));
       g.setAttribute('uv', new T.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
-      const m = new T.Mesh(g, materials[b.mat]); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = `map-${b.mat}`; out.push(m);
+      const m = new T.Mesh(g, materials[b.mat]); m.castShadow = !this.flat.has(b.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = `map-${b.mat}`; out.push(m);
     }
     this.batches.clear(); return out;
   }

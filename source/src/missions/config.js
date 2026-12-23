@@ -45,8 +45,8 @@ export const WARSAW_DEFEND = {
   hard:   { tickets: 54, allies: 10, waves: [{ size: 12, alive: 7, time: 170, lull: 16 }, { size: 18, alive: 8, time: 200, lull: 26 }, { size: 22, alive: 9,  time: 220, lull: 27 }, { size: 28, alive: 10, time: 290, lull: 28 }] },
 };
 export const WARSAW_INVADE = {
-  easy:   { tickets: 45, allies: 10, garrison: 8, enemies: 9,  reserve: 36, counter: 6, time: [230, 260, 290] },
-  normal: { tickets: 54, allies: 10, garrison: 9, enemies: 10, reserve: 42, counter: 6, time: [220, 250, 280] },
-  hard:   { tickets: 48, allies: 11, garrison: 9, enemies: 10, reserve: 46, counter: 6, time: [210, 240, 270] },
+  easy:   { tickets: 58, allies: 10, garrison: 8, enemies: 9,  reserve: 36, counter: 6, time: [230, 260, 290] },
+  normal: { tickets: 66, allies: 10, garrison: 9, enemies: 9,  reserve: 38, counter: 6, time: [220, 250, 280] },
+  hard:   { tickets: 60, allies: 11, garrison: 9, enemies: 10, reserve: 46, counter: 6, time: [210, 240, 270] },
 };
 export const CIVILIAN_LIMIT = 4;     // the mission is lost when the player has killed this many

@@ -184,25 +184,8 @@ function westerplatte(c) {
 // Warsaw, the Ochota district: Grójecka Street runs north from open ground to Narutowicz Square.
 // One metre on the battlefield is 4.6 units here, with the crossing of the two axes at 840, 480.
 function warsaw(c) {
-  const { w, h } = SHEET, n = noise(61), r = rng(61), X = (x) => 840 + x * 4, Y = (z) => 540 + z * 4;
+  const { w, h } = SHEET, r = rng(61), X = (x) => 840 + x * 4, Y = (z) => 540 + z * 4;
   c.fillStyle = MAP.paper; c.fillRect(0, 0, w, h);
-  const south = Y(46) + 12;
-
-  // Open ground, gardens and height lines south of the city
-  const step = 8, cols = w / step + 1, rows = h / step + 1, height = new Float32Array(cols * rows);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) height[y * cols + x] = n(x / 22, y / 22) * 0.8 + n(x / 8, y / 8) * 0.2;
-  c.save(); c.beginPath(); c.rect(0, south, w, h - south); c.clip();
-  c.fillStyle = MAP.forest;
-  const green = (x, y) => n(x / 95 + 2, y / 95 + 9) > 0.56 && Math.abs(x - 840) > 60;
-  for (let y = south; y < h; y += 2) for (let x = 0; x < w; x += 2) if (green(x, y)) c.fillRect(x, y, 2.3, 2.3);
-  c.strokeStyle = 'rgba(31,38,34,.42)'; c.lineWidth = 0.8; c.beginPath();
-  for (let i = 0; i < 1500; i++) { const x = r() * w, y = south + r() * (h - south); if (green(x, y)) { c.moveTo(x + 2, y); c.arc(x, y, 2, 0, Math.PI); } }
-  c.stroke();
-  c.strokeStyle = MAP.contour;
-  for (let k = 0; k < 9; k++) { c.lineWidth = k % 4 ? 0.65 : 1.4; c.globalAlpha = 0.7; c.stroke(contourPath(height, cols, rows, 0.2 + k * 0.075, step, step)); }
-  c.restore(); c.globalAlpha = 1;
-  c.strokeStyle = MAP.ink; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, south); c.lineTo(w, south); c.stroke();
-
   // City blocks: houses around yards, with streets between them
   const block = (x0, y0, x1, y1) => {
     if (x1 - x0 < 16 || y1 - y0 < 16) return;
@@ -220,11 +203,12 @@ function warsaw(c) {
     c.stroke(); c.globalAlpha = 1;
   };
   const streets = [-4, -3, -2, -1, 0, 1, 2, 3].map((k) => X(k * 55));
-  const bands = [[-70, Y(-137)], [Y(-131), Y(-109)], [Y(-104), Y(-86)], [Y(-80), Y(-47)], [Y(-40), Y(-14)], [Y(0), Y(30)]];
+  const bands = [[-70, Y(-137)], [Y(-131), Y(-109)], [Y(-104), Y(-86)], [Y(-80), Y(-47)], [Y(-40), Y(-14)], [Y(0), Y(30)], [Y(49), Y(75)], [Y(85), Y(133)]];
   for (const x of streets) for (const [y0, y1] of bands) {
     let a = x + (x === 840 ? 44 : 12), b = x + 220 - (x + 220 === 840 ? 44 : 12);
     if (y0 === bands[3][0] && a < X(55) && b > X(-55)) { if (x === 840) a = X(41); else b = X(-39.5); }
     if (y0 === bands[2][0] && x === 840) a = X(17); if (y0 === bands[2][0] && x + 220 === 840) b = X(-17);
+    if (y0 === bands[6][0] && x + 220 === 840) a = X(-22); // the market takes the rest of this block
     block(a, y0, b, y1);
   }
   // The square, with trees round its edge, and the church at its head
@@ -232,16 +216,16 @@ function warsaw(c) {
   for (let i = 0; i < 9; i++) for (const y of [Y(-79), Y(-49)]) { const x = X(-34) + i * 34; if (Math.abs(x - 840) < 34) continue; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); c.stroke(); }
   c.fillStyle = MAP.ink; c.fillRect(X(-5), Y(-104), 40, 72); c.fillRect(X(-10), Y(-98), 80, 20);
 
-  // Small houses and plots along the road out of town
-  for (let i = 0; i < 46; i++) { const x = r() * w, y = south + 30 + r() * (h - south - 60); if (Math.abs(x - 840) < 330 || green(x, y)) continue; c.fillRect(x, y, 9 + r() * 9, 8 + r() * 6); }
-
-  // Grójecka Street with its tram tracks
-  c.strokeStyle = MAP.ink; c.lineWidth = 1.6; c.fillStyle = MAP.road;
-  c.fillRect(816, south, 48, h - south); c.beginPath(); for (const x of [816, 864]) { c.moveTo(x, south); c.lineTo(x, h); } c.stroke();
+  // Tram tracks along Grójecka Street
+  c.strokeStyle = MAP.ink;
   c.lineWidth = 1; c.beginPath(); for (const x of [833, 837, 843, 847]) { c.moveTo(x, Y(-44)); c.lineTo(x, h); } c.stroke();
-  // Zieleniak market: a walled yard with rows of stalls
-  c.lineWidth = 2; c.fillStyle = MAP.paper; c.fillRect(X(-56), Y(57), 156, 88); c.strokeRect(X(-56), Y(57), 156, 88);
-  c.fillStyle = MAP.ink; for (let y = 0; y < 4; y++) for (let x = 0; x < 9; x++) c.fillRect(X(-56) + 12 + x * 15.5, Y(57) + 12 + y * 19, 10, 5);
+  // Zieleniak market: an open square with stalls round a roofed hall, and its office in the corner
+  const [mx, my, mw, mh] = [X(-50), Y(47), 108, 112];
+  c.lineWidth = 2; c.strokeRect(mx, my, mw, mh); c.fillStyle = MAP.ink;
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (x < 1 || x > 4 || y < 1 || y > 4) c.fillRect(mx + 9 + x * 16.5, my + 9 + y * 18, 9, 5);
+  c.fillStyle = '#a3a797'; c.lineWidth = 1.4; c.fillRect(mx + 30, my + 32, 50, 40); c.strokeRect(mx + 30, my + 32, 50, 40);
+  c.beginPath(); c.moveTo(mx + 30, my + 52); c.lineTo(mx + 80, my + 52); c.stroke();
+  c.fillStyle = MAP.ink; c.fillRect(X(-50), Y(64), 44, 36);
   // Barricades, and the tram on its side
   const cross = (x, y) => { c.beginPath(); c.moveTo(x - 5, y - 5); c.lineTo(x + 5, y + 5); c.moveTo(x + 5, y - 5); c.lineTo(x - 5, y + 5); c.stroke(); };
   c.lineWidth = 2.6; for (let i = -2; i <= 2; i++) { cross(840 + i * 11, Y(46)); cross(840 + i * 11, Y(-44)); }
@@ -256,7 +240,7 @@ function warsaw(c) {
   };
   // Polish names, as on a Polish map: street, square, church, student house, market.
   word('pl. Narutowicza', 774, 300, 28); word('Kościół św. Jakuba', 888, 146); word('Dom Akademicki', 622, 372);
-  word('ul. Opaczewska', 634, 706); word('ul. Kopińska', 634, 518); word('ul. Grójecka', 888, 884, 18, -Math.PI / 2); word('Zieleniak', 650, 878);
+  word('ul. Opaczewska', 634, 706); word('ul. Kopińska', 634, 518); word('ul. Grójecka', 884, 872, 18, -Math.PI / 2); word('Zieleniak', 652, 866);
 }
 
 const DRAW = { mokra, westerplatte, warsaw };
@@ -275,8 +259,8 @@ const MARKS = {
   },
   warsaw: {
     line: ['M628 722C700 734 780 742 840 742S990 734 1062 720'], teeth: [660, 732, 804, 876, 948, 1020].map((x) => `M${x} 736l0 22`),
-    push: ['M770 985C780 930 766 870 788 800', 'M950 985C938 930 950 870 920 800'], tips: ['M762 826L791 791L812 830', 'M894 830L917 791L946 824'],
-    taken: ['M788 800C808 690 818 560 822 352', 'M920 800C880 690 866 560 862 352'], takenTips: ['M798 382L822 342L842 380', 'M844 380L862 342L888 382'],
+    push: ['M836 985C846 930 832 870 838 806', 'M1060 985C1052 930 1068 870 1060 806'], tips: ['M810 834L839 797L866 836', 'M1032 836L1060 797L1088 832'],
+    taken: ['M838 806C848 690 832 540 836 352', 'M1060 806C1072 640 1064 470 978 352'], takenTips: ['M810 382L836 342L862 382', 'M978 388L971 344L1012 360'],
   },
 };
 

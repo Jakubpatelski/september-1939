@@ -1,19 +1,20 @@
 // Builds Warsaw: tenements with shops and yards, trams, barricades, the church and the street furniture.
 import { rng, noise } from '../util.js';
 
-const T = 0.4, FLOOR = 3.35, GROUND = 4.1;
+const T = 0.4, FLOOR = 3.35, GROUND = 4.1, WALL = 0.38;
 const TRIM = 0xc9bda4, STONE = 0xaaa294, IRON = 0x34363a, BEAM = 0x4b3a2b, BOARD = 0x7b634a, DARK = 0x14120f, GLASS = 0xffffff, PLASTER = ['facade', 4.2, false, 'plaster'], BRICK = ['brick', 2, false, 'brick'];
 const ROOMS = [0x8fa08c, 0xb99a78, 0x9a7f86, 0x7f93a3, 0xb7a35f, 0xa06a58]; // painted walls inside
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 // Shop boards, street names and posters share one picture. Each board is 512 x 64.
 const BOARDS = ['PIEKARNIA', 'APTEKA', 'KAWIARNIA', 'KSIĘGARNIA', 'FRYZJER', 'SKŁAD WĘGLA', 'MLECZARNIA', 'SZEWC', 'TOWARY KOLONIALNE', 'KRAWIEC', 'RESTAURACJA', 'TYTOŃ', 'ZEGARMISTRZ', 'GALANTERIA', 'PIWIARNIA', 'STOLARZ', 'RZEŹNIK', 'PRALNIA', 'CUKIERNIA', 'FOTOGRAF',
-  'DROGERIA', 'KAPELUSZE', 'MEBLE', 'RADIO', 'KINO OCHOTA', 'KWIATY', 'HERBATA KAWA', 'OBUWIE', 'WĘDLINY', 'DOM AKADEMICKI', 'CZYTELNIA', 'GOSPODA', 'TARGOWISKO', 'ZIELENIAK', 'ul. GRÓJECKA', 'ul. OPACZEWSKA', 'ul. KOPIŃSKA', 'pl. NARUTOWICZA', 'SCHRON', '9    OKĘCIE'];
+  'DROGERIA', 'KAPELUSZE', 'MEBLE', 'RADIO', 'KINO OCHOTA', 'KWIATY', 'HERBATA KAWA', 'OBUWIE', 'WĘDLINY', 'DOM AKADEMICKI', 'CZYTELNIA', 'GOSPODA', 'TARGOWISKO', 'ZIELENIAK', 'ul. GRÓJECKA', 'ul. OPACZEWSKA', 'ul. KOPIŃSKA', 'pl. NARUTOWICZA', 'SCHRON', '9    OKĘCIE', 'GAZETY  PAPIEROSY', 'CZEKOLADA', 'MYDŁO DO PRANIA', 'WĘGIEL  DRZEWO'];
+const ROWS = Math.ceil(BOARDS.length / 2);
 const COLOURS = [['#2d3b33', '#e8dfc4'], ['#5a1f1c', '#f0e4c8'], ['#1f2d45', '#e9e2cf'], ['#e3d9bf', '#2a2420'], ['#3a2a1e', '#dcc27a'], ['#23211f', '#d9d2c2']];
 
 export function surfaces(THREE, gfx, std, canvasTexture) {
   const pic = (w, h, draw, o = {}) => new THREE.MeshStandardMaterial({ map: canvasTexture(THREE, w, h, draw), vertexColors: true, roughness: 0.75, ...o });
-  const signs = pic(1024, 1280, (g) => {
+  const signs = pic(1024, ROWS * 64, (g) => {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     BOARDS.forEach((t, i) => {
       const x = (i % 2) * 512, y = (i >> 1) * 64, street = /^(ul|pl)\./.test(t), shelter = t === 'SCHRON', tram = t.startsWith('9');
@@ -42,7 +43,7 @@ export function surfaces(THREE, gfx, std, canvasTexture) {
 
 export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, buildings, mounds, spots }) {
   const pick = (a) => a[(R() * a.length) | 0], shade = (hex, k) => [16, 8, 0].reduce((s, b) => s | (Math.min(255, Math.max(0, ((hex >> b) & 255) * k)) << b), 0);
-  const board = (text) => { const i = BOARDS.indexOf(text); if (i < 0) return null; const u = (i % 2) / 2, v = 1 - ((i >> 1) + 1) / 20; return [[u, v], [u + 0.5, v], [u + 0.5, v + 0.05], [u, v + 0.05]]; };
+  const board = (text) => { const i = BOARDS.indexOf(text); if (i < 0) return null; const u = (i % 2) / 2, v = 1 - ((i >> 1) + 1) / ROWS, t = v + 1 / ROWS; return [[u, v], [u + 0.5, v], [u + 0.5, t], [u, t]]; };
   const poster = (i) => [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
   // Local axes on one side of a rectangle: x runs along the wall as seen from outside, z points outwards.
   const side = (r, s, lift = 0) => {
@@ -62,14 +63,14 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     for (let i = 0; i < n; i++) {
       const x0 = -L / 2 + i * w, x1 = x0 + w, levels = bays ? bays[i] - 1 : top;
       for (let f = from; f < levels; f++) {
-        const y = y0 + f * FLOOR, ww = b.plain ? 1.5 : 1.12, wh = f === top - 1 && !b.plain ? 1.6 : 1.95, c = (x0 + x1) / 2, a = c - ww / 2, e = c + ww / 2, sill = y + 0.8, head = sill + wh, D = 0.2;
-        const charred = R() < (b.burnt || 0), broken = charred || R() < 0.3, hole = !charred && R() < 0.035 && f > 0;
+        const y = y0 + f * FLOOR, ww = b.plain ? 1.5 : 1.12, wh = f === top - 1 && !b.plain ? 1.6 : 1.95, c = (x0 + x1) / 2, a = c - ww / 2, e = c + ww / 2, sill = y + 0.8, head = sill + wh, open = b.up && f === 0, D = open ? WALL : 0.2;
+        const charred = !open && R() < (b.burnt || 0), broken = open || charred || R() < 0.3, hole = !charred && !open && R() < 0.035 && f > 0;
         flat(mat, x0, y, x1, sill, 0, hex, uv); flat(mat, x0, head, x1, y + FLOOR, 0, hex, uv); flat(mat, x0, sill, a, head, 0, hex, uv); flat(mat, e, sill, x1, head, 0, hex, uv);
         // sides of the opening
         const r = shade(trim, 0.8);
         B.quad('plaster', [[a, sill, 0], [a, sill, -D], [a, head, -D], [a, head, 0]], UV, r); B.quad('plaster', [[e, sill, -D], [e, sill, 0], [e, head, 0], [e, head, -D]], UV, r); B.quad('plaster', [[a, sill, 0], [e, sill, 0], [e, sill, -D], [a, sill, -D]], UV, r); B.quad('plaster', [[a, head, -D], [e, head, -D], [e, head, 0], [a, head, 0]], UV, shade(r, 0.7));
-        if (broken) flat('cloth', a, sill, e, head, -D, charred ? 0x060505 : 0x15120f); else flat('glass', a, sill, e, head, -D, GLASS);
-        if (!charred) {
+        if (open) lining(x0, x1, y, a, e, sill, head); else if (broken) flat('cloth', a, sill, e, head, -D, charred ? 0x060505 : 0x15120f); else flat('glass', a, sill, e, head, -D, GLASS);
+        if (open || (b.far && !charred)) { /* no frames */ } else if (!charred) {
           const wood = b.plain ? 0x5b5a52 : 0xb7ac95;
           for (const [p, q, u, v] of [[a, sill, a + 0.07, head], [e - 0.07, sill, e, head], [c - 0.04, sill, c + 0.04, head], [a, sill, e, sill + 0.08], [a, head - 0.07, e, head], [a, head - 0.62, e, head - 0.55]]) if (!broken || R() < 0.75) flat('wood', p, q, u, v, -D + 0.03, wood, 2);
           if (!broken && R() < 0.6) { const k = 0.18 + R() * 0.22, col = pick([0xb9b09a, 0xa99f8a, 0x8f7f6c]); flat('cloth', a, sill, a + ww * k, head, -D + 0.012, col); flat('cloth', e - ww * k, sill, e, head, -D + 0.012, col); }
@@ -77,7 +78,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
           if (!broken && R() < 0.65) for (const [p, q] of [[a + 0.07, c - 0.04], [c + 0.04, e - 0.07]]) for (const k of [0, 1]) { const t = 0.035, u0 = k ? q : p, u1 = k ? p : q, y1 = head - 0.62; B.quad('cloth', k ? [[u1, y1, -D + 0.02], [u0 - t, sill + 0.08, -D + 0.02], [u0, sill + 0.08, -D + 0.02], [u1 + t, y1, -D + 0.02]] : [[u0, sill + 0.08, -D + 0.02], [u0 + t, sill + 0.08, -D + 0.02], [u1, y1, -D + 0.02], [u1 - t, y1, -D + 0.02]], UV, 0xcfc7b2); }
         } else pictureQuad('soot', a - 0.75, head - 0.5, e + 0.75, head + 2.4, 0.025, UV);
         B.box('stone', a - 0.12, sill - 0.09, -0.02, e + 0.12, sill, 0.13, trim, { uv: 2, skip: 'NB' });
-        if (fancy && !b.brick && !b.plain) {
+        if (fancy && !b.brick && !b.plain && !b.far) {
           for (const [p, q, u, v] of [[a - 0.15, sill, a, head], [e, sill, e + 0.15, head]]) B.box('plaster', p, q, -0.01, u, v, 0.05, trim, { skip: 'NTB' });
           B.box('plaster', a - 0.15, head, -0.01, e + 0.15, head + 0.2, 0.06, trim, { skip: 'N' });
           if (f < 2) B.box('plaster', a - 0.26, head + 0.2, -0.01, e + 0.26, head + 0.31, 0.2, trim, { skip: 'N' });
@@ -90,7 +91,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     if (!bays || !from) for (let f = 0; f < (bays ? 1 : top); f++) if (fancy && f < 2) B.box(b.brick ? 'brick' : 'plaster', -L / 2, y0 + f * FLOOR - 0.12, -0.02, L / 2, y0 + f * FLOOR + 0.12, 0.13, trim, { uv: 3, skip: 'N' });
     if (!bays && fancy) { // cornice
       const y = y0 + top * FLOOR; B.box('plaster', -L / 2 - 0.1, y - 0.5, -0.02, L / 2 + 0.1, y - 0.2, 0.18, trim, { uv: 3, skip: 'N' }).box('stone', -L / 2 - 0.3, y - 0.2, -0.3, L / 2 + 0.3, y + 0.05, 0.5, trim, { uv: 3 });
-      if (!b.brick && !b.plain) for (let x = -L / 2 + 0.4; x < L / 2; x += 0.8) B.box('plaster', x - 0.09, y - 0.45, 0.1, x + 0.09, y - 0.2, 0.42, trim, { skip: 'NT' });
+      if (!b.brick && !b.plain && !b.far) for (let x = -L / 2 + 0.4; x < L / 2; x += 0.8) B.box('plaster', x - 0.09, y - 0.45, 0.1, x + 0.09, y - 0.2, 0.42, trim, { skip: 'NT' });
     }
     B.home();
   }
@@ -100,6 +101,12 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     B.box('metal', c - 1.05, y + 1, 0.9, c + 1.05, y + 1.05, 0.95, IRON); for (const x of [-1.05, 1]) B.box('metal', c + x, y + 1, 0, c + x + 0.05, y + 1.05, 0.95, IRON);
     for (let k = 0; k <= 12; k++) flat('metal', c - 1.03 + k * 0.17, y + 0.12, c - 1.01 + k * 0.17, y + 1, 0.92, IRON);
   }
+  // The inside of an outer wall round one open window, seen from the room.
+  function lining(x0, x1, y, a, e, sill, head) {
+    const q = (p, u, v, w) => B.quad('plaster', [[v, u, -WALL], [p, u, -WALL], [p, w, -WALL], [v, w, -WALL]], [[v / 3, u / 3], [p / 3, u / 3], [p / 3, w / 3], [v / 3, w / 3]], ROOM);
+    q(x0, y, x1, sill); q(x0, head, x1, y + FLOOR); q(x0, sill, a, head); q(e, sill, x1, head);
+  }
+  const ROOM = 0xa99c7c;
   // Bricks sticking out along a torn edge.
   function ragged(x0, x1, y, z1, z0) {
     for (let x = x0; x < x1; x += 0.34) { const h = R() * R() * 0.95 + 0.06; B.box('brick', x, y - 0.05, z0, Math.min(x1, x + 0.34), y + h, z1, shade(0xb99c8c, 0.7 + R() * 0.45), { uv: 2, skip: 'B' }); }
@@ -115,9 +122,21 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       B.at(...side(b.r, s)); const L = length(b.r, s); flat('brick', -L / 2, h, L / 2, top, 0, 0x8f8078, 2.4); B.home();
     }
     if (b.cut) return broken(b, h, backSide);
-    if (b.floors > 1) { for (const s of new Set([...shown, ...(b.closed ? '' : backSide)])) facade(b, s, h, { fancy: s !== backSide || b.brick }); B.solid(x0, h, z0, x1, top, z1, base[3]); }
+    if (b.floors > 1) { for (const s of new Set([...shown, ...(b.closed ? '' : backSide)])) facade(b, s, h, { fancy: s !== backSide || b.brick }); if (b.up) flat1(b, h, new Set([...shown, backSide])); B.solid(x0, b.up ? h + FLOOR : h, z0, x1, top, z1, base[3]); }
     else { for (const s of shown) { B.at(...side(b.r, s)); const L = length(b.r, s); B.box('stone', -L / 2 - 0.2, h - 0.12, -0.2, L / 2 + 0.2, h + 0.12, 0.25, 0xa39a8a, { uv: 3 }); } B.home(); }
     roof(b, top);
+  }
+  // The outer walls of a first-floor flat, with holes where the windows are, and its ceiling. The floor and the stairs are in openGround.
+  function flat1(b, h, windowed) {
+    const [x0, z0, x1, z1] = b.r, up = h + FLOOR;
+    for (const s of 'NSEW') {
+      const L = length(b.r, s), [ox, , oz, ry] = side(b.r, s), c = Math.cos(ry), k = Math.sin(ry), n = Math.max(1, Math.round(L / 2.6)), w = L / n, half = (b.plain ? 1.5 : 1.12) / 2, sill = h + 0.8, head = sill + (b.floors === 2 && !b.plain ? 1.6 : 1.95);
+      const solid = (a, y, e, y2) => { const p = (t, d) => [ox + t * c + d * k, oz - t * k + d * c], m = p(a, 0), q = p(e, -WALL); B.solid(m[0], y, m[1], q[0], y2, q[1], 'plaster'); };
+      if (!windowed.has(s)) { solid(-L / 2, h, L / 2, up); B.at(ox, 0, oz, ry); B.quad('plaster', [[L / 2, h, -WALL], [-L / 2, h, -WALL], [-L / 2, up, -WALL], [L / 2, up, -WALL]], [[0, 0], [L / 3, 0], [L / 3, 1], [0, 1]], ROOM); B.home(); continue; }
+      solid(-L / 2, h, L / 2, sill); solid(-L / 2, head, L / 2, up); let from = -L / 2;
+      for (let i = 0; i < n; i++) { const m = -L / 2 + (i + 0.5) * w; solid(from, sill, m - half, head); from = m + half; } solid(from, sill, L / 2, head);
+    }
+    B.box('plaster', x0 + 0.3, up - 0.02, z0 + 0.3, x1 - 0.3, up, z1 - 0.3, 0xa39a88, { uv: 3, skip: 'TNSEW' });
   }
   function roof(b, top) {
     const [x0, z0, x1, z1] = b.r;
@@ -166,8 +185,9 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     }
     const floorBox = (mat, hex, y, y2, o) => B.box(mat, x0 + T, y, z0 + T, x1 - T, y2, z1 - T, hex, { uv: 2.2, ...o });
     floorBox('wood', 0x8a7258, -0.05, 0.1, { uv: 1.6, skip: 'BNSEW' }); B.solid(x0 + T, -0.5, z0 + T, x1 - T, 0.1, z1 - T, 'wood');
-    floorBox('plaster', 0x8d8474, h - 0.02, h, { skip: 'TNSEW' }); B.solid(x0, h, z0, x1, h + 0.2, z1, 'plaster');
-    for (let a = a0 + 1.4; a < a1 - 0.8; a += 2.1) box('wood', a - 0.11, h - 0.24, d0 + T, a + 0.11, h, d1 - T, 0x3c2f24, { uv: 2, skip: 'T' });
+    const well = b.up && { a0: a1 - T - 1.25, a1: a1 - T, d0: db - inner * (T + 0.95), d1: db - inner * (T + 4.85) }; // where the stairs come up
+    if (well) upstairs(well); else { floorBox('plaster', 0x8d8474, h - 0.02, h, { skip: 'TNSEW' }); B.solid(x0, h, z0, x1, h + 0.2, z1, 'plaster'); }
+    for (let a = a0 + 1.4; a < a1 - 0.8; a += 2.1) if (!well || a + 0.15 < well.a0) box('wood', a - 0.11, h - 0.24, d0 + T, a + 0.11, h, d1 - T, 0x3c2f24, { uv: 2, skip: 'T' });
     // walls inside
     const split = df + inner * 6.5, tint = ROOMS[(b.r[0] + b.r[1] + 200) % 6 | 0] ?? ROOMS[0];
     if (gate) for (const q of [mid - 1.8, mid + 1.5]) { // passage walls, each with a door into the shop
@@ -175,7 +195,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       const cuts = [c, k].sort((m, n) => m - n); let at = lo; for (const m of cuts) { piece(q, at, q + 0.3, m - 0.8, 0, h, shade(tint, 0.9)); piece(q, m - 0.8, q + 0.3, m + 0.8, 2.3, h, shade(tint, 0.9)); at = m + 0.8; } piece(q, at, q + 0.3, hi, 0, h, shade(tint, 0.9));
     } else { const c = cell(db - inner * 2.6), lo = Math.min(df, db) + T, hi = Math.max(df, db) - T; piece(mid - 0.15, lo, mid + 0.15, c - 0.8, 0, h, tint); piece(mid - 0.15, c - 0.8, mid + 0.15, c + 0.8, 2.3, h, tint); piece(mid - 0.15, c + 0.8, mid + 0.15, hi, 0, h, tint); }
     units.forEach(([u0, u1], i) => {
-      const c = cell((u0 + u1) / 2 + (i ? 1 : -0.6)), d = [split - 0.12, split + 0.12]; piece(u0, d[0], c - 0.8, d[1], 0, h, tint); piece(c - 0.8, d[0], c + 0.8, d[1], 2.3, h, tint); piece(c + 0.8, d[0], u1, d[1], 0, h, tint);
+      const c = cell((u0 + u1) / 2 + (i ? (b.up ? -0.5 : 1) : -0.6)), d = [split - 0.12, split + 0.12]; piece(u0, d[0], c - 0.8, d[1], 0, h, tint); piece(c - 0.8, d[0], c + 0.8, d[1], 2.3, h, tint); piece(c + 0.8, d[0], u1, d[1], 0, h, tint);
       furnish(i ? u1 : u0, i ? -1 : 1, u0, u1, split, i);
     });
     function furnish(wallAt, dir, u0, u1, sp, i) {
@@ -185,8 +205,24 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
         const s0 = i ? u0 + 0.1 : u1 - 1.7, q = sp - inner * 0.45; box('wood', s0, 0.1, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 0x4c382a, { uv: 1.6 }); solid(s0, 0, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 'wood');
         for (let y = 0.45; y < 2.2; y += 0.45) for (let a = s0 + 0.12; a < s0 + 1.45; a += 0.2) if (R() < 0.7) box('cloth', a, y, q - inner * 0.23, a + 0.13, y + 0.12 + R() * 0.2, q - inner * 0.36, pick([0xa33a2c, 0x35506b, 0xc9b98c, 0x5b6b45, 0xd9d2bf]));
       }
+      if (b.up && i) return; // the stairs stand here
       const t = i ? u1 - 1.5 : u0 + 1.5, m = db - inner * 2.6; box('wood', t - 0.65, 0.82, m - 0.42, t + 0.65, 0.88, m + 0.42, BOARD, { uv: 1.2 }); for (const [p, q] of [[-0.58, -0.35], [0.5, -0.35], [-0.58, 0.27], [0.5, 0.27]]) box('wood', t + p, 0.1, m + q, t + p + 0.08, 0.82, m + q + 0.08, BEAM); solid(t - 0.65, 0, m - 0.42, t + 0.65, 0.88, m + 0.42, 'wood', true);
       const g = i ? u1 - 0.95 : u0 + 0.05; box('plaster', g, 0.1, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 0xb9b8a6, { uv: 1.1, shade: 0.7 }); solid(g, 0, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 'plaster');
+    }
+    function upstairs({ a0: w0, a1: w1, d0: s0, d1: s1 }) {
+      const lo = Math.min(d0, d1), hi = Math.max(d0, d1), g0 = Math.min(s0, s1), g1 = Math.max(s0, s1), y = h + 0.2;
+      for (const [p, q, u, v] of [[a0, lo, w0, hi], [w0, lo, a1, g0], [w0, g1, a1, hi]]) { box('plaster', p, h - 0.02, q, u, h, v, 0x8d8474, { uv: 2.2, skip: 'T' }); box('wood', p, h, q, u, y, v, 0x8a7258, { uv: 1.6, skip: 'B' }); solid(p, h, q, u, y, v, 'wood'); }
+      const n = 13, run = (s1 - s0) / n; for (let i = 0; i < n; i++) { const t = ((i + 1) * y) / n, e = s0 + run * i; box('wood', w0 + 0.12, t - 0.06, e - run * 0.12, w1, t, e + run, 0x7a5f45, { uv: 1.2 }); box('wood', w0 + 0.16, Math.max(0, t - 0.36), e + run * 0.05, w1, t - 0.06, e + run, 0x54402f, { uv: 1.2 }); solid(w0 + 0.12, 0, e, w1, t, e + run, 'wood'); }
+      // banister round the opening, and one inner wall with two wide doorways
+      box('wood', w0, y + 0.9, g0, w0 + 0.08, y + 0.98, g1, 0x4b382a); for (let q = g0; q <= g1; q += 0.42) box('wood', w0 + 0.01, y, q, w0 + 0.07, y + 0.9, q + 0.06, 0x5c4736); solid(w0, y, g0, w0 + 0.1, y + 0.98, g1, 'wood');
+      const e = s0 - Math.sign(s1 - s0) * 0.04; box('wood', w0, y + 0.9, e - 0.04, w1, y + 0.98, e + 0.04, 0x4b382a); for (let q = w0; q < w1; q += 0.42) box('wood', q, y, e - 0.03, q + 0.06, y + 0.9, e + 0.03, 0x5c4736); solid(w0, y, e - 0.05, w1, y + 0.98, e + 0.05, 'wood');
+      const m = a0 + 5.5, wallAt = (p, q, y0, y1) => piece(m - 0.1, p, m + 0.1, q, y0, y1, 0x9b9478), ds = [df + inner * 2.6, db - inner * 2.6].sort((p, q) => p - q); let at = lo + WALL;
+      for (const c of ds) { wallAt(at, c - 0.7, y, h + FLOOR); wallAt(c - 0.7, c + 0.7, y + 2.2, h + FLOOR); at = c + 0.7; } wallAt(at, hi - WALL, y, h + FLOOR);
+      // a flat left in a hurry
+      const f = (mat, a, d, wa, wd, ht, hex, low = true) => { box(mat, a, y, d, a + wa, y + ht, d + wd, hex, { uv: 1.4, skip: 'B' }); solid(a, y, d, a + wa, y + ht, d + wd, 'wood', false); }, back = (v, deep) => (inner > 0 ? v : v - deep);
+      f('wood', m + 0.15, back(df + inner * 5, 1.9), 0.95, 1.9, 0.42, 0x5a3f2c); f('cloth', m + 0.18, back(df + inner * 5.03, 1.8), 0.88, 1.8, 0.56, 0xb7ad97); // bed
+      f('wood', a0 + 0.42, back(df + inner * 5, 1.5), 0.6, 1.5, 2, 0x4c3526); f('wood', a0 + 2.4, back(df + inner * 4.4, 0.9), 1.4, 0.9, 0.78, 0x6b4f37); f('wood', a1 - 2.6, back(df + inner * 1.9, 0.5), 1.1, 0.5, 0.9, 0x503a2a);
+      box('cloth', a0 + 1.6, y, back(df + inner * 2.2, 3), a0 + 4.6, y + 0.015, back(df + inner * 2.2, 3) + 3, 0x7c4238, { skip: 'B' });
     }
     // boards, lamps and posters on the street side
     B.at(...side(b.r, b.front)); const L = a1 - a0, flip = { S: 1, W: 1, N: -1, E: -1 }[b.front], centre = (a0 + a1) / 2;
@@ -246,7 +282,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       }
       for (let i = 0; i < 5; i++) { const x = cx + (R() - 0.5) * w, z = cz + (R() - 0.5) * d; B.at(x, ground(x, z) + 0.3, z, R() * 6, (R() - 0.5) * 0.9).box('wood', -0.09, -0.09, -1.8, 0.09, 0.09, 1.8, shade(0x584433, 0.6 + R() * 0.6), { uv: 2 }); }
     }
-    for (let i = 0; i < 420; i++) { const x = (R() - 0.5) * 118, z = -98 + R() * 150, s = 0.05 + R() * 0.12; if (buildings.some(({ r }) => x > r[0] - 0.2 && x < r[2] + 0.2 && z > r[1] - 0.2 && z < r[3] + 0.2)) continue; B.at(x, ground(x, z) + (Math.abs(x) > 7.5 ? 0.12 : 0) + s * 0.3, z, R() * 6, R()).box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xcdb6a8, 0.7 + R() * 0.5), { uv: 1 }); }
+    for (let i = 0; i < 520; i++) { const x = (R() - 0.5) * 118, z = -98 + R() * 196, s = 0.05 + R() * 0.12; if (buildings.some(({ r }) => x > r[0] - 0.2 && x < r[2] + 0.2 && z > r[1] - 0.2 && z < r[3] + 0.2)) continue; B.at(x, ground(x, z) + (Math.abs(x) > 7.5 ? 0.12 : 0) + s * 0.3, z, R() * 6, R()).box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xcdb6a8, 0.7 + R() * 0.5), { uv: 1 }); }
     B.home();
   }
   function pavement(x0, z0, x1, z1) {
@@ -324,6 +360,40 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     pictureQuad('boards', -1.1, 2.3, 1.1, 2.62, 0.06, board('SCHRON')); B.home();
   }
 
+  // ---------- everyday things left in the streets ----------
+  // A small saloon car of the thirties. o.burnt leaves the shell.
+  function car(x, z, ry, o = {}) {
+    const y = ground(x, z), col = o.burnt ? 0x2f2825 : o.color || 0x2c3a35, dark = o.burnt ? 0x1b1816 : 0x171716, glass = o.burnt ? 'cloth' : 'glass', gh = o.burnt ? 0x0c0a09 : GLASS; B.at(x, y - (o.burnt ? 0.12 : 0), z, ry);
+    const slab = (mat, hex, p, y0, q, y1) => { // a box whose top (q) differs from its foot (p): [x half, z front, z back]
+      const [a, f, k] = p, [c, g, m] = q, V = [[-a, y0, k], [a, y0, k], [a, y0, f], [-a, y0, f], [-c, y1, m], [c, y1, m], [c, y1, g], [-c, y1, g]], F = (i, j, n, r) => B.quad(mat, [V[i], V[j], V[n], V[r]], UV, hex); F(0, 1, 5, 4); F(2, 3, 7, 6); F(1, 2, 6, 5); F(3, 0, 4, 7); F(4, 5, 6, 7);
+    };
+    slab('paint', col, [0.62, -0.7, 1.75], 0.32, [0.66, -0.7, 1.7], 0.98); slab('paint', col, [0.44, -1.72, -0.6], 0.36, [0.36, -1.66, -0.6], 1); slab('paint', shade(col, 0.85), [0.66, -0.62, 1.55], 0.98, [0.56, -0.38, 1.25], 1.56);
+    slab(glass, gh, [0.54, -0.632, -0.5], 1.04, [0.47, -0.43, -0.4], 1.46); for (const s of [-1, 1]) for (const [a, e] of [[-0.42, 0.28], [0.38, 1.1]]) { const q = [[s * 0.662, 1.04, s > 0 ? e : a], [s * 0.662, 1.04, s > 0 ? a : e], [s * 0.585, 1.46, s > 0 ? a : e], [s * 0.585, 1.46, s > 0 ? e : a]]; B.quad(glass, q, UV, gh); }
+    B.box('metal', -0.3, 0.42, -1.76, 0.3, 0.94, -1.7, o.burnt ? 0x3a332d : 0x8f9088).box('metal', -0.74, 0.34, -1.95, 0.74, 0.42, -1.89, 0x6f7069).box('metal', -0.74, 0.34, 1.86, 0.74, 0.42, 1.92, 0x6f7069).box('paint', -0.74, 0.3, -0.62, -0.6, 0.36, 0.8, dark).box('paint', 0.6, 0.3, -0.62, 0.74, 0.36, 0.8, dark);
+    for (const s of [-1, 1]) for (const e of [-1.25, 1.2]) { B.cyl('metal', s * 0.62 - 0.07, 0.3, e, 0.3, 0.3, 0.14, dark, { axis: 'x', seg: 12 }).cyl('paint', s * 0.62 - 0.08, 0.3, e, 0.15, 0.15, 0.16, o.burnt ? 0x3a2d25 : 0xa9a28c, { axis: 'x', seg: 10 }); B.box('paint', s * 0.64 - 0.13, 0.58, e - 0.36, s * 0.64 + 0.13, 0.64, e + 0.36, dark).box('paint', s * 0.64 - 0.13, 0.36, e + 0.32, s * 0.64 + 0.13, 0.6, e + 0.38, dark); }
+    for (const s of [-1, 1]) B.cyl('metal', s * 0.5, 0.86, -1.66, 0.1, 0.1, 0.12, 0xa5a59b, { axis: 'z', seg: 10 }); B.home();
+    const t = Math.abs(Math.sin(ry)) > 0.7, hx = t ? 1.85 : 0.72, hz = t ? 0.72 : 1.85; B.solid(x - hx, y - 0.2, z - hz, x + hx, y + 1.02, z + hz, 'metal', true); B.solid(x - hx * (t ? 0.55 : 0.85), y + 1.02, z - hz * (t ? 0.85 : 0.55), x + hx * (t ? 0.55 : 0.85), y + 1.52, z + hz * (t ? 0.85 : 0.55), 'metal');
+  }
+  function kiosk(x, z) { // eight-sided newspaper kiosk
+    const y = ground(x, z), P = (i, r, h) => { const a = ((i + 0.5) / 8) * 6.283; return [x + Math.sin(a) * r, y + h, z + Math.cos(a) * r]; };
+    for (let i = 0; i < 8; i++) { const j = i + 1, q = (mat, r, a, c, hex, uv = UV) => B.quad(mat, [P(i, r, a), P(j, r, a), P(j, r, c), P(i, r, c)], uv, hex); q('wood', 1.05, 0, 1.05, 0x3f5546); q(i % 2 ? 'glass' : 'cloth', 1.0, 1.05, 2.05, i % 2 ? GLASS : 0x15120f); q('wood', 1.08, 2.05, 2.45, 0x4b6452); B.quad('metal', [P(i, 1.45, 2.42), P(j, 1.45, 2.42), P(j, 0.12, 3.15), P(i, 0.12, 3.15)], UV, 0x4a4f4a); B.quad('metal', [P(j, 1.45, 2.42), P(i, 1.45, 2.42), P(i, 1, 2.42), P(j, 1, 2.42)], UV, 0x2c2f2c); if (!(i % 2)) q('boards', 1.1, 2.12, 2.36, 0xffffff, board('GAZETY  PAPIEROSY')); else q('posters', 1.07, 0.1, 1, 0xd8d2c4, poster((i >> 1) % 4)); }
+    B.solid(x - 1, y - 0.2, z - 1, x + 1, y + 2.6, z + 1, 'wood');
+  }
+  function laundry(x0, x1, z, y) { // a line across a yard
+    const f = (t) => [x0 + (x1 - x0) * t, y - 1.2 * t * (1 - t), z]; for (let i = 0; i < 8; i++) { const a = f(i / 8), c = f((i + 1) / 8), up = (v) => [v[0], v[1] + 0.02, v[2]]; B.quad('cloth', [a, c, up(c), up(a)], UV, 0x4a463f); B.quad('cloth', [c, a, up(a), up(c)], UV, 0x4a463f); }
+    for (let t = 0.08 + R() * 0.05; t < 0.92;) { const w = 0.05 + R() * 0.06, hgt = 0.6 + R() * 0.9, a = f(t), c = f(t + w), col = pick([0xd8d3c6, 0xcfc8b8, 0x9fb0bd, 0xb98f86, 0xc9bb8e, 0x8a94a0]), s = (R() - 0.5) * 0.3, q = [[a[0], a[1] - hgt, z + s], [c[0], c[1] - hgt, z + s * 0.6], c, a]; B.quad('cloth', q, UV, col); B.quad('cloth', [q[1], q[0], q[3], q[2]], UV, shade(col, 0.8)); t += w + 0.015 + (R() < 0.25 ? 0.08 : 0); }
+  }
+  // Large letters painted on a blank wall. s is the side of rectangle r.
+  function painted(r, s, y, w, text, hex = 0xd8cfbb) { B.at(...side(r, s)); pictureQuad('boards', -w / 2, y, w / 2, y + w / 8, 0.03, board(text), hex); B.home(); }
+  function hall([x0, z0, x1, z1]) { // open market hall: posts under a tiled roof
+    const nx = 3, nz = 3, hgt = 3.5; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { if (i === 1 && j === 1) continue; const x = x0 + 0.3 + (i * (x1 - x0 - 0.6)) / (nx - 1), z = z0 + 0.3 + (j * (z1 - z0 - 0.6)) / (nz - 1); B.box('stone', x - 0.24, -0.1, z - 0.24, x + 0.24, 0.5, z + 0.24, STONE, { uv: 1.5, skip: 'B' }).box('wood', x - 0.14, 0.5, z - 0.14, x + 0.14, hgt, z + 0.14, 0x4f3f30, { uv: 1.6 }); B.solid(x - 0.22, -0.2, z - 0.22, x + 0.22, hgt, z + 0.22, 'wood'); }
+    for (const z of [z0 + 0.3, (z0 + z1) / 2, z1 - 0.3]) B.box('wood', x0, hgt - 0.28, z - 0.12, x1, hgt, z + 0.12, 0x46372a, { uv: 2 }); for (let x = x0 + 0.3; x <= x1; x += (x1 - x0 - 0.6) / 4) B.box('wood', x - 0.1, hgt - 0.2, z0, x + 0.1, hgt, z1, 0x46372a, { uv: 2 });
+    const o = 0.9, m = (x0 + x1) / 2, rise = 2.7, y = hgt, L = (z1 - z0) / 5; for (const k of [1, -1]) { const e = k > 0 ? x1 + o : x0 - o, q = [[e, y - 0.3, z1 + o], [e, y - 0.3, z0 - o], [m, y + rise, z0 - o], [m, y + rise, z1 + o]], u = [[0, 0], [L, 0], [L, 1.6], [0, 1.6]]; if (k < 0) q.reverse(), u.reverse(); B.quad('tile', q, u, 0xcdb9ad); B.quad('wood', [...q].reverse(), [...u].reverse(), 0x6a5745); }
+    for (const [z, f] of [[z1 + 0.2, 1], [z0 - 0.2, -1]]) { const q = [[x0 - 0.2, y, z], [x1 + 0.2, y, z], [m, y + rise - 0.2, z]]; for (const back of [0, 1]) B.quad('wood', (f > 0) === !back ? q : [q[1], q[0], q[2]], [[0, 0], [5, 0], [2.5, 2]], back ? 0x55463a : 0x7d6a55, 1, true); }
+    B.at((x0 + x1) / 2, 0, z0 - 0.24, Math.PI); pictureQuad('boards', -2, y + 0.35, 2, y + 0.85, 0.02, board('ZIELENIAK')); B.home();
+    B.solid(x0 - o, y - 0.05, z0 - o, x1 + o, y + 0.3, z1 + o, 'wood');
+  }
+
   // St James's Church: brick, with a broad unfinished tower, as it stood in 1939.
   function church() {
     const wall2 = (x0, z0, x1, z1, y0, y1) => { B.box('brick', x0, y0, z0, x1, y1, z1, 0xd8bfb2, { uv: 2.4, skip: 'B', shade: y0 ? 1 : 0.75 }); B.solid(x0, y0, z0, x1, y1, z1, 'brick'); };
@@ -344,18 +414,27 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
   for (const s of [-1, 1]) {
     const P = (a, b, c, d) => (s > 0 ? pavement(a, b, c, d) : pavement(-c, b, -a, d));
     P(7.6, 0, 11, 31.5); P(7.6, -40.5, 11, -13); P(11.2, 30, 50, 32); P(11.2, -14, 50, -12.2); P(11.2, -1.8, 50, 0); P(50, 0, 51.6, 30); P(50, -40, 51.6, -14); P(58.6, -100, 60, 31); P(36, -78, 38, -45); P(50, -78, 51.6, -45); P(27, -84, 50, -82.2);
-    for (const z of [26, 10, -17, -36]) lamp(s * 8.1, z, -s); for (const z of [-48, -74]) lamp(s * 34, z, -s); for (const z of [20, -25, -60]) lamp(s * 58.9, z, -s); lamp(s * 9, 60, -s);
+    P(7.6, 49, 11, 75); P(7.6, 85, 11, 132); P(11.2, 47.4, s > 0 ? 50 : 23, 49); P(11.2, 75, s > 0 ? 50 : 23, 76.2); P(11.2, 83.8, 50, 85); if (s > 0) P(50, 49, 51.6, 75); P(50, 85, 51.6, 132); P(58.6, 47, 60, 132);
+    for (const z of [26, 10, -17, -36]) lamp(s * 8.1, z, -s); for (const z of [-48, -74]) lamp(s * 34, z, -s); for (const z of [20, -25, -60, 56, 90, 112]) lamp(s * 58.9, z, -s); for (const z of [53, 73, 89, 108, 124]) lamp(s * 8.1, z, -s);
     yardWall(s > 0 ? 23 : -38, s > 0 ? 38 : -23, -0.4, s * 32.5); yardWall(s > 0 ? 23 : -38, s > 0 ? 38 : -23, -39.6, s * 28.5); bench(s * 9, -60, s * Math.PI / 2); bench(s * 9, -70, s * Math.PI / 2); bench(s * 20, -47.2, Math.PI);
   }
+  yardWall(23, 38, 74.7, 30.5); lamp(-26.5, 56, -1); lamp(-48.5, 58, 1);
+  // Where the ground cover ends, a flat layer of paving stones carries the streets on.
+  B.box('cobble', -74, -0.1, 99.6, 74, 0.012, 146, 0xa39a8e, { uv: 2.4, skip: 'BNSEW' });
+  hall([-38, 53, -27, 63]);
+  for (const [x, z, ry, o] of [[-52.6, 62, 0.04, { color: 0x3b2a26 }], [52.9, 65, 3.1, { color: 0x3c4a55 }], [-6.3, 70, 0.1, { burnt: true }], [27, 78, 1.62, { burnt: true }], [-36, 82, 1.5, { color: 0x55503f }], [6.4, 23, 0.06, { burnt: true }], [52.8, -19, 0, { color: 0x2c3a35 }], [-52.8, 21, 3.16, { color: 0x44302b }], [-33.6, -50, 0.05, { color: 0x27303a }], [44, -10.2, 1.55, { burnt: true }], [-57.3, -54, 0.03, { color: 0x4d4a41 }]]) car(x, z, ry, o);
+  for (const [x, z] of [[-26, 50.6], [26.5, -44], [-52.8, -38]]) kiosk(x, z);
+  for (const [a, c, z, y] of [[23, 38, 5, 6.2], [-38, -23, 8, 6.6], [23, 38, -33, 6.4], [-38, -23, -30, 5.8], [23, 38, 66, 6.3], [23, 38, 97, 6]]) laundry(a, c, z, y);
+  painted([-23, 62, -11, 75], 'W', 12, 9, 'CZEKOLADA'); painted([38, 49, 50, 62], 'S', 12.4, 9, 'WĘGIEL  DRZEWO'); painted([-23, 15, -11, 30], 'S', 5.2, 8, 'HERBATA KAWA', 0xc9bea6);
   tracks(); rubble();
   barricade(-7.8, -3.2, 46.2); barricade(-0.6, 7.6, 46.2); barricade(17, 26, 40.6, 0.9); barricade(-22, -14, 40.8, 0.9); barricade(-58, -56.4, 41.5); barricade(56.4, 58.6, 41.5); // Opaczewska
   tram(-2.6, 2.6, Math.PI / 2 + 0.06, { over: true }); barricade(3, 7.4, 3, 0.9); barricade(12, 19, -11.6, 0.8); barricade(-19, -12, -11.6, 0.8); // Kopinska
-  tram(1.9, -26, 0, { burnt: true }); tram(-20, -76.5, Math.PI / 2, {}); tram(-1.9, -53, 0, { tilt: 0.02 }); tram(1.9, 88, 0.02, { burnt: true, tilt: 0.1 }); // the trams of the Ochota depot
+  tram(1.9, -26, 0, { burnt: true }); tram(-20, -76.5, Math.PI / 2, {}); tram(-1.9, -53, 0, { tilt: 0.02 }); tram(-1.9, 67, 0.02, { burnt: true, tilt: 0.08 });
   barricade(-7.6, -2.5, -45.4, 0.9); barricade(1, 7, -46.4, 0.9); barricade(-27, -23.6, -81.6, 0.8); barricade(23.4, 27, -81.6, 0.8);
   column(9.4, 33.2); column(-9.4, -12.7); column(-31, -46.5); column(33.5, -58);
-  for (const [x, z] of [[-31, 61], [-36, 61], [-41, 61], [-31, 67], [-36.5, 67], [-42, 67.5], [-31, 72.5], [-37, 73], [-46, 63], [-46.5, 71]]) stall(x, z, pick([0x7d3a30, 0x3f5a4c, 0x4a5a72]));
+  for (const [x, z] of [[-35.4, 56], [-29.8, 56], [-35.4, 60.4], [-29.8, 60.4], [-46, 51.5], [-41.8, 51.5], [-46.6, 56], [-42.4, 56.3], [-46.6, 60.5], [-34, 67.5], [-29, 68], [-34, 71.8], [-28.6, 72.6]]) stall(x, z, pick([0x7d3a30, 0x3f5a4c, 0x4a5a72]));
   for (const [x, z] of spots.filter((p) => p[0] === 'cellar').map((p) => [p[1], p[2]])) shelter(x, z);
-  for (const [x, z, ry, t] of [[10.97, 28.6, -Math.PI / 2, 'ul. GRÓJECKA'], [12.6, 30.03, 0, 'ul. OPACZEWSKA'], [-12.6, -13.97, 0, 'ul. KOPIŃSKA'], [10.97, -38.6, -Math.PI / 2, 'ul. GRÓJECKA'], [37.97, -46.5, -Math.PI / 2, 'pl. NARUTOWICZA'], [-37.97, -46.5, Math.PI / 2, 'pl. NARUTOWICZA'], [-10.97, -15.4, Math.PI / 2, 'ul. GRÓJECKA']]) { B.at(x, 3.85, z, ry); pictureQuad('boards', -0.95, -0.12, 0.95, 0.12, 0.09, board(t)); B.home(); }
+  for (const [x, z, ry, t] of [[10.97, 28.6, -Math.PI / 2, 'ul. GRÓJECKA'], [12.6, 30.03, 0, 'ul. OPACZEWSKA'], [-12.6, -13.97, 0, 'ul. KOPIŃSKA'], [10.97, -38.6, -Math.PI / 2, 'ul. GRÓJECKA'], [37.97, -46.5, -Math.PI / 2, 'pl. NARUTOWICZA'], [-37.97, -46.5, Math.PI / 2, 'pl. NARUTOWICZA'], [-10.97, -15.4, Math.PI / 2, 'ul. GRÓJECKA'], [10.97, 50.4, -Math.PI / 2, 'ul. GRÓJECKA'], [-10.97, 50.4, Math.PI / 2, 'ul. GRÓJECKA'], [-12.6, 48.97, Math.PI, 'ul. OPACZEWSKA']]) { B.at(x, 3.85, z, ry); pictureQuad('boards', -0.95, -0.12, 0.95, 0.12, 0.09, board(t)); B.home(); }
   flag(-22.4, 5.6, -13.9); flag(39.5, 5.6, 30.1);
   // A low skyline beyond the last houses, dark against the smoke.
   const far = rng(77); for (let i = 0; i < 46; i++) { const a = -Math.PI + (i / 46) * Math.PI * 2 + far() * 0.1, d = 165 + far() * 60, x = Math.sin(a) * d, z = Math.cos(a) * d, w = 9 + far() * 14, h = 14 + far() * 12; if (z > 30) continue; B.box('facade', x - w / 2, -2, z - 7, x + w / 2, h, z + 7, shade(0x9a8d7e, 0.7 + far() * 0.4), { uv: 5, skip: 'B' }); }

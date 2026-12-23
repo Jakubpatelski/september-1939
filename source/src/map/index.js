@@ -26,7 +26,8 @@ export function create(ctx) {
 
 function build(ctx) {
   const { THREE } = ctx, V = THREE.Vector3, terrain = new Terrain(), groundHeight = terrain.height;
-  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders);
+  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint']); } // fewer things to draw
+ 
   const trees = treeList(), clumps = { leaf: [], pine: [] };
 
   buildStructures(B, groundHeight, windows, sacks);
@@ -59,7 +60,7 @@ function build(ctx) {
     const gfx = ctx.gfx, tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
-    root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...clumpMeshes(THREE, clumps, time, gfx), sandbags(THREE, sacks, tex, gfx));
+    root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...clumpMeshes(THREE, clumps, time, gfx), ...sandbags(THREE, sacks, tex, gfx));
     if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
     if (WATER != null) root.add(waterMesh(THREE, WATER, time));
     tiles = grassTiles(THREE, groundHeight, time, (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9) && (WATER == null || groundHeight(x, z) > WATER + 0.5), gfx);
@@ -73,7 +74,7 @@ function build(ctx) {
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
   return {
-    name: NAME, north: NORTH, scene: SCENE, mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
+    name: NAME, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
     colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
     raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b) => nav.findPath(a, b), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
@@ -81,8 +82,8 @@ function build(ctx) {
     plan: { buildings: BUILDINGS.map((b) => ({ id: b.id, rect: b.r })), roads: ROADS, trenches: TRENCHES.map((t) => t.r), railwayZ: EMBANKMENT?.z, trees: trees.map((t) => [t.x, t.z]) },
     // For things that arrive later, such as tanks. Returns a function that takes the obstacle away again.
     addObstacle(box, material = 'metal') {
-      box.material = material; colliders.push(box); nav.rebuild(); ctx.physics?.refresh?.();
-      return () => { const i = colliders.indexOf(box); if (i >= 0) { colliders.splice(i, 1); nav.rebuild(); ctx.physics?.refresh?.(); } };
+      box.material = material; colliders.push(box); nav.patch(box, true); ctx.physics?.refresh?.();
+      return () => { const i = colliders.indexOf(box); if (i >= 0) { colliders.splice(i, 1); nav.patch(box, false); ctx.physics?.refresh?.(); } };
     },
     update(dt) { time.value += dt; if (sails) sails.rotation.z -= dt * 0.35; if (tick++ % 10 === 0) setGrass(); },
     reset() { setGrass(); },
@@ -135,9 +136,10 @@ function sandbags(THREE, list, tex, gfx) {
   const g = new THREE.SphereGeometry(1, 8, 4), p = g.attributes.position; // squash a ball into a filled sack
   for (let i = 0; i < p.count; i++) { const f = (v, e) => Math.sign(v) * Math.abs(v) ** e; p.setXYZ(i, f(p.getX(i), 0.6) * 0.27, f(p.getY(i), 0.75) * 0.095, f(p.getZ(i), 0.6) * 0.17); }
   g.computeVertexNormals();
-  const m = new THREE.InstancedMesh(g, gfx ? gfx.material('sack') : new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), list.length), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
-  list.forEach(([x, y, z, ry, s], i) => { o.position.set(x, y, z); o.rotation.set((R() - 0.5) * 0.12, ry, (R() - 0.5) * 0.12); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const k = 0.8 + R() * 0.3; m.setColorAt(i, c.setRGB(k, k * 0.98, k * 0.92)); });
-  m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = 'map-sandbags'; return m;
+  const mat = gfx ? gfx.material('sack') : new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
+  const bands = new Map(); for (const b of list) { const k = Math.floor((b[2] + 6) / 50); if (!bands.has(k)) bands.set(k, []); bands.get(k).push(b); } // strips of the map, so that those behind the player are not drawn
+  return [...bands.values()].map((part) => { const m = new THREE.InstancedMesh(g, mat, part.length); part.forEach(([x, y, z, ry, s], i) => { o.position.set(x, y, z); o.rotation.set((R() - 0.5) * 0.12, ry, (R() - 0.5) * 0.12); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const k = 0.8 + R() * 0.3; m.setColorAt(i, c.setRGB(k, k * 0.98, k * 0.92)); });
+  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.name = 'map-sandbags'; return m; });
 }
 
 function windmillSails(THREE, mat) {

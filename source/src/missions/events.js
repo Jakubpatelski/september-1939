@@ -2,10 +2,23 @@
 // They need ctx.map.scene (see layouts/westerplatte.js and warsaw.js); without it they do nothing.
 const rand = (a, b) => a + Math.random() * (b - a);
 
+// A road for a vehicle: straight legs between points, with the corners rounded off. at(s) gives the place and heading after s metres.
+export function route(points, radius = 7) {
+  const line = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [p, c, n] = [points[i - 1], points[i], points[i + 1]], toward = (q) => { const l = Math.hypot(q[0] - c[0], q[1] - c[1]), k = Math.min(radius, l * 0.9) / l; return [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]; }, a = toward(p), b = toward(n);
+    for (let k = 0; k <= 8; k++) { const t = k / 8, u = 1 - t; line.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); }
+  }
+  line.push(points.at(-1)); const len = [0]; for (let i = 1; i < line.length; i++) len.push(len[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const spot = (s) => { let i = 1; while (i < line.length - 1 && len[i] < s) i++; const t = (s - len[i - 1]) / (len[i] - len[i - 1] || 1), a = line[i - 1], b = line[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const length = len.at(-1);
+  return { length, at(s) { const [x, z] = spot(s), f = spot(Math.min(length, s + 1.6)), r = spot(Math.max(0, s - 1.6)); return { x, z, yaw: Math.atan2(r[0] - f[0], r[1] - f[1]) }; } }; // models face -Z
+}
+
 export function createEvents(ctx) {
   const { THREE } = ctx;
   const bystanders = (ctx.bystanders ||= []); // can be hit, but the soldiers do not aim at them
-  let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = [];
+  let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = []; const garage = [], arrivals = [];
 
   // A place for a shell or bomb: near the front, away from the player and from the player's own side.
   function target(spread) {
@@ -58,10 +71,11 @@ export function createEvents(ctx) {
     // A Panzer II drives up the street and fires at the barricade until a field gun, or a pair of grenades, stops it.
     tank({ stop }) {
       const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false;
-      const to = stop ?? road.to, turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
-      const [w, h, l] = model.userData.size.toArray(), height = (z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(road.x, z + d)); return y; };
-      model.position.set(road.x, height(road.from), road.from); ctx.scene.add(model);
-      let speed = 5, wait = 2, burst = 0, held = 0, wreck = 0, free = null, fire = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
+      const turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
+      const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0;
+      const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(x, z + d)); return y; };
+      const start = way0.at(0); model.position.set(start.x, height(start.x, start.z), start.z); model.rotation.y = start.yaw; ctx.scene.add(model);
+      let speed = 7, wait = 2, burst = 0, held = 0, wreck = 0, free = null, fire = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
       const self = {
         id: 'tank', name: 'German tank', side: 'germany', armored: true, alive: true, health: 85, position: model.position, hitBox: new THREE.Box3(),
         takeDamage(amount, info = {}) { if (!self.alive || !info.explosion || (info.from && info.from.side === 'germany')) return; if ((self.health -= amount) <= 0) destroy(info.from === ctx.player); },
@@ -78,9 +92,9 @@ export function createEvents(ctx) {
       cleanup.push(() => { sound?.stop?.(0.2); fire?.stop?.(); free?.(); model.userData.setDestroyed(false); model.removeFromParent(); const i = bystanders.indexOf(self); if (i >= 0) bystanders.splice(i, 1); });
       return (dt) => {
         if (!self.alive) return (wreck -= dt) > 0;
-        const p = model.position, left = p.z - to;
-        speed += (Math.min(5, Math.max(0, left * 0.6)) - speed) * Math.min(1, dt * 2);
-        p.z -= speed * dt; p.y += (height(p.z) - p.y) * Math.min(1, dt * 4); place();
+        const p = model.position, left = way0.length - gone;
+        speed += (Math.min(left > 45 ? 8 : 5, Math.max(0, left * 0.6)) - speed) * Math.min(1, dt * 2); gone += speed * dt;
+        const now = way0.at(gone); p.x = now.x; p.z = now.z; model.rotation.y = now.yaw; p.y += (height(p.x, p.z) - p.y) * Math.min(1, dt * 4); place();
         // Nobody can stand inside it.
         const q = ctx.player; if (q?.alive && Math.abs(q.position.x - p.x) < w / 2 + 0.4 && Math.abs(q.position.z - p.z) < l / 2 + 0.4 && q.position.y < p.y + 1.5) { const s = Math.sign(q.position.x - p.x) || 1; q.position.x = p.x + s * (w / 2 + 0.45); }
         if (left < 45 && (wait -= dt) <= 0) {
@@ -94,6 +108,42 @@ export function createEvents(ctx) {
         if (turret) { const yaw = left < 45 ? Math.atan2(p.x - aim.x, p.z - aim.z) : 0; turret.rotation.y += (Math.max(-1.2, Math.min(1.2, yaw)) - turret.rotation.y) * Math.min(1, dt * 2.5); }
         // Once it stands in front of the barricade, the field gun has a clear shot.
         if (left < 1.5 && (held += dt) > 17) { ctx.fx?.play?.('cannon', new THREE.Vector3(-3, 1.2, -10)); destroy(false); }
+        return true;
+      };
+    },
+
+    // A lorry drives in, stops, lets its men out at the back and reverses away. `parked`: it already stands there.
+    // The mission takes men from it through `arrivals` until `seats` is zero. A grenade stops it for good.
+    truck({ road, seats = 6, parked = false, near = false, stay = 14, onLost }) {
+      const model = garage.find((g) => !g.parent) || (garage[garage.push(ctx.models?.vehicle?.('opel')) - 1]); if (!model) { garage.length = 0; return () => false; }
+      const pts = road.path.map(([x, z], i) => (near && road.near && i === road.path.length - 1 ? [x, road.near] : [x, z])), way = route(pts), [w, h, l] = model.userData.size.toArray(), p = model.position;
+      let gone = parked ? way.length : 0, speed = 9, state = parked ? 'stop' : 'come', idle = 0, free = null, fire = null, sound = null;
+      const place = () => { const q = way.at(gone); p.set(q.x, ctx.map.groundHeight(q.x, q.z), q.z); model.rotation.y = q.yaw; const t = Math.abs(Math.sin(q.yaw)), hx = (w + (l - w) * t) / 2, hz = (l + (w - l) * t) / 2; self.hitBox.min.set(p.x - hx, p.y, p.z - hz); self.hitBox.max.set(p.x + hx, p.y + h, p.z + hz); };
+      const block = () => { free = ctx.map.addObstacle?.(self.hitBox.clone()); };
+      const self = {
+        id: 'truck', name: 'German truck', side: 'germany', armored: true, alive: true, health: 24, position: p, hitBox: new THREE.Box3(), road, seats,
+        get ready() { return self.alive && state === 'stop' && self.seats > 0; },
+        // Just behind the tailgate, where the truck hides whoever steps down from anyone in front of it.
+        door() { const x = p.x + (parked ? rand(-1.8, 1.8) : rand(-0.7, 0.7)), z = p.z + l / 2 + rand(0.8, parked ? 5 : 1.6); return new THREE.Vector3(x, ctx.map.groundHeight(x, z), z); },
+        takeDamage(amount, info = {}) {
+          if (!self.alive || !info.explosion || info.from?.side === 'germany' || (self.health -= amount) > 0) return;
+          self.alive = false; sound?.stop?.(0.3); sound = null; model.userData.setDestroyed(true); const at = p.clone().setY(p.y + 1.4); blast(at, 6, 80); fire = ctx.fx?.emitter?.('fire', at, { size: 1.8 });
+          if (!free) { place(); block(); }
+          const men = self.seats; self.seats = 0; onLost?.(men, info.from === ctx.player);
+        },
+      };
+      const leave = () => { sound?.stop?.(0.3); sound = null; fire?.stop?.(); fire = null; free?.(); free = null; model.userData.setDestroyed(false); model.removeFromParent(); for (const list of [bystanders, arrivals]) { const i = list.indexOf(self); if (i >= 0) list.splice(i, 1); } };
+      model.userData.setDestroyed(false); ctx.scene.add(model); place(); bystanders.push(self); arrivals.push(self); if (parked) block(); else sound = ctx.fx?.loop?.('engine', model, { gain: 0.7, rate: 1.25 });
+      cleanup.push(leave);
+      return (dt) => {
+        if (!self.alive) { return true; } // a burnt-out truck stays as cover
+        if (state === 'stop') {
+          idle += dt; if (self.seats > 0 && idle < stay * 3) return true; if (idle < stay) return true;
+          state = 'go'; self.seats = 0; speed = 0; free?.(); free = null; sound = ctx.fx?.loop?.('engine', model, { gain: 0.7, rate: 1.25 });
+        }
+        if (state === 'come') { const left = way.length - gone; speed += (Math.min(9, Math.max(0.5, left * 0.55)) - speed) * Math.min(1, dt * 2.5); gone = Math.min(way.length, gone + speed * dt); place(); if (left < 0.05) { state = 'stop'; sound?.stop?.(1.2); sound = null; block(); } }
+        else { speed = Math.min(6, speed + dt * 2); gone -= speed * dt; if (gone <= 0) { leave(); return false; } place(); }
+        const q = ctx.player, k = self.hitBox; if (q?.alive && q.position.x > k.min.x - 0.4 && q.position.x < k.max.x + 0.4 && q.position.z > k.min.z - 0.4 && q.position.z < k.max.z + 0.4 && q.position.y < p.y + 2.5) { const s = Math.sign(q.position.x - p.x) || 1; q.position.x = s > 0 ? k.max.x + 0.45 : k.min.x - 0.45; }
         return true;
       };
     },
@@ -154,6 +204,8 @@ export function createEvents(ctx) {
   };
 
   return {
+    arrivals,
+    now(kind, options) { live.push(KINDS[kind](options)); },
     add(delay, kind, options = {}, onStart) { if (ctx.map?.scene) queue.push({ delay, kind, options, onStart }); },
     update(dt, zone) {
       if (!queue.length && !live.length) return;

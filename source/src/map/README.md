@@ -22,5 +22,8 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 `layouts/warsaw.js` holds the data, `layouts/warsaw-city.js` builds the houses, trams, barricades and street furniture. New in a layout, all optional:
 - `CITY`: no woods round the edge, and the ground mask draws cobbles and rubble instead of stubble and grass.
 - `SURFACES(THREE, gfx, std, canvasTexture)`: extra materials for the builder. `MOOD`: the light (see `core/environment.js`), also `ctx.map.mood`.
-- `CIVILIANS.spots` [kind, x, z] with kind crouch, stand or cellar, also `ctx.map.civilians`. `SCENE.fires` and `SCENE.tank` are used by missions/events.js.
+- `CIVILIANS.spots` [kind, x, z] with kind crouch, stand or cellar, also `ctx.map.civilians`. `SCENE.fires`, `SCENE.tank` and `SCENE.trucks` (roads: `path` points, the last one is where it stops; `near` = z of the stop once the first zone has fallen) are used by missions/events.js. `SCENE.start[side]` = where the player begins. `SCENE.endings` becomes `ctx.map.endingSpots`.
+- Buildings with `up: true` have stairs and a first-floor flat with open windows. Only the player uses them: paths are flat, so soldiers stay on the ground. `far: true` = plainer windows for houses beyond the edge.
+- `SCENE.city: true` makes the mission pick spawn points the player cannot see, so spawn points there belong indoors and in yards.
+- `addObstacle` now updates only the ground around the box (`nav.patch`, about 1 ms instead of 60).
 - A building with `own: true` is skipped by `structures.js` and drawn by the layout's `DRESS`.

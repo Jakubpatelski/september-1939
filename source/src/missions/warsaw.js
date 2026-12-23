@@ -44,18 +44,18 @@ export const WARSAW = {
   // Scenes at the start of the German mission. See events.js for the kinds.
   opening: [
     [2, 'barrage', { seconds: 12 }, ['8 September, 17:00', 'Artillery is firing on the barricade. Go in behind the tank.', 'info']],
-    [9, 'tank', {}],
+    [4, 'tank', {}],
   ],
   // `before` runs in the pause that leads up to the attack.
   waves: [
-    { clock: '8 September, 17:00', title: 'First attack', text: 'Tanks and infantry are coming up Grójecka Street.',
-      before: [[4, 'barrage', { seconds: 9 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']], [20, 'tank', {}]] },
+    { clock: '8 September, 17:00', title: 'First attack', text: 'Tanks are coming up Grójecka Street. Trucks are unloading infantry behind them.',
+      before: [[4, 'barrage', { seconds: 9 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']], [9, 'tank', {}]] },
     { clock: '9 September, 07:30', title: 'Second attack', text: 'They are back with more infantry. Hold the barricade.',
       before: [[7, 'barrage', { seconds: 14, rate: 1.4 }, ['9 September, 07:00. Shelling', 'The guns are clearing a way for the next attack. Take cover.', 'warning']]] },
     { clock: '9 September, 08:30', title: 'Attack through the yards', text: 'They are working round through the tenements on both sides.',
       before: [[7, 'bombers', { seconds: 16 }, ['Dive bombers over the city', 'Get off the street and into a house.', 'warning']]] },
     { clock: '9 September, 09:30', title: 'The last attack', text: 'Everything they have is coming. Hold the square.',
-      before: [[7, 'barrage', { seconds: 15, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [27, 'tank', { stop: 58 }]] },
+      before: [[7, 'barrage', { seconds: 15, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [16, 'tank', { stop: 58 }]] },
   ],
 
   reasons: {

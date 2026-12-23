@@ -16,6 +16,7 @@ export class Nav {
   rebuild() {
     this.cells = Array.from({ length: N * N }, () => []);
     this.fine = new Uint8Array(FN * FN);
+    this.edges = this.colliders.filter((b) => b.boundary);
     const h = this.terrain.height, idx = (v) => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
     for (const b of this.colliders) {
       if (!b.boundary) for (let j = idx(b.min.z); j <= idx(b.max.z); j++) for (let i = idx(b.min.x); i <= idx(b.max.x); i++) this.cells[j * N + i].push(b);
@@ -44,6 +45,25 @@ export class Nav {
       this.regions.push(q.length);
       if (q.length > best) { best = q.length; this.main = id; }
     }
+  }
+  // One box has come (add) or gone: update only the ground around it. Much faster than rebuild().
+  // It assumes the box leaves a way round, as a vehicle in a street does.
+  patch(b, add) {
+    const h = this.terrain.height, idx = (v) => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), near = new Set();
+    for (let j = idx(b.min.z); j <= idx(b.max.z); j++) for (let i = idx(b.min.x); i <= idx(b.max.x); i++) { const c = this.cells[j * N + i], at = c.indexOf(b); if (add && at < 0) c.push(b); else if (!add && at >= 0) c.splice(at, 1); }
+    const lo = (v) => clamp(Math.floor(v + HALF) - 1, 1, W - 2), i0 = lo(b.min.x), i1 = lo(b.max.x) + 2, j0 = lo(b.min.z), j1 = lo(b.max.z) + 2; // metre cells
+    for (let j = idx(j0 - 1 - HALF); j <= idx(j1 + 2 - HALF); j++) for (let i = idx(i0 - 1 - HALF); i <= idx(i1 + 2 - HALF); i++) for (const c of this.cells[j * N + i]) near.add(c);
+    const f1x = (i1 + 1) * F, f1z = (j1 + 1) * F, open = new Set();
+    for (let j = j0 * F; j <= f1z; j++) for (let i = i0 * F; i <= f1x; i++) {
+      const x = i / F - HALF, z = j / F - HALF, y = h(x, z); let shut = x < 1 - HALF || z < 1 - HALF ? 1 : 0;
+      for (const c of near) if (x >= c.min.x - RADIUS && x <= c.max.x + RADIUS && z >= c.min.z - RADIUS && z <= c.max.z + RADIUS && c.max.y > y + STEP && c.min.y < y + HEAD) { shut = 1; break; }
+      for (const c of this.edges) if (x >= c.min.x - RADIUS && x <= c.max.x + RADIUS && z >= c.min.z - RADIUS && z <= c.max.z + RADIUS) shut = 1;
+      this.fine[j * FN + i] = shut;
+    }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i, free = !this.fine[(j * F + 2) * FN + i * F + 2]; if (free && !this.cost[k]) open.add(k); this.cost[k] = free ? 1 : 0; if (!free) this.region[k] = 0; }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (this.cost[k] && (!this.cost[k - 1] || !this.cost[k + 1] || !this.cost[k - W] || !this.cost[k + W])) this.cost[k] = 1.35; }
+    // Reopened ground joins the region it touches.
+    for (let grown = true; grown && open.size;) { grown = false; for (const k of open) this.neighbours(k, (n) => { if (open.has(k) && this.region[n]) { this.region[k] = this.region[n]; open.delete(k); grown = true; } }); }
   }
   neighbours(k, fn) {
     const i = k % W, j = (k / W) | 0, c = this.cost, f = this.fine, m = (j * F + 2) * FN + i * F + 2;

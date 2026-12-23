@@ -61,7 +61,10 @@ export function create(ctx) {
       reserve: defend ? 0 : cfg.reserve,
       counter: null,
       civilians: { all: 0, you: 0 },
+      truckTimer: 0,
     };
+    const roads = ctx.map?.scene?.trucks;
+    if (roads && !defend) for (const road of roads.slice(0, 2)) scripted.now('truck', { road, parked: true, seats: 5, stay: 22 }); // the squad has just got out
 
     if (defend) {
       m.objectives = battle.waves.map((w, i) => objective(`attack${i + 1}`, `Repel the ${w.title.toLowerCase()}`));
@@ -82,7 +85,7 @@ export function create(ctx) {
     say(b.title, `${b.place}. ${b.date}.`, 'info');
     scripted.light();
     prelude(defend ? battle.waves[0].before : battle.opening);
-    if (battle.startForward) ctx.player?.spawn?.(); // now that the zones exist, this picks a point near the front
+    if (battle.startForward) { const p = ctx.map?.scene?.start?.[side]; ctx.player?.spawn?.(p && onGround(...p)); } // now that the zones exist, this picks a point near the front
     m.objectives.forEach(emitObjective);
   }
 
@@ -168,6 +171,13 @@ export function create(ctx) {
     const front = m.zones[Math.min(m.front, m.zones.length - 1)];
     const near = ctx.map?.spawnsFor?.(front.id)?.[side];
     const points = near?.length ? near : ctx.map?.spawns?.[side];
+    // Lorries bring the Germans where there are any. Further into the city about half still come through the houses.
+    if (side === 'germany') {
+      for (const lorry of scripted.arrivals) {
+        if (!lorry.ready || (m.front > 0 && Math.random() < 0.4)) continue;
+        for (let i = 0; i < 6; i++) { const p = lorry.door(); if (!m.units[side].some((a) => a.alive && a.position.distanceTo(p) < 0.9)) { lorry.seats--; return p; } }
+      }
+    }
     if (!points?.length) return onGround((Math.random() - 0.5) * 60, side === 'poland' ? -85 : 85);
     let choices = points;
     if (side !== m.side && ctx.player?.position) {
@@ -175,10 +185,36 @@ export function create(ctx) {
       choices = far.length ? far : [points.reduce((a, b) =>
         (a.distanceTo(ctx.player.position) > b.distanceTo(ctx.player.position) ? a : b))];
     }
+    // In a city nobody steps out of thin air in front of the player: use the points behind walls.
+    if (ctx.map?.scene?.city && ctx.player?.position) { const hidden = choices.filter((p) => !inSight(p)); if (hidden.length) choices = hidden; else choices = [...choices].sort((a, b) => b.distanceTo(ctx.player.position) - a.distanceTo(ctx.player.position)).slice(0, 3); }
     // Prefer a point no living soldier is standing on.
     const free = choices.filter((p) => !m.units[side].some((a) => a.alive && a.position.distanceTo(p) < 1.5));
     const pool = free.length ? free : choices;
     return pool[Math.floor(Math.random() * pool.length)].clone();
+  }
+
+  // Can the player see a man standing there? Checked at the head, the chest and the knees, whichever way they look.
+  function inSight(p) {
+    const eye = ctx.player.position.clone(); eye.y += 1.65;
+    const to = new ctx.THREE.Vector3();
+    return [0.5, 1.2, 1.75].some((h) => { to.set(p.x, p.y + h, p.z).sub(eye); const d = to.length(); return !ctx.map.raycast(eye, to.normalize(), d - 0.2); });
+  }
+
+  // Keeps lorries coming while the Germans still have men to bring up.
+  function transport(dt) {
+    const roads = ctx.map?.scene?.trucks; if (!roads || (m.truckTimer -= dt) > 0) return;
+    m.truckTimer = 2;
+    const w = m.cfg.waves?.[m.wave + (m.lull > 0 ? 1 : 0)], left = m.defend ? (w ? w.size - (m.lull > 0 ? 0 : m.waveSpawned) : 0) : m.tickets - alive('germany');
+    if (left < 2 || (m.defend && m.lull > 11)) return;
+    const here = scripted.arrivals.filter((t) => t.alive), free = roads.filter((r) => !scripted.arrivals.some((t) => t.road === r) && (m.front === 0 || r.near));
+    if (here.length > 1 || !free.length) return;
+    const booked = here.reduce((n, t) => n + t.seats, 0); if (m.defend && booked >= left) return;
+    const lost = (men, byPlayer) => {
+      if (m.defend && m.lull <= 0) { const n = Math.min(men, m.cfg.waves[m.wave].size - m.waveSpawned); m.waveSpawned += n; m.waveKilled += n; }
+      say(byPlayer ? 'You destroyed a truck' : 'A truck has been hit', m.defend ? (men ? 'Its men did not get out.' : 'It had already unloaded.') : 'Reinforcements will have to take another street.', m.defend ? 'good' : 'warning');
+    };
+    scripted.now('truck', { road: free[Math.floor(Math.random() * free.length)], near: m.front > 0, seats: Math.min(6, m.defend ? left - booked : 5), onLost: lost });
+    m.truckTimer = m.defend ? 4 : 26;
   }
 
   function spawnOne(side, position = spawnPoint(side), role = 'line') {
@@ -446,6 +482,7 @@ export function create(ctx) {
       scripted.update(dt, m.zones[Math.min(m.front, m.zones.length - 1)]);
       updateFront(dt);
       if (m.ended) return;
+      transport(dt);
       if (m.defend) updateDefend(dt); else updateInvade(dt);
       if (m.ended) return;
       if ((m.orderTimer -= dt) <= 0) {
