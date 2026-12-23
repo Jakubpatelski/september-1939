@@ -13,7 +13,7 @@ export function create(ctx) {
   const root = el('div', 'ui'); (document.getElementById('ui') || document.body).append(root);
   const art = createArt(ctx), map = createMapView(), hud = createHud(ctx, art);
 
-  if (ctx.settings) ctx.settings.aimHelp ??= true;
+  if (ctx.settings) { ctx.settings.aimHelp ??= true; ctx.settings.subtitles ??= true; }
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* storage can be blocked */ }
   const known = (list, v, other) => (Object.hasOwn(list, v ?? '') ? v : other);
@@ -59,6 +59,7 @@ export function create(ctx) {
       range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.1, (v) => v.toFixed(1)),
       toggle('Aim help', 'aimHelp'),
       range('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
+      toggle(TEXT.subtitles, 'subtitles'), el('p', 'ui-small', TEXT.voices),
       toggle('Invert vertical look', 'invertY'),
       segmented('Graphics quality', `ui-q${formId++}`, { low: 'Low', medium: 'Medium', high: 'High' }, () => s.quality, (v) => { s.quality = v; changed(); }));
   }
@@ -99,7 +100,7 @@ export function create(ctx) {
   let shown = '', battle = pick.battle;
   function show(name) {
     if (name === shown) return;
-    shown = name;
+    shown = name; hud.hush();
     hud.root.hidden = name === 'menu' || name === 'ended';
     menu.root.hidden = name !== 'menu'; pause.hidden = name !== 'paused'; end.hidden = name !== 'ended';
     syncs.forEach((f) => f());

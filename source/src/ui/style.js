@@ -42,8 +42,8 @@ export const CSS = FONT_CSS + units(`
 /* Menu */
 .m-left{position:absolute;left:4.4u;top:3.4u;bottom:3.4u;width:39u;display:flex;flex-direction:column;pointer-events:none} .m-left>*{pointer-events:auto}
 .m-left h1{font-size:6.6u;line-height:1;white-space:nowrap}
-.m-battles{display:grid;grid-template-columns:1fr 1fr;gap:1.6u;margin-top:2.4u}
-.m-battle .m-in{padding:1u 1.4u 1.1u} .m-battle b{font-size:max(2.3u,17px);line-height:1.15} .m-battle span{line-height:1.2}
+.m-battles{display:flex;gap:1.6u;margin-top:2.4u;width:max-content;min-width:100%} .m-battle{flex:1 0 auto;white-space:nowrap}
+.m-battle .m-in{padding:1u 3.4u 1.1u 1.4u} .m-battle b{font-size:max(2.3u,17px);line-height:1.15} .m-battle span{line-height:1.2}
 .m-sides{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding-top:4u}
 .m-side .m-in{padding:1.3u 2.2u 1.7u} .m-side b{font-size:6.6u;line-height:1.05} .m-side span{margin-top:.4u;line-height:1.25} .m-side .tick{width:3.2u;height:3.2u;right:1.6u;top:1.6u}
 .m-slip{position:absolute;right:5u;top:3.6u;width:43u;background:var(--card);box-shadow:var(--shade);padding:2.6u 2.8u 2.8u;transform:rotate(1deg)}
@@ -64,6 +64,7 @@ export const CSS = FONT_CSS + units(`
 .ui-set{display:grid;gap:1.6u;max-width:42u}
 .ui-set>label{display:grid;grid-template-columns:1fr auto;gap:.4u;align-items:center}
 .ui-set input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--own)} .ui-set input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:var(--own)}
+.ui .ui-set .ui-small{margin:-1u 0 0;font-size:max(1.6u,14px)}
 .ui-pick legend{margin-bottom:.6u!important} .ui-seg{display:flex;gap:1u}
 .ui-seg label{position:relative;flex:1;cursor:pointer;text-align:center} .ui-seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .ui-seg span{display:block;padding:.8u;border:1px solid #1f262266} .ui-seg input:checked+span{background:var(--own);border-color:var(--own);color:#fff;font-weight:600} .ui-seg input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
@@ -110,13 +111,10 @@ export const CSS = FONT_CSS + units(`
 .ui-status canvas{display:block;width:19u;height:19u}
 .ui-health{display:flex;align-items:center;gap:1u;margin-top:.8u} .ui-health b{font-size:max(3.4u,24px);line-height:1;min-width:1.9em}
 .ui-health .ui-bar{flex:1} .ui-health.low{color:var(--enemy)} .ui-health.low .ui-bar i{background:var(--enemy)}
-.ui-arms{right:2.4u;bottom:2.4u;padding:1u 1.6u 1.1u;min-width:33u}
-.ui-load{display:flex;align-items:center;justify-content:space-between;gap:2u}
-.ui-count{font:600 max(2.6u,18px)/1 ${FONTS.title};white-space:nowrap} .ui-count b{font-size:max(6.6u,42px);line-height:.95} .ui-count span:not(:empty)::before{content:"/ ";opacity:.6} .ui-count b{margin-right:.7u} .ui-count b.low{color:var(--enemy)}
-.ui-gunpic{display:block;width:17u;height:5u;object-fit:contain;object-position:left center}
-.ui-rounds{display:flex;gap:.6u;margin-top:.7u} .ui-rounds svg{display:block;width:5.6u;max-width:calc((100% - 5.4u)/8);flex:0 1 auto} .ui-rounds .spent{opacity:.2;filter:grayscale(1)}
-.ui .ui-gun{font-weight:600;margin-top:.5u}
-.ui-slots{display:flex;gap:1.8u;white-space:pre} .ui-slots .on{font-weight:600;color:var(--own);text-decoration:underline;text-underline-offset:.3u}
+.ui-arms{right:2.4u;bottom:2.4u;padding:.5u 1.2u .6u;display:flex;align-items:center;gap:1.6u;white-space:nowrap}
+.ui-count{font:600 max(1.9u,15px)/1 ${FONTS.title}} .ui-count b{font-size:max(3.6u,27px);margin-right:.5u} .ui-count span:not(:empty)::before{content:"/ ";opacity:.6} .ui-count b.low{color:var(--enemy)}
+.ui-bombs{display:flex;align-items:center;gap:.5u} .ui-bombs b{font-size:max(2.2u,17px);line-height:1} .ui-bombs svg{display:block;height:max(2.1u,16px)} .ui-bombs.none{opacity:.4}
+.ui .ui-gun{font-weight:600}
 .ui-note{left:50%;top:14%;transform:translateX(-50%);width:max-content;max-width:min(64u,calc(100vw - 80u));background:var(--card);box-shadow:var(--shade);padding:1u 2.2u 1.2u;opacity:0;transition:opacity .25s;text-align:center;border-top:.5u solid var(--ink)}
 .ui-note span{display:block;font:600 max(2.7u,18px)/1.15 ${FONTS.title}} .ui-note small{display:block;font-size:var(--read);line-height:1.25;margin-top:.3u} .ui-note small:empty{display:none}
 .ui-note[data-tone=good]{border-color:var(--own)} .ui-note[data-tone=bad],.ui-note[data-tone=warning]{border-color:var(--enemy)}
@@ -124,6 +122,10 @@ export const CSS = FONT_CSS + units(`
 .ui-take{left:50%;bottom:7%;transform:translateX(-50%);display:flex;align-items:center;gap:1.6u;padding:1u 1.8u 1u 1u;white-space:nowrap}
 .ui-take kbd{display:grid;place-items:center;width:4.6u;height:4.6u;background:var(--ink);color:var(--card);font:600 max(2.8u,18px)/1 ${FONTS.text}}
 .ui-take b{display:block;font-size:max(2.2u,16px);line-height:1.1} .ui-take span{display:block;line-height:1.2} .ui-take span:empty{display:none} .ui-take img{width:12u;height:4u;object-fit:contain}
+.ui-subs{left:50%;bottom:max(17%,92px);transform:translateX(-50%);width:max-content;max-width:min(70u,calc(100vw - 250px));display:grid;gap:.4u;justify-items:center}
+.ui .ui-subs p{background:#eceadbf0;padding:.4u 1.2u .5u;font-size:max(2u,15px);line-height:1.25;text-wrap:balance} .ui-subs.one p:not(:last-child){display:none}
+.ui-subs i{display:inline-block;width:.55em;height:.55em;margin-right:.55em} .ui-subs .foe i{transform:rotate(45deg)} .ui-subs b{font-family:inherit;margin-right:.6em}
+.ui-subs .own i{background:var(--own)} .ui-subs .foe i{background:var(--enemy)} .ui-subs .civil i{border:.14em solid var(--ink);border-radius:50%} .ui-subs .own b{color:var(--own)} .ui-subs .foe b{color:var(--enemy)}
 .ui-gain{right:2.4u;opacity:0;transition:opacity .2s;display:grid;gap:.4u;justify-items:end} .ui-gain span{background:var(--own);color:#fff;font-weight:600;font-size:max(2.2u,15px);line-height:1;padding:.7u 1.2u}
 .ui-nade{left:50%;top:50%} .ui-nade b{position:absolute;transform:translate(-50%,-50%);font:600 max(1.8u,14px)/1 ${FONTS.text};background:var(--enemy);color:#fff;padding:.5u .9u}
 .ui-nade i{position:absolute;width:0;height:0} .ui-nade i::before{content:"";position:absolute;left:-9px;top:-58px;border:9px solid transparent;border-bottom:14px solid #ff6a5c;border-top:0}
@@ -134,7 +136,7 @@ export const CSS = FONT_CSS + units(`
 .ui-dead h2{font-size:5.4u;line-height:1;background:var(--card);padding:1.6u 2.6u 1.4u} .ui-dead p{background:var(--card);width:100%;padding:0 2u .8u} .ui-dead p:empty{display:none}
 
 @media (max-width:1100px),(max-height:600px){
-  .m-left{left:2.4u;top:2u;bottom:2u;width:43u} .m-left h1{font-size:4.8u} .m-battles{margin-top:1.4u;gap:1.4u} .m-battle .m-in{padding:.6u 1.1u .7u} .m-battle span{display:none}
+  .m-left{left:2.4u;top:2u;bottom:2u;width:43u} .m-left h1{font-size:4.8u} .m-battles{margin-top:1.4u;gap:1.2u} .m-battle .m-in{padding:.6u 3.5u .7u .9u} .m-battle span{display:none}
   .m-sides{padding-top:2.4u} .m-side b{font-size:5.6u} .m-side .m-in{padding:.9u 1.6u 1.2u}
   .m-slip{right:2.4u;top:1.8u;width:49u;padding:1.6u 2u 1.8u;transform:none} .ui .m-lead{display:none} .m-kits{margin-top:1.2u;gap:1.2u} .m-kit .m-in{height:9.6u;padding:.6u 1u .7u} .m-kit img{height:4.8u}
   .m-levels{margin:1.4u 0;gap:1.2u} .m-links{right:2.4u;bottom:1.6u}
@@ -143,7 +145,7 @@ export const CSS = FONT_CSS + units(`
   .ui-feed{right:1.6u;top:1.4u} .ui-feed p:nth-last-child(n+3){display:none} .ui-feed p{gap:.7u;font-size:13px} .ui-feed img{width:5.4u} .ui-feed small{display:none}
   .ui-note{top:14u;max-width:54vw}
   .ui-status{left:1.6u;bottom:1.6u} .ui-status canvas{width:15u;height:15u}
-  .ui-arms{right:1.6u;bottom:1.6u;min-width:0} .ui-gunpic{width:13u} .ui .ui-gun,.ui-rounds{display:none} .ui-slots{font-size:13px;gap:1.4u}
+  .ui-arms{right:1.6u;bottom:1.6u}
   .ui-take img{display:none}
 }
 @media (prefers-reduced-motion:reduce){.ui *{animation:none!important;transition:none!important}}

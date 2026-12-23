@@ -11,6 +11,7 @@ export function createMouseHint(ctx) {
   };
   const left = edge('left', '\u2039'), right = edge('right', '\u203a');
   const note = document.createElement('div');
+  note.id = 'mouse-note'; // subtitles use it to sit above the note
   note.style.cssText = 'position:absolute;left:50%;bottom:24%;transform:translateX(-50%);width:min(400px,46vw);box-sizing:border-box;padding:9px 14px;background:rgba(20,25,22,.86);text-align:center';
   note.textContent = 'Turn: move the mouse to the left or right edge, or hold \u2190 \u2192. Aiming is easier with the game open in its own browser tab.';
   box.append(note);

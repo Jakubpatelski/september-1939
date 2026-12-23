@@ -30,6 +30,8 @@ export const TEXT = {
   won: 'Battle won', lost: 'Battle lost', again: 'Play again', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
   dead: 'You were killed',
   take: 'Pick up',
+  subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated (Supertonic 3).", // the voice licence requires this line
+  speaker: { poland: 'Polish soldier', germany: 'German soldier', civilian: 'Civilian' },
   keys: [
     ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'],
     ['Fire', 'Left mouse or F'], ['Aim (zoom)', 'Q on or off, or hold right mouse'], ['Reload', 'R'],

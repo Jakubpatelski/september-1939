@@ -100,7 +100,7 @@ export function createEvents(ctx) {
     update(dt, zone) {
       if (!queue.length && !live.length) return;
       front = zone;
-      for (let i = queue.length - 1; i >= 0; i--) if ((queue[i].delay -= dt) <= 0) { const e = queue.splice(i, 1)[0]; e.onStart?.(); live.push(KINDS[e.kind](e.options)); }
+      for (let i = queue.length - 1; i >= 0; i--) if ((queue[i].delay -= dt) <= 0) { const e = queue.splice(i, 1)[0]; e.onStart?.(); ctx.events?.emit('scene:start', { kind: e.kind }); live.push(KINDS[e.kind](e.options)); }
       live = live.filter((run) => run(dt));
     },
     stop() { queue = []; live = []; cleanup.forEach((f) => f()); cleanup = []; },

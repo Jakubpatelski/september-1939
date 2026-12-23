@@ -102,6 +102,9 @@ export function create(ctx) {
 
   function say(title, text, tone) { ctx.events.emit('mission:message', { title, text, tone }); }
 
+  // For parts that react to the battle, such as the soldiers' shouts. Seen from the Polish side.
+  function phase(kind, zone) { ctx.events.emit('mission:phase', { kind, zone }); }
+
   function emitObjective(o) {
     o.sent = o.progress;
     ctx.events.emit('objective:updated', { objective: o });
@@ -270,6 +273,7 @@ export function create(ctx) {
       complete(find(`take-${zone.id}`));
       return end(true, 'captured');
     }
+    phase('lost', zone);
     if (m.defend) {
       say(`Lost: ${zone.name}`, `Fall back to: ${m.zones[m.front].name}.`, 'bad');
     } else {
@@ -287,6 +291,7 @@ export function create(ctx) {
   function retaken(zone) {
     m.front--;
     m.zones.forEach((z) => { z.progress = 0; });
+    phase('retaken', zone);
     if (m.defend) {
       say(`Retaken: ${zone.name}`, 'The forward line is back in Polish hands.', 'good');
     } else {
@@ -332,6 +337,7 @@ export function create(ctx) {
     m.timeLeft = m.cfg.waves[m.wave].time;
     const w = m.battle.waves[m.wave];
     say(`${w.clock}. ${w.title}`, w.text, 'warning');
+    phase('wave');
     refreshActive();
     reorder();
   }
@@ -347,6 +353,7 @@ export function create(ctx) {
     say('The attack has been repelled', m.front > 0
       ? `Retake ${m.zones[m.front - 1].name} before the next attack.`
       : 'Reload and get back into cover.', 'good');
+    phase('repelled');
     prelude(m.battle.waves[m.wave + 1].before);
     refreshActive();
     reorder();
@@ -357,6 +364,7 @@ export function create(ctx) {
   function startCounter(zone) {
     m.counter = { zone, left: C.COUNTER_TIME, toSpawn: Math.min(m.cfg.counter, m.reserve), timer: 0 };
     say('Polish counterattack', `Hold ${zone.name}.`, 'warning');
+    phase('counterattack', zone);
   }
 
   function updateInvade(dt) {
@@ -377,6 +385,7 @@ export function create(ctx) {
       if (c.left <= 0 && !c.zone.contested) {
         m.counter = null;
         complete(hold);
+        phase('stopped', c.zone);
         say('The counterattack has been stopped', `Next: ${m.zones[m.front].name}.`, 'good');
         refreshActive();
         reorder();
@@ -405,7 +414,7 @@ export function create(ctx) {
     const side = isPlayer ? m.side : actor.side;
     if (side !== m.side) { if (m.defend) m.waveKilled++; return; }
     m.tickets = Math.max(0, m.tickets - 1);
-    if (m.tickets === 10) say('Reserves are low', 'Ten reinforcements left.', 'warning');
+    if (m.tickets === 10) { say('Reserves are low', 'Ten reinforcements left.', 'warning'); phase('reserves'); }
     if (m.tickets === 0) end(false, m.defend ? 'polandSpent' : 'germanySpent');
   }
 
