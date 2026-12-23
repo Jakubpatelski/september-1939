@@ -58,6 +58,9 @@ export const SOUNDS = {
 for (const s of S.STEP_SURFACES) SOUNDS['step_' + s] = def((i) => S.footstep(s, 500 + i * 7 + s.length), 0.3, 4, 4, { jitter: 0.09, reverb: 0.06 });
 for (const s of ['dirt', 'stone', 'wood', 'metal', 'glass', 'flesh', 'water']) SOUNDS['impact_' + s] = def((i) => S.impact(s, 130 + i * 11 + s.length), 0.55, 7, 3, { jitter: 0.1 });
 
+// Recorded, not synthesised: see shouts.js.
+const SHOUT = { vol: 1.1, ref: 12, n: 1, jitter: 0, reverb: 0.35 };
+
 const ALIASES = {
   gunshot: 'kar98k', shot: 'kar98k', rifle: 'kar98k', smg: 'mp38', mg: 'mg34', pistol: 'p08', grenade: 'explosion',
   reload: 'charge', dry: 'empty', dryfire: 'empty', footstep: 'step_dirt', step: 'step_dirt', impact: 'impact_dirt', hit: 'impact_flesh',
@@ -153,18 +156,18 @@ export function createAudio(ctx) {
   };
   const falloff = (d, ref) => ref / (ref + Math.max(0, d - 1));
 
-  function voice(name, position, { gain = 1, rate = 1, delay = 0, loop = false } = {}) {
-    const s = SOUNDS[name], d = position ? ear.distanceTo(position) : 0;
+  function voice(name, position, { gain = 1, rate = 1, delay = 0, loop = false, recording = null } = {}) {
+    const s = recording ? SHOUT : SOUNDS[name], d = position ? ear.distanceTo(position) : 0;
     const g = s.vol * gain * (position ? falloff(d, s.ref) : 1);
     if (!loop && g < 0.006) return null;
     if (!loop && voices.size >= MAX_VOICES) {
       let quiet = null;
-      for (const v of voices) if (!quiet || v.g < quiet.g) quiet = v;
-      if (quiet.g >= g) return null;
+      for (const v of voices) if (v.s !== SHOUT && (!quiet || v.g < quiet.g)) quiet = v; // words are never cut off by noise
+      if (!quiet || quiet.g >= g && !recording) return null;
       voices.delete(quiet); quiet.src.stop();
     }
     const src = ac.createBufferSource();
-    src.buffer = buffer(name, Math.floor(Math.random() * s.n)); src.loop = loop;
+    src.buffer = recording || buffer(name, Math.floor(Math.random() * s.n)); src.loop = loop;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * s.jitter);
     const out = ac.createGain(); out.gain.value = g;
     const v = { src, out, g, s, gain };
@@ -201,6 +204,26 @@ export function createAudio(ctx) {
       if (m < 0.98) voice(name, position, { ...opts, gain: gain * Math.sqrt(1 - m) });
       if (m > 0.02) voice(s.far, position, { ...opts, gain: gain * Math.sqrt(m) });
     }),
+
+    shout: safe((recording, position, { rate = 1, gain = 1 } = {}) => {
+      if (!ac || ac.state !== 'running') return null;
+      const v = voice(null, position, { recording, rate, gain });
+      return v && { stop(fade = 0.1) { if (ac) { v.out.gain.setTargetAtTime(0, ac.currentTime, fade / 3); v.src.stop(ac.currentTime + fade * 2); } } };
+    }),
+
+    // Unpacks { name: base64 mp3 } into functions that cut out a piece: (start, seconds) -> AudioBuffer.
+    async decode(files) {
+      const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext, out = {};
+      if (!Offline) throw new Error('no Web Audio');
+      const reader = new Offline(1, 1, S.SAMPLE_RATE); // works before the first click
+      for (const [name, text] of Object.entries(files)) {
+        const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+        const whole = await new Promise((done, failed) => { reader.decodeAudioData(bytes.buffer, done, failed)?.catch?.(failed); });
+        const data = whole.getChannelData(0), rate = whole.sampleRate;
+        out[name] = (start, seconds) => toBuffer([data.slice(Math.floor(start * rate), Math.ceil((start + seconds) * rate))], rate);
+      }
+      return out;
+    },
 
     // Follows `target` (Object3D, Vector3, or null for a sound without a place) until stop().
     loop(name, target, opts = {}) {

@@ -13,3 +13,6 @@ Everything is generated in code: no audio files, no image files, nothing to lice
 
 Surfaces come from map material names by keyword (brick, plank, mud, wheat...); unknown names act as dirt.
 Browsers allow sound only after the first click or key press.
+
+## Voices
+`shouts.js` makes soldiers shout in Polish and German about real events (words in `lines.js`, recordings in `voices.js`, made by `tools/voices`). It reads soldiers' state, `mission:phase`, `scene:start` and `civilian:voice`, and emits `voice:line` { id, side, english, original, seconds, distance, position } for the subtitles, also when sound is off. One man speaks at a time; only a grenade warning cuts in.

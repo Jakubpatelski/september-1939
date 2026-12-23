@@ -1,5 +1,6 @@
 import { createAudio, SOUNDS, soundName } from './audio.js';
 import { createVisuals, surfaceOf } from './visuals.js';
+import { createShouts } from './shouts.js';
 
 const BOLT = new Set(['kar98k', 'wz29', 'kar98k_scope', 'wz29_scope']), BELT = new Set(['mg34']), THROWN = new Set(['stielhandgranate', 'wz33']);
 const FLASH = { kar98k: 1.15, wz29: 1.15, kar98k_scope: 1.2, wz29_scope: 1.2, mg34: 1.25, wz28: 1.2, mp38: 0.75, mors: 0.8, p08: 0.65, vis35: 0.65 };
@@ -9,6 +10,7 @@ const pick = (list) => list[(Math.random() * list.length) | 0];
 export async function create(ctx) {
   const { THREE, events } = ctx;
   const audio = createAudio(ctx), visuals = createVisuals(ctx);
+  const shouts = createShouts(ctx, audio);
   const later = [], walkers = new Map(), rounds = new Map();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
   let now = 0, nextDistant = 2, nextBeat = 0, nextRicochet = 0, front = null;
@@ -148,7 +150,7 @@ export async function create(ctx) {
     // Lasting effects; each returns a handle with stop(), and reset() stops them all.
     emitter: (type, at, opts) => visuals.emitter(type, at, opts), // 'fire' or 'smoke'
     loop: (name, target, opts) => audio.loop(name, target, opts), // 'engine', 'fire', 'plane', 'wind'
-    audio, visuals,
+    audio, visuals, shouts,
 
     update(dt) {
       now += dt;
@@ -166,13 +168,14 @@ export async function create(ctx) {
         plane.pos.addScaledVector(plane.dir, 80 * dt);
         if ((plane.left -= dt) < 0) { plane.sound.stop(2); plane = null; }
       }
+      shouts.update(dt);
       visuals.update(dt);
     },
 
     reset() {
       later.length = 0; walkers.clear(); rounds.clear();
       front = null; plane = null; nextDistant = now + 2; nextBeat = nextRicochet = 0;
-      audio.reset(); visuals.reset();
+      shouts.reset(); audio.reset(); visuals.reset();
     },
   };
   await audio.prepare();
