@@ -86,13 +86,22 @@ export const LINES = {
     pl: [['Uwaga! Płonący pociąg!', 'Look out! A burning train!']],
     de: [['Weg von den Gleisen!', 'Get away from the tracks!']],
   },
+  // Warsaw
+  barrage: {
+    pl: [['Ostrzał! Kryć się!', 'Shelling! Take cover!']],
+    de: [['Unsere Artillerie schießt!', 'Our artillery is firing!']],
+  },
+  tank: {
+    pl: [['Czołg! Uwaga, czołg!', 'Tank! Look out, a tank!'], ['Granaty na czołg!', 'Grenades at the tank!']],
+    de: [['Der Panzer kommt! Mir nach!', 'The tank is coming! Follow me!']],
+  },
 };
 
 // Frightened people sheltering in Warsaw. Polish only; nobody here is a soldier. Asked for with `civilian:voice`.
 export const CIVILIANS = {
   scream: [['O Boże!', 'Oh God!'], ['Jezus Maria!', 'Jesus, Mary!'], ['Ratunku!', 'Help!']],
   run: [['Do bramy! Szybko!', 'Into the gateway! Quickly!'], ['Szybko, do piwnicy!', 'Quick, into the cellar!'], ['Uciekajmy stąd!', 'Let us get away from here!']],
-  hide: [['Boże, ratuj nas.', 'God, save us.'], ['Cicho, cicho.', 'Hush, hush.'], ['Zdrowaś Maryjo, łaski pełna.', 'Hail Mary, full of grace.'], ['Tak się boję.', 'I am so afraid.'], ['Zostań przy mnie.', 'Stay with me.']],
+  hide: [['Boże, ratuj nas.', 'God, save us.'], ['Nie płacz, już dobrze.', 'Do not cry, it is all right.'], ['Zdrowaś Maryjo, łaski pełna.', 'Hail Mary, full of grace.'], ['Tak się boję.', 'I am so afraid.'], ['Zostań przy mnie.', 'Stay with me.']],
   plane: [['Samoloty! Kryć się!', 'Planes! Take cover!'], ['Znowu lecą!', 'They are coming again!']],
   soldier: [['Uważajcie na siebie, chłopcy!', 'Take care of yourselves, boys!'], ['Niech was Bóg prowadzi!', 'May God guide you!']],
   plead: [['Nie strzelajcie!', 'Do not shoot!'], ['Błagam, nie strzelajcie!', 'I beg you, do not shoot!']],

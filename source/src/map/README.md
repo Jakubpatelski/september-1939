@@ -17,3 +17,10 @@ A compressed 200 x 200 m version of the village. Germans attack from the woods a
 - `VEHICLES` in `layout.js` places four knocked-out vehicles from `ctx.models.vehicle(id)`, with colliders.
 
 Notes: every building except the windmill can be entered. Trench sides are slopes in the ground, not colliders, so soldiers climb out anywhere. Roads and trenches are only in `groundHeight`. Edit positions in `layout.js`; keep building edges on whole metres and doors on half metres.
+
+## Warsaw
+`layouts/warsaw.js` holds the data, `layouts/warsaw-city.js` builds the houses, trams, barricades and street furniture. New in a layout, all optional:
+- `CITY`: no woods round the edge, and the ground mask draws cobbles and rubble instead of stubble and grass.
+- `SURFACES(THREE, gfx, std, canvasTexture)`: extra materials for the builder. `MOOD`: the light (see `core/environment.js`), also `ctx.map.mood`.
+- `CIVILIANS.spots` [kind, x, z] with kind crouch, stand or cellar, also `ctx.map.civilians`. `SCENE.fires` and `SCENE.tank` are used by missions/events.js.
+- A building with `own: true` is skipped by `structures.js` and drawn by the layout's `DRESS`.

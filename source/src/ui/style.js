@@ -72,6 +72,8 @@ export const CSS = FONT_CSS + units(`
 /* Pause and end: the same paper */
 .ui-over{background:rgba(31,38,34,.45)}
 .ui-sheet{position:absolute;left:5u;top:50%;transform:translateY(-50%) rotate(-.6deg);width:46u;max-height:calc(100% - 28px);overflow:auto;background:var(--card);box-shadow:var(--shade);padding:3u 3.4u;display:flex;flex-direction:column;gap:1.7u}
+.ui-end .ui-sheet{overflow:hidden} .ui-sheet>*{flex:none} .ui-sheet>.ui-read{flex:0 1 auto;min-height:0;overflow:auto;display:grid;gap:1.7u;padding-right:1u}
+.ui-sheet footer{display:grid;gap:.9u;justify-items:start}
 .ui-title{font-size:5.4u;line-height:1}
 .ui-sub{margin-top:.8u!important}
 .ui .ui-act{padding:.5u 0;min-height:36px;font-weight:600} .ui .ui-act:hover{text-decoration:underline;text-underline-offset:.4u}

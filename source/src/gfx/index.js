@@ -9,7 +9,7 @@ const METAL = { metal: 0.4 };
 const BUMP = { plaster: 0.8, metal: 0.6, thatch: 1.4, sack: 0.7 };
 
 export async function loadGraphics(ctx) {
-  const pictures = (await import('./pictures.js')).default;
+  const pictures = { ...(await import('./pictures.js')).default, ...(await import('./pictures-city.js')).default };
   const images = {};
   await Promise.all(Object.entries(pictures).map(async ([name, url]) => {
     const image = new Image();
@@ -47,7 +47,7 @@ export async function loadGraphics(ctx) {
 
   return {
     material, texture,
-    ground: (mask, half) => groundMaterial(THREE, texture, mask, half),
+    ground: (mask, half, city) => groundMaterial(THREE, texture, mask, half, city),
     foliage: (kind) => texture({ leaf: 'leaf', pine: 'pine', grass: 'blades' }[kind], { repeat: false }),
     sky: texture('sky', { repeat: false }),
     createPost: (env) => createPost(ctx, env),

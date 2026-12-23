@@ -77,6 +77,7 @@ export function buildStructures(B, ground, windows, sacks) {
   }
 
   function building(b) {
+    if (b.own) return; // built by the layout itself
     const [x0, z0, x1, z1] = b.r, w = WALL[b.wall], h = b.h || 2.9, trim = b.barn ? BEAM : TRIM, shutter = b.barn || b.chapel || b.flat || b.id === 'school' ? 0 : pick(SHUTTER);
     if (b.ruin) return ruin(b, w);
     for (const side of 'SNEW') {
@@ -292,7 +293,7 @@ export function buildStructures(B, ground, windows, sacks) {
   BUILDINGS.forEach(building); WALLS.forEach(run);
   for (const [t, x, z, q] of PROPS) { const y = Math.min(ground(x, z), ground(x + 0.8, z), ground(x - 0.8, z), ground(x, z + 0.8), ground(x, z - 0.8)); PROP[t](x, z, y, q); }
   revet();
-  if (DRESS) return DRESS(B, ground, { rng: R, flag, sacks });
+  if (DRESS) return DRESS(B, ground, { rng: R, flag, sacks, windows, wall, wallPiece });
   railway(); windmill();
   // Name boards.
   B.at(5.4, 0, 27.4).box('wood', -0.95, 0, -0.05, -0.83, 2.1, 0.05, TRIM).box('wood', 0.83, 0, -0.05, 0.95, 2.1, 0.05, TRIM).box('wood', -1.05, 1.45, -0.04, 1.05, 2.05, 0.04, TRIM);

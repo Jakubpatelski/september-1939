@@ -1,5 +1,5 @@
 // The battlefields. See README.md for what other parts can use.
-import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, LAYOUTS, useLayout } from './layout.js';
+import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, LAYOUTS, useLayout } from './layout.js';
 import { waterMesh } from './water.js';
 import { Terrain, cover } from './terrain.js';
 import { Builder } from './builder.js';
@@ -31,7 +31,7 @@ function build(ctx) {
 
   buildStructures(B, groundHeight, windows, sacks);
   buildTrees(B, trees, groundHeight, clumps);
-  backdrop(B, groundHeight, clumps);
+  if (!CITY) backdrop(B, groundHeight, clumps);
   const wrecks = VEHICLES.map(([id, x, z, ry, w, h, l]) => {
     const y = Math.min(...[-1, 1].flatMap((i) => [-1, 1].map((j) => groundHeight(x + (i * w) / 2, z + (j * l) / 2)))), hull = Math.min(h, 1.35);
     B.solid(x - w / 2, y - 0.2, z - l / 2, x + w / 2, y + hull, z + l / 2, 'metal', true);
@@ -42,7 +42,7 @@ function build(ctx) {
 
   for (const [a, b, c, d] of BLOCKS) B.solid(a, -5, b, c, 30, d, 'boundary').boundary = true;
 
-  const surface = (x, z) => { const [dirt, field, burnt] = cover(x, z); return dirt > 0.45 || field > 0.5 || burnt > 0.4 ? 'dirt' : 'grass'; };
+  const surface = (x, z) => { const [dirt, field, burnt, paved = 0] = cover(x, z); if (paved > 0.5) return 'stone'; return dirt > 0.45 || field > 0.5 || burnt > 0.4 ? 'dirt' : 'grass'; };
   const nav = new Nav(THREE, terrain, colliders, surface);
   const at = ([x, z]) => new V(x, groundHeight(x, z), z), both = (s) => ({ poland: s.poland.map(at), germany: s.germany.map(at) });
   const phases = Object.fromEntries(Object.entries(PHASE_SPAWNS).map(([k, s]) => [k, both(s)]));
@@ -58,6 +58,7 @@ function build(ctx) {
     }
     const gfx = ctx.gfx, tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
+    if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
     root.add(...B.meshes(mats), groundMesh(THREE, terrain, tex, gfx), ...clumpMeshes(THREE, clumps, time, gfx), sandbags(THREE, sacks, tex, gfx));
     if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
     if (WATER != null) root.add(waterMesh(THREE, WATER, time));
@@ -72,7 +73,7 @@ function build(ctx) {
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
   return {
-    name: NAME, north: NORTH, scene: SCENE, bounds: { min: -HALF + 1, max: HALF - 1 },
+    name: NAME, north: NORTH, scene: SCENE, mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
     colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
     raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b) => nav.findPath(a, b), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
@@ -109,9 +110,9 @@ function findCover(THREE, nav, low, windows, ground) {
 
 function groundMesh(THREE, terrain, tex, gfx) {
   const S = 512, span = 2 * HALF, data = new Uint8Array(S * S * 4);
-  for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const c = cover(((i + 0.5) / S) * span - HALF, ((j + 0.5) / S) * span - HALF); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = 255; }
+  for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const c = cover(((i + 0.5) / S) * span - HALF, ((j + 0.5) / S) * span - HALF); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = CITY ? (c[3] || 0) * 255 : 255; }
   const mask = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); mask.magFilter = THREE.LinearFilter; mask.minFilter = THREE.LinearMipmapLinearFilter; mask.generateMipmaps = true; mask.needsUpdate = true;
-  const m = gfx ? gfx.ground(mask, HALF) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
+  const m = gfx ? gfx.ground(mask, HALF, CITY) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
   if (!gfx) m.onBeforeCompile = (s) => {
     s.uniforms.tMask = { value: mask }; s.uniforms.tDirt = { value: tex.dirt.map }; s.uniforms.tField = { value: tex.stubble.map };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask, tDirt, tField;')
@@ -123,7 +124,7 @@ function groundMesh(THREE, terrain, tex, gfx) {
         vec3 di = texture2D(tDirt, vMapUv).rgb, fi = texture2D(tField, vMapUv * .8).rgb;
         float big = texture2D(map, wp / 61.).g * 1.1 + texture2D(tDirt, wp / 37.).g * .5;
         vec3 c = mix(gr, fi, smoothstep(.25, .75, w.g));
-        c = mix(c, di, smoothstep(.25, .7, w.r + (di.g - .35) * .5));
+        c = mix(c, di, smoothstep(.25, .7, w.r + (di.g - .35) * .5));${CITY ? '\n        c = mix(c, vec3(.33, .32, .3) * (.6 + .8 * texture2D(tDirt, vMapUv * 2.).g), max(abs(wp.x), abs(wp.y)) > 100. ? 0. : texture2D(tMask, wp / 200. + .5).a);' : ''}
         c *= mix(1., .32, w.b) * (.72 + .75 * big);
         diffuseColor.rgb *= c;`);
   };

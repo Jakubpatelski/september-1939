@@ -1,6 +1,11 @@
 // Early-morning September light: low sun, haze, broken cloud, smoke on the horizon.
 // The sky is drawn once into a cube map, so it costs nothing per frame.
-const HAZE = 0xb9b4a4;
+// A battlefield can bring its own light: map.mood, any of the keys of MORNING.
+const MORNING = {
+  sun: [0.72, 0.42, 0.32], haze: 0xb9b4a4, fog: 0.0052, sunColor: 0xffdfb0, sunLight: 3.4,
+  sky: 0xb8c8d8, ground: 0x6b5a3e, skyLight: 0.75, reflect: 0.85, // light from above and below
+  tint: [1, 1, 1], smoke: 0, // colour over the sky, and how much of it is hidden by smoke, 0 to 1
+};
 const QUALITY = {
   high: { ratio: 1.5, shadow: 2048, range: 62 },
   medium: { ratio: 1, shadow: 2048, range: 48 },
@@ -14,16 +19,16 @@ export function createEnvironment(ctx) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const sunDir = new THREE.Vector3(0.72, 0.42, 0.32).normalize();
-  const haze = new THREE.Color(HAZE);
+  const sunDir = new THREE.Vector3();
+  const haze = new THREE.Color(), tint = new THREE.Color(), smoke = { value: 0 };
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: ctx.gfx?.sky || null } },
+    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: ctx.gfx?.sky || null }, tint: { value: tint }, murk: smoke },
     defines: ctx.gfx ? { PHOTO: 1 } : {},
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: `
-      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo;
+      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo; uniform vec3 tint; uniform float murk;
       float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -43,14 +48,17 @@ export function createEnvironment(ctx) {
         float turn = fract((atan(v.z, v.x) - atan(sun.z, sun.x)) / 6.28318 + .5);
         col = textureLod(photo, vec2(turn, asin(h) / 1.5708), 0.).rgb * 6. * .85;
         #endif
+        col *= tint;
+        float bank = fbm(v.xz / (h + .3) * .9 + 9.);
+        col = mix(col, haze * (.55 + bank * .7), murk * smoothstep(.1, .75, bank + .25 - h * .25));
         col = mix(col, haze, exp(-h*9.));
         float a = atan(v.x, v.z);
         float smoke = 0.;
         for (int i=0;i<4;i++){ float k=float(i); float c0 = -.75 + k*.47 + .13*sin(k*5.);
           float w = .018 + h*.22; float x = a - c0 - h*.7 - (fbm(vec2(h*16.-k*4.,k*9.))-.5)*.14;
           smoke += exp(-x*x/(w*w)) * smoothstep(.42,.05,h) * smoothstep(-.02,.03,v.y); }
-        col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*.55);
-        col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-c*.6);
+        col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*(.55 + murk*.35));
+        col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-c*.6)*(1.-murk*.7);
         #ifdef PHOTO
         col *= 1. + (hash(gl_FragCoord.xy + v.xy * 91.) - .5) * .02; // hides steps in the smooth sky
         #endif
@@ -61,27 +69,42 @@ export function createEnvironment(ctx) {
   const skyScene = new THREE.Scene();
   skyScene.add(sky);
   const cube = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false });
-  new THREE.CubeCamera(0.1, 50, cube).update(renderer, skyScene);
+  const eye = new THREE.CubeCamera(0.1, 50, cube);
   scene.background = cube.texture;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromCubemap(cube.texture).texture;
-  scene.environmentIntensity = ctx.gfx ? 0.85 : 0.55;
-  pmrem.dispose();
-  sky.geometry.dispose();
-  skyMat.dispose();
+  scene.environmentIntensity = 1;
+  scene.fog = new THREE.FogExp2(0, 0);
 
-  scene.fog = new THREE.FogExp2(HAZE, 0.0052);
-
-  const hemi = new THREE.HemisphereLight(0xb8c8d8, 0x6b5a3e, ctx.gfx ? 0.75 : 0.55);
-  const sun = new THREE.DirectionalLight(0xffdfb0, 3.4);
+  const hemi = new THREE.HemisphereLight();
+  const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   scene.add(hemi, sun, sun.target);
 
   // Shadow map axes, used to move it in whole texels so edges do not shimmer.
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
-  const up = new THREE.Vector3().crossVectors(sunDir, right).normalize();
+  const right = new THREE.Vector3(), up = new THREE.Vector3();
+  let mood = null, reflections = null;
+
+  // Draws the sky again and sets every light. Does nothing when the light is already right.
+  function setMood(own) {
+    if (mood && mood.own === own) return;
+    mood = { ...MORNING, ...own, own };
+    sunDir.fromArray(mood.sun).normalize();
+    haze.set(mood.haze); tint.setRGB(...mood.tint); smoke.value = mood.smoke;
+    right.set(0, 1, 0).cross(sunDir).normalize();
+    up.crossVectors(sunDir, right).normalize();
+    eye.update(renderer, skyScene);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    reflections?.dispose();
+    reflections = pmrem.fromCubemap(cube.texture);
+    pmrem.dispose();
+    scene.environment = reflections.texture;
+    scene.environmentIntensity = mood.reflect * (ctx.gfx ? 1 : 0.65);
+    scene.fog.color.set(mood.haze); scene.fog.density = mood.fog;
+    hemi.color.set(mood.sky); hemi.groundColor.set(mood.ground); hemi.intensity = mood.skyLight * (ctx.gfx ? 1 : 0.73);
+    sun.color.set(mood.sunColor); sun.intensity = mood.sunLight;
+  }
+  setMood();
   const focus = new THREE.Vector3();
   let q = QUALITY.high;
   let scale = 1;
@@ -131,5 +154,5 @@ export function createEnvironment(ctx) {
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sunDir, 130);
   }
-  return { update, watch, sun, sunDir };
+  return { update, watch, setMood, sun, sunDir };
 }

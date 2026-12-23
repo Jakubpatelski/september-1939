@@ -1,0 +1,362 @@
+// Builds Warsaw: tenements with shops and yards, trams, barricades, the church and the street furniture.
+import { rng, noise } from '../util.js';
+
+const T = 0.4, FLOOR = 3.35, GROUND = 4.1;
+const TRIM = 0xc9bda4, STONE = 0xaaa294, IRON = 0x34363a, BEAM = 0x4b3a2b, BOARD = 0x7b634a, DARK = 0x14120f, GLASS = 0xffffff, PLASTER = ['facade', 4.2, false, 'plaster'], BRICK = ['brick', 2, false, 'brick'];
+const ROOMS = [0x8fa08c, 0xb99a78, 0x9a7f86, 0x7f93a3, 0xb7a35f, 0xa06a58]; // painted walls inside
+const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+// Shop boards, street names and posters share one picture. Each board is 512 x 64.
+const BOARDS = ['PIEKARNIA', 'APTEKA', 'KAWIARNIA', 'KSIĘGARNIA', 'FRYZJER', 'SKŁAD WĘGLA', 'MLECZARNIA', 'SZEWC', 'TOWARY KOLONIALNE', 'KRAWIEC', 'RESTAURACJA', 'TYTOŃ', 'ZEGARMISTRZ', 'GALANTERIA', 'PIWIARNIA', 'STOLARZ', 'RZEŹNIK', 'PRALNIA', 'CUKIERNIA', 'FOTOGRAF',
+  'DROGERIA', 'KAPELUSZE', 'MEBLE', 'RADIO', 'KINO OCHOTA', 'KWIATY', 'HERBATA KAWA', 'OBUWIE', 'WĘDLINY', 'DOM AKADEMICKI', 'CZYTELNIA', 'GOSPODA', 'TARGOWISKO', 'ZIELENIAK', 'ul. GRÓJECKA', 'ul. OPACZEWSKA', 'ul. KOPIŃSKA', 'pl. NARUTOWICZA', 'SCHRON', '9    OKĘCIE'];
+const COLOURS = [['#2d3b33', '#e8dfc4'], ['#5a1f1c', '#f0e4c8'], ['#1f2d45', '#e9e2cf'], ['#e3d9bf', '#2a2420'], ['#3a2a1e', '#dcc27a'], ['#23211f', '#d9d2c2']];
+
+export function surfaces(THREE, gfx, std, canvasTexture) {
+  const pic = (w, h, draw, o = {}) => new THREE.MeshStandardMaterial({ map: canvasTexture(THREE, w, h, draw), vertexColors: true, roughness: 0.75, ...o });
+  const signs = pic(1024, 1280, (g) => {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    BOARDS.forEach((t, i) => {
+      const x = (i % 2) * 512, y = (i >> 1) * 64, street = /^(ul|pl)\./.test(t), shelter = t === 'SCHRON', tram = t.startsWith('9');
+      const [back, ink] = street ? ['#1d3f78', '#f2f0e6'] : shelter ? ['#efece0', '#a81f1c'] : tram ? ['#15140f', '#f0e7c8'] : COLOURS[(i * 7) % 6];
+      g.fillStyle = back; g.fillRect(x, y, 512, 64); g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(x + 5, y + 5, 502, 54);
+      g.fillStyle = ink; g.font = `${street || shelter ? 'bold 44px "Arial Narrow", Arial, sans-serif' : `bold 42px ${i % 3 ? 'Georgia, serif' : 'Arial, sans-serif'}`}`; g.fillText(t, x + 256, y + 35, 470);
+    });
+  });
+  const posters = pic(1024, 512, (g) => {
+    const page = (i, back, draw) => { g.save(); g.translate(i * 256, 0); g.fillStyle = back; g.fillRect(0, 0, 256, 512); draw(); g.restore(); };
+    const text = (t, y, size, colour, face = 'Georgia, serif') => { g.fillStyle = colour; g.font = `bold ${size}px ${face}`; g.fillText(t, 128, y, 226); };
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    page(0, '#e9e2cf', () => { g.fillStyle = '#b3202c'; g.fillRect(0, 256, 256, 256); text('DO', 90, 110, '#b3202c'); text('BRONI!', 195, 72, '#b3202c'); text('WARSZAWA', 340, 42, '#f3eee0'); text('BRONI SIĘ', 400, 42, '#f3eee0'); });
+    page(1, '#dcd3ba', () => { text('OBWIESZCZENIE', 46, 32, '#1f1b17'); g.fillStyle = '#4a443b'; for (let y = 90; y < 440; y += 15) g.fillRect(24, y, y % 45 ? 208 : 130, 5); text('PREZYDENT MIASTA', 470, 20, '#1f1b17'); });
+    page(2, '#28455c', () => { g.fillStyle = '#d9a441'; g.beginPath(); g.arc(128, 200, 84, 0, 7); g.fill(); g.fillStyle = '#28455c'; g.fillRect(70, 190, 116, 100); text('KINO', 60, 62, '#f0e4c4'); text('DZIŚ', 350, 60, '#f0e4c4'); text('godz. 5, 7, 9', 430, 32, '#f0e4c4'); });
+    page(3, '#e8dfc6', () => { text('NA WYPADEK', 60, 34, '#1b1b1b'); text('NALOTU', 110, 54, '#a3241e'); text('gaś światło', 220, 30, '#1b1b1b'); text('zejdź do schronu', 270, 28, '#1b1b1b'); text('zachowaj spokój', 320, 28, '#1b1b1b'); text('O.P.L.', 430, 60, '#a3241e'); });
+  });
+  const soot = pic(128, 128, (g) => {
+    for (let i = 0; i < 90; i++) { const y = 128 - (i / 90) * 120, w = 34 + i * 0.25 + Math.sin(i * 1.7) * 8, a = 0.13 * (1 - i / 95), r = g.createRadialGradient(64, y, 0, 64, y, w); r.addColorStop(0, `rgba(10,9,8,${a})`); r.addColorStop(1, 'rgba(10,9,8,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); }
+  }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 1 });
+  return {
+    glass: new THREE.MeshStandardMaterial({ color: 0x1c2326, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.5, vertexColors: true }),
+    facade: std(gfx ? 'facade' : 'plaster'), slabs: std(gfx ? 'slabs' : 'stone'), rubble: std(gfx ? 'rubble' : 'dirt'), cobble: std(gfx ? 'cobble' : 'stone'), boards: signs, posters, soot,
+  };
+}
+
+export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, buildings, mounds, spots }) {
+  const pick = (a) => a[(R() * a.length) | 0], shade = (hex, k) => [16, 8, 0].reduce((s, b) => s | (Math.min(255, Math.max(0, ((hex >> b) & 255) * k)) << b), 0);
+  const board = (text) => { const i = BOARDS.indexOf(text); if (i < 0) return null; const u = (i % 2) / 2, v = 1 - ((i >> 1) + 1) / 20; return [[u, v], [u + 0.5, v], [u + 0.5, v + 0.05], [u, v + 0.05]]; };
+  const poster = (i) => [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
+  // Local axes on one side of a rectangle: x runs along the wall as seen from outside, z points outwards.
+  const side = (r, s, lift = 0) => {
+    const cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2;
+    return { S: [cx, lift, r[3], 0], N: [cx, lift, r[1], Math.PI], E: [r[2], lift, cz, Math.PI / 2], W: [r[0], lift, cz, -Math.PI / 2] }[s];
+  };
+  const alongX = (s) => s === 'S' || s === 'N', length = (r, s) => (alongX(s) ? r[2] - r[0] : r[3] - r[1]);
+  const flat = (mat, x0, y0, x1, y1, z, hex, uv = 4, back = 1) => B.quad(mat, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[x0 / uv, y0 / uv], [x1 / uv, y0 / uv], [x1 / uv, y1 / uv], [x0 / uv, y1 / uv]], hex, back);
+  const pictureQuad = (mat, x0, y0, x1, y1, z, uv, hex = 0xffffff) => B.quad(mat, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], uv, hex);
+
+  // ---------- walls with rows of windows ----------
+  // bays: how many floors stand in each bay, from the left. fancy: street side with mouldings and balconies.
+  function facade(b, s, y0, { fancy = true, bays = null, from = 0, mat = b.brick ? 'brick' : b.sound ? 'plaster' : 'facade' } = {}) {
+    const L = length(b.r, s), n = bays ? bays.length : Math.max(1, Math.round(L / 2.6)), w = L / n, uv = b.brick ? 2 : 4.2, hex = fancy ? b.color : shade(b.color, 0.82), trim = b.brick ? 0xb9b1a0 : shade(b.color, 1.22), top = b.floors - 1;
+    const at = () => B.at(...side(b.r, s));
+    at();
+    for (let i = 0; i < n; i++) {
+      const x0 = -L / 2 + i * w, x1 = x0 + w, levels = bays ? bays[i] - 1 : top;
+      for (let f = from; f < levels; f++) {
+        const y = y0 + f * FLOOR, ww = b.plain ? 1.5 : 1.12, wh = f === top - 1 && !b.plain ? 1.6 : 1.95, c = (x0 + x1) / 2, a = c - ww / 2, e = c + ww / 2, sill = y + 0.8, head = sill + wh, D = 0.2;
+        const charred = R() < (b.burnt || 0), broken = charred || R() < 0.3, hole = !charred && R() < 0.035 && f > 0;
+        flat(mat, x0, y, x1, sill, 0, hex, uv); flat(mat, x0, head, x1, y + FLOOR, 0, hex, uv); flat(mat, x0, sill, a, head, 0, hex, uv); flat(mat, e, sill, x1, head, 0, hex, uv);
+        // sides of the opening
+        const r = shade(trim, 0.8);
+        B.quad('plaster', [[a, sill, 0], [a, sill, -D], [a, head, -D], [a, head, 0]], UV, r); B.quad('plaster', [[e, sill, -D], [e, sill, 0], [e, head, 0], [e, head, -D]], UV, r); B.quad('plaster', [[a, sill, 0], [e, sill, 0], [e, sill, -D], [a, sill, -D]], UV, r); B.quad('plaster', [[a, head, -D], [e, head, -D], [e, head, 0], [a, head, 0]], UV, shade(r, 0.7));
+        if (broken) flat('cloth', a, sill, e, head, -D, charred ? 0x060505 : 0x15120f); else flat('glass', a, sill, e, head, -D, GLASS);
+        if (!charred) {
+          const wood = b.plain ? 0x5b5a52 : 0xb7ac95;
+          for (const [p, q, u, v] of [[a, sill, a + 0.07, head], [e - 0.07, sill, e, head], [c - 0.04, sill, c + 0.04, head], [a, sill, e, sill + 0.08], [a, head - 0.07, e, head], [a, head - 0.62, e, head - 0.55]]) if (!broken || R() < 0.75) flat('wood', p, q, u, v, -D + 0.03, wood, 2);
+          if (!broken && R() < 0.6) { const k = 0.18 + R() * 0.22, col = pick([0xb9b09a, 0xa99f8a, 0x8f7f6c]); flat('cloth', a, sill, a + ww * k, head, -D + 0.012, col); flat('cloth', e - ww * k, sill, e, head, -D + 0.012, col); }
+          // Paper strips glued across the panes against blast, as all over Warsaw that month.
+          if (!broken && R() < 0.65) for (const [p, q] of [[a + 0.07, c - 0.04], [c + 0.04, e - 0.07]]) for (const k of [0, 1]) { const t = 0.035, u0 = k ? q : p, u1 = k ? p : q, y1 = head - 0.62; B.quad('cloth', k ? [[u1, y1, -D + 0.02], [u0 - t, sill + 0.08, -D + 0.02], [u0, sill + 0.08, -D + 0.02], [u1 + t, y1, -D + 0.02]] : [[u0, sill + 0.08, -D + 0.02], [u0 + t, sill + 0.08, -D + 0.02], [u1, y1, -D + 0.02], [u1 - t, y1, -D + 0.02]], UV, 0xcfc7b2); }
+        } else pictureQuad('soot', a - 0.75, head - 0.5, e + 0.75, head + 2.4, 0.025, UV);
+        B.box('stone', a - 0.12, sill - 0.09, -0.02, e + 0.12, sill, 0.13, trim, { uv: 2, skip: 'NB' });
+        if (fancy && !b.brick && !b.plain) {
+          for (const [p, q, u, v] of [[a - 0.15, sill, a, head], [e, sill, e + 0.15, head]]) B.box('plaster', p, q, -0.01, u, v, 0.05, trim, { skip: 'NTB' });
+          B.box('plaster', a - 0.15, head, -0.01, e + 0.15, head + 0.2, 0.06, trim, { skip: 'N' });
+          if (f < 2) B.box('plaster', a - 0.26, head + 0.2, -0.01, e + 0.26, head + 0.31, 0.2, trim, { skip: 'N' });
+        }
+        if (hole) { for (let k = 0; k < 9; k++) { const q = k * 0.7, z = 0.35 + R() * 0.45; B.quad('brick', [[c + 1 * Math.cos(q) * z, sill + 1.4 + Math.sin(q) * z, 0.012], [c + Math.cos(q + 0.9) * z, sill + 1.4 + Math.sin(q + 0.9) * z, 0.012], [c, sill + 1.4, 0.014]], [[0, 0], [0.5, 0], [0.2, 0.5]], 0x9a7a68, 1, true); } }
+        if (fancy && !b.brick && !b.closed && f > 0 && f < top && (i * 5 + f * 3 + (b.r[1] | 0)) % 7 === 0 && !(bays && bays[i] - 1 <= f + 1)) balcony(c, y + 0.05);
+      }
+      if (bays) ragged(x0, x1, y0 + Math.max(levels, 0) * FLOOR, 0, -0.38);
+    }
+    if (!bays || !from) for (let f = 0; f < (bays ? 1 : top); f++) if (fancy && f < 2) B.box(b.brick ? 'brick' : 'plaster', -L / 2, y0 + f * FLOOR - 0.12, -0.02, L / 2, y0 + f * FLOOR + 0.12, 0.13, trim, { uv: 3, skip: 'N' });
+    if (!bays && fancy) { // cornice
+      const y = y0 + top * FLOOR; B.box('plaster', -L / 2 - 0.1, y - 0.5, -0.02, L / 2 + 0.1, y - 0.2, 0.18, trim, { uv: 3, skip: 'N' }).box('stone', -L / 2 - 0.3, y - 0.2, -0.3, L / 2 + 0.3, y + 0.05, 0.5, trim, { uv: 3 });
+      if (!b.brick && !b.plain) for (let x = -L / 2 + 0.4; x < L / 2; x += 0.8) B.box('plaster', x - 0.09, y - 0.45, 0.1, x + 0.09, y - 0.2, 0.42, trim, { skip: 'NT' });
+    }
+    B.home();
+  }
+  function balcony(c, y) {
+    B.box('stone', c - 1.05, y, -0.02, c + 1.05, y + 0.12, 0.95, STONE, { uv: 2, skip: 'N' });
+    for (const x of [-0.8, 0.72]) B.box('metal', c + x, y - 0.4, 0, c + x + 0.08, y, 0.55, IRON);
+    B.box('metal', c - 1.05, y + 1, 0.9, c + 1.05, y + 1.05, 0.95, IRON); for (const x of [-1.05, 1]) B.box('metal', c + x, y + 1, 0, c + x + 0.05, y + 1.05, 0.95, IRON);
+    for (let k = 0; k <= 12; k++) flat('metal', c - 1.03 + k * 0.17, y + 0.12, c - 1.01 + k * 0.17, y + 1, 0.92, IRON);
+  }
+  // Bricks sticking out along a torn edge.
+  function ragged(x0, x1, y, z1, z0) {
+    for (let x = x0; x < x1; x += 0.34) { const h = R() * R() * 0.95 + 0.06; B.box('brick', x, y - 0.05, z0, Math.min(x1, x + 0.34), y + h, z1, shade(0xb99c8c, 0.7 + R() * 0.45), { uv: 2, skip: 'B' }); }
+  }
+
+  // ---------- one tenement ----------
+  function tenement(b) {
+    const [x0, z0, x1, z1] = b.r, h = b.h || GROUND, top = h + (b.floors - 1) * FLOOR, backSide = { W: 'E', E: 'W', S: 'N', N: 'S' }[b.front], shown = b.front + (b.faces || ''), base = b.brick ? BRICK : PLASTER;
+    if (b.closed) closedGround(b, h); else openGround(b, h, base, backSide);
+    for (const s of 'NSEW') { // blank party walls
+      if (shown.includes(s) || (!b.closed && s === backSide)) continue;
+      if (b.cut) continue;
+      B.at(...side(b.r, s)); const L = length(b.r, s); flat('brick', -L / 2, h, L / 2, top, 0, 0x8f8078, 2.4); B.home();
+    }
+    if (b.cut) return broken(b, h, backSide);
+    if (b.floors > 1) { for (const s of new Set([...shown, ...(b.closed ? '' : backSide)])) facade(b, s, h, { fancy: s !== backSide || b.brick }); B.solid(x0, h, z0, x1, top, z1, base[3]); }
+    else { for (const s of shown) { B.at(...side(b.r, s)); const L = length(b.r, s); B.box('stone', -L / 2 - 0.2, h - 0.12, -0.2, L / 2 + 0.2, h + 0.12, 0.25, 0xa39a8a, { uv: 3 }); } B.home(); }
+    roof(b, top);
+  }
+  function roof(b, top) {
+    const [x0, z0, x1, z1] = b.r;
+    if (b.floors < 2) { // low house: hipped tiles
+      const y = top + 0.1, rise = 2.3, o = 0.4, k = Math.min(x1 - x0, z1 - z0) / 2, along = x1 - x0 > z1 - z0, c = [[x0 - o, y, z1 + o], [x1 + o, y, z1 + o], [x1 + o, y, z0 - o], [x0 - o, y, z0 - o]], m = (z0 + z1) / 2, n = (x0 + x1) / 2, P = along ? [x0 + k, y + rise, m] : [n, y + rise, z1 - k], Q = along ? [x1 - k, y + rise, m] : [n, y + rise, z0 + k], u = [[0, 0], [4, 0], [3, 2], [1, 2]];
+      const f = (...p) => B.quad('tile', p, u, 0xd8c8bd, 1, p.length === 3);
+      if (along) { f(c[0], c[1], Q, P); f(c[2], c[3], P, Q); f(c[1], c[2], Q); f(c[3], c[0], P); } else { f(c[1], c[2], Q, P); f(c[3], c[0], P, Q); f(c[0], c[1], P); f(c[2], c[3], Q); }
+      B.box('brick', n - 0.4, y + 0.8, m - 0.4, n + 0.4, y + rise + 0.9, m + 0.4, 0xffffff, { uv: 2 }); B.solid(x0, top, z0, x1, top + 0.9, z1, 'brick'); return;
+    }
+    B.box('metal', x0, top - 0.1, z0, x1, top + 0.06, z1, 0x4d4a46, { uv: 3, skip: 'NSEWB' });
+    for (let i = 0; i < 3; i++) { const x = x0 + 1.5 + R() * (x1 - x0 - 3), z = z0 + 1.5 + R() * (z1 - z0 - 3); B.box('brick', x - 0.35, top, z - 0.75, x + 0.35, top + 1.3 + R(), z + 0.75, 0xcbb8ae, { uv: 2, skip: 'B' }); }
+  }
+  // Ground floor nobody can enter: rolled-down shutters, doors and boards.
+  function closedGround(b, h) {
+    for (const s of new Set([b.front, ...(b.faces || '')])) {
+      B.at(...side(b.r, s)); const L = length(b.r, s), n = Math.max(1, Math.round(L / 3.6)), w = L / n, m = b.brick ? 'brick' : 'facade';
+      flat(m, -L / 2, 0, L / 2, h, 0, shade(b.color, 0.84), b.brick ? 2 : 4.2, 0.7); B.box('stone', -L / 2, 0, -0.02, L / 2, 0.5, 0.1, STONE, { uv: 2.4, skip: 'NB', shade: 0.7 });
+      for (let i = 0; i < n; i++) {
+        const c = -L / 2 + (i + 0.5) * w, door = i % 3 === 1, a = c - (door ? 0.75 : 1.05), e = c + (door ? 0.75 : 1.05), y = door ? 0 : 0.85, k = b.h ? 2.4 : 2.9;
+        B.box('wood', a - 0.12, y, 0, e + 0.12, k + 0.12, 0.08, shade(TRIM, 0.7), { uv: 2, skip: 'N' }); if (door || R() < 0.6) B.box('wood', a, y, 0.02, e, k, 0.1, door ? 0x4a3527 : pick([0x5e5a4d, 0x47544c, 0x6b5442]), { uv: 0.9, skip: 'N' }); else flat('cloth', a, y, e, k, 0.1, 0x0f0d0b);
+        if (!door && !b.h && R() < 0.5) { const t = board(pick(BOARDS.slice(0, 28))); pictureQuad('boards', a - 0.2, k + 0.2, e + 0.2, k + 0.52, 0.12, t); }
+      }
+    }
+    B.home(); B.solid(b.r[0], 0, b.r[1], b.r[2], h, b.r[3], b.brick ? 'brick' : 'plaster');
+  }
+
+  // Ground floor with two shops, back rooms and sometimes a passage to the yard.
+  function openGround(b, h, base, backSide) {
+    const [x0, z0, x1, z1] = b.r, ax = alongX(b.front), a0 = ax ? x0 : z0, a1 = ax ? x1 : z1, d0 = ax ? z0 : x0, d1 = ax ? z1 : x1, mid = Math.floor((a0 + a1) / 2) + 0.5, gate = b.gate, look = { color: shade(b.color, b.brick ? 1 : 0.86) }, tall = !b.h;
+    const cell = (v) => Math.floor(v) + 0.5, left = [a0 + T, gate ? mid - 1.8 : mid - 0.15], right = [gate ? mid + 1.8 : mid + 0.15, a1 - T], units = [left, right];
+    const open = { [b.front]: [], [backSide]: [] }, P = (a, d) => (ax ? [a, d] : [d, a]);
+    const box = (mat, a, y, d, a2, y2, d2, hex, o) => { const p = P(a, d), q = P(a2, d2); B.box(mat, Math.min(p[0], q[0]), y, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y2, Math.max(p[1], q[1]), hex, o); };
+    const solid = (a, y, d, a2, y2, d2, m, low) => { const p = P(a, d), q = P(a2, d2); B.solid(p[0], y, p[1], q[0], y2, q[1], m, low); };
+    const piece = (a, d, a2, d2, y, y2, hex) => { const p = P(a, d), q = P(a2, d2); wallPiece(['plaster', 3.4, false, 'plaster'], hex, Math.min(p[0], q[0]), y, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y2, Math.max(p[1], q[1])); };
+    const front = open[b.front], back = open[backSide], inner = b.front === 'S' || b.front === 'E' ? -1 : 1, df = inner < 0 ? d1 : d0, db = inner < 0 ? d0 : d1; // df street side, db yard side
+    units.forEach(([u0, u1], i) => {
+      const door = cell(i ? u1 - 1.2 : u0 + 1.2), win = i ? (u0 + door - 0.8) / 2 : (door + 0.8 + u1) / 2, ww = Math.min(2.4, (i ? door - 0.8 - u0 : u1 - door - 0.8) - 0.5);
+      front.push({ c: door, w: 1.6, y0: 0, y1: 2.5 }); if (ww > 0.8) front.push({ c: win, w: ww, y0: 0.95, y1: tall ? 2.9 : 2.2 });
+      const exit = cell(i ? u0 + 1.2 : u1 - 1.2); if (!gate || i) back.push({ c: exit, w: 1.6, y0: 0, y1: 2.3 }); back.push({ c: i ? u1 - 1.4 : u0 + 1.4, w: 1.1, y0: 1, y1: 2.2 });
+    });
+    if (gate) { front.push({ c: mid, w: 3, y0: 0, y1: 3.2 }); back.push({ c: mid, w: 3, y0: 0, y1: 3.2 }); }
+    for (const s of 'NSEW') {
+      const along = alongX(s), p0 = along ? x0 : z0 + T, p1 = along ? x1 : z1 - T, line = { S: z1, N: z0, E: x1, W: x0 }[s], list = open[s] || [];
+      if (!open[s] && (b.faces || '').includes(s)) for (let i = 0, n = Math.floor((p1 - p0) / 3.4); i < n; i++) list.push({ c: p0 + ((i + 0.5) * (p1 - p0)) / n, w: 1.2, y0: 1, y1: tall ? 2.7 : 2.1 });
+      wall(look, base, s, p0, p1, line, h, list, shade(TRIM, 0.85));
+    }
+    const floorBox = (mat, hex, y, y2, o) => B.box(mat, x0 + T, y, z0 + T, x1 - T, y2, z1 - T, hex, { uv: 2.2, ...o });
+    floorBox('wood', 0x8a7258, -0.05, 0.1, { uv: 1.6, skip: 'BNSEW' }); B.solid(x0 + T, -0.5, z0 + T, x1 - T, 0.1, z1 - T, 'wood');
+    floorBox('plaster', 0x8d8474, h - 0.02, h, { skip: 'TNSEW' }); B.solid(x0, h, z0, x1, h + 0.2, z1, 'plaster');
+    for (let a = a0 + 1.4; a < a1 - 0.8; a += 2.1) box('wood', a - 0.11, h - 0.24, d0 + T, a + 0.11, h, d1 - T, 0x3c2f24, { uv: 2, skip: 'T' });
+    // walls inside
+    const split = df + inner * 6.5, tint = ROOMS[(b.r[0] + b.r[1] + 200) % 6 | 0] ?? ROOMS[0];
+    if (gate) for (const q of [mid - 1.8, mid + 1.5]) { // passage walls, each with a door into the shop
+      const c = cell(df + inner * 3.2), lo = Math.min(df, db) + T, hi = Math.max(df, db) - T, k = cell(db - inner * 2.4);
+      const cuts = [c, k].sort((m, n) => m - n); let at = lo; for (const m of cuts) { piece(q, at, q + 0.3, m - 0.8, 0, h, shade(tint, 0.9)); piece(q, m - 0.8, q + 0.3, m + 0.8, 2.3, h, shade(tint, 0.9)); at = m + 0.8; } piece(q, at, q + 0.3, hi, 0, h, shade(tint, 0.9));
+    } else { const c = cell(db - inner * 2.6), lo = Math.min(df, db) + T, hi = Math.max(df, db) - T; piece(mid - 0.15, lo, mid + 0.15, c - 0.8, 0, h, tint); piece(mid - 0.15, c - 0.8, mid + 0.15, c + 0.8, 2.3, h, tint); piece(mid - 0.15, c + 0.8, mid + 0.15, hi, 0, h, tint); }
+    units.forEach(([u0, u1], i) => {
+      const c = cell((u0 + u1) / 2 + (i ? 1 : -0.6)), d = [split - 0.12, split + 0.12]; piece(u0, d[0], c - 0.8, d[1], 0, h, tint); piece(c - 0.8, d[0], c + 0.8, d[1], 2.3, h, tint); piece(c + 0.8, d[0], u1, d[1], 0, h, tint);
+      furnish(i ? u1 : u0, i ? -1 : 1, u0, u1, split, i);
+    });
+    function furnish(wallAt, dir, u0, u1, sp, i) {
+      // Counter in the shop, shelves behind it, a table and a stove in the back room. Doorways stay clear.
+      const cc = i ? u0 + 1.5 : u1 - 1.5, c0 = cc - 0.95, c1 = cc + 0.95, k = sp - inner * 2.5; box('wood', c0, 0.1, k - 0.3, c1, 1.12, k + 0.3, 0x5f442e, { uv: 1.4, skip: 'B' }); box('wood', c0 - 0.05, 1.12, k - 0.36, c1 + 0.05, 1.18, k + 0.36, 0x83684c, { uv: 1.4 }); solid(c0, 0, k - 0.32, c1, 1.18, k + 0.32, 'wood', true);
+      if (u1 - u0 > 5) {
+        const s0 = i ? u0 + 0.1 : u1 - 1.7, q = sp - inner * 0.45; box('wood', s0, 0.1, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 0x4c382a, { uv: 1.6 }); solid(s0, 0, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 'wood');
+        for (let y = 0.45; y < 2.2; y += 0.45) for (let a = s0 + 0.12; a < s0 + 1.45; a += 0.2) if (R() < 0.7) box('cloth', a, y, q - inner * 0.23, a + 0.13, y + 0.12 + R() * 0.2, q - inner * 0.36, pick([0xa33a2c, 0x35506b, 0xc9b98c, 0x5b6b45, 0xd9d2bf]));
+      }
+      const t = i ? u1 - 1.5 : u0 + 1.5, m = db - inner * 2.6; box('wood', t - 0.65, 0.82, m - 0.42, t + 0.65, 0.88, m + 0.42, BOARD, { uv: 1.2 }); for (const [p, q] of [[-0.58, -0.35], [0.5, -0.35], [-0.58, 0.27], [0.5, 0.27]]) box('wood', t + p, 0.1, m + q, t + p + 0.08, 0.82, m + q + 0.08, BEAM); solid(t - 0.65, 0, m - 0.42, t + 0.65, 0.88, m + 0.42, 'wood', true);
+      const g = i ? u1 - 0.95 : u0 + 0.05; box('plaster', g, 0.1, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 0xb9b8a6, { uv: 1.1, shade: 0.7 }); solid(g, 0, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 'plaster');
+    }
+    // boards, lamps and posters on the street side
+    B.at(...side(b.r, b.front)); const L = a1 - a0, flip = { S: 1, W: 1, N: -1, E: -1 }[b.front], centre = (a0 + a1) / 2;
+    units.forEach(([u0, u1], i) => {
+      const c = ((u0 + u1) / 2 - centre) * flip, w = Math.min(2.6, (u1 - u0) / 2 - 0.1), y = tall ? 3.12 : 2.62, t = board(b.shops?.[i]);
+      if (t) { B.box('wood', c - w - 0.06, y - 0.05, 0, c + w + 0.06, y + 0.63, 0.08, 0x3d2f24, { uv: 2, skip: 'N' }); pictureQuad('boards', c - w, y, c + w, y + 0.58, 0.095, t); }
+    });
+    B.box('stone', -L / 2, 0, -0.02, L / 2, 0.02, 0.02, STONE, { skip: 'NB' });
+    if (tall) for (const x of [-L / 2 + 0.55, L / 2 - 0.55]) if (R() < 0.75) pictureQuad('posters', x - 0.38, 1.1, x + 0.38, 2.5, 0.03, poster((R() * 4) | 0), 0xd8d2c4);
+    B.home();
+  }
+
+  // Upper floors torn open: each bay keeps its own number of floors at the front and at the back.
+  function broken(b, h, backSide) {
+    const [x0, z0, x1, z1] = b.r, F = b.front, ax = alongX(F), n = b.cut.length, L = length(b.r, F), w = L / n, depth = ax ? z1 - z0 : x1 - x0;
+    facade({ ...b }, F, h, { bays: b.cut }); facade({ ...b }, backSide, h, { bays: [...b.back].reverse(), fancy: false, mat: 'brick' });
+    const world = (a, d) => { const [ox, , oz, ry] = side(b.r, F), c = Math.cos(ry), s = Math.sin(ry); return [ox + a * c + d * s, oz - a * s + d * c]; };
+    const solid = (a, y, d, a2, y2, d2) => { const p = world(a, d), q = world(a2, d2); B.solid(p[0], y, p[1], q[0], y2, q[1], 'brick'); };
+    B.at(...side(b.r, F));
+    for (let i = 0; i < n; i++) {
+      const a0 = -L / 2 + i * w, a1 = a0 + w, cut = b.cut[i] - 1, full = Math.max(cut, b.back[i] - 1);
+      if (cut > 0) solid(a0, h, 0, a1, h + cut * FLOOR, -depth);
+      for (let f = 0; f <= full; f++) { // floors and the painted back walls of the rooms, now open to the street
+        const y = h + f * FLOOR, reach = f > cut ? depth * (0.45 + noise(i * 3.1 + b.r[0], f * 2.7) * 0.4) : depth, room = ROOMS[(i * 2 + f * 3 + (b.r[1] & 7)) % 6], z = f < cut ? 0 : -depth + (f === cut ? depth : reach);
+        if (f < cut) continue;
+        B.box('wood', a0, y - 0.16, -depth + 0.02, a1, y + 0.02, z - 0.05, f === cut ? 0x5d4c3c : 0x6f5a45, { uv: 2, turn: true });
+        for (let k = a0 + 0.3; k < a1; k += 0.62) B.box('wood', k, y - 0.34, -depth + 0.1, k + 0.14, y - 0.16, z + (R() - 0.35) * 0.9, 0x46382b, { uv: 2, skip: 'T' });
+        solid(a0, y - 0.3, -depth, a1, y + 0.02, z - 0.05);
+        if (f < full) {
+          flat('plaster', a0, y, a1, y + FLOOR - 0.16, -depth + 0.4, room, 3); flat('wood', (a0 + a1) / 2 - 0.45, y + 0.02, (a0 + a1) / 2 + 0.45, y + 2.1, -depth + 0.42, 0x59402d, 1.2);
+          solid(a0, y, -depth, a1, y + FLOOR, -depth + 0.4);
+          const p = -depth * (0.55 - R() * 0.15); // side wall between flats, seen from both sides
+          B.box('plaster', a0 - 0.08, y, -depth + 0.4, a0 + 0.08, y + FLOOR - 0.2 - R() * 0.8, p, shade(room, 0.9), { uv: 3 });
+          if (R() < 0.6) B.box('wood', a0 + 0.4, y, -depth + 0.45, a0 + 1.35, y + 1.7, -depth + 0.95, 0x5a3f2c, { uv: 1.2 }); if (R() < 0.5) B.box('cloth', a1 - 1.4, y, -depth + 0.6, a1 - 0.2, y + 0.55, -depth + 2.4, 0xa49a88);
+        }
+      }
+      // party wall towards a taller neighbour
+      for (const [m, at] of [[b.cut[i + 1], a1], [b.cut[i - 1], a0]]) if (m > b.cut[i]) for (let f = b.cut[i] - 1; f < m - 1; f++) { const y = h + f * FLOOR; B.box('plaster', at - 0.06, y, -depth * 0.5, at + 0.06, y + FLOOR, -0.05, ROOMS[(i + f * 5) % 6], { uv: 3 }); }
+    }
+    const end = b.brick ? 'brick' : 'facade', dull = shade(b.color, 0.78);
+    for (const s of 'NSEW') if (s !== F && s !== backSide) { // the two ends
+      const near = world(-L / 2, 0), sidePos = side(b.r, s), isLeft = Math.hypot(near[0] - sidePos[0], near[1] - sidePos[2]) < depth * 0.6, i = isLeft ? 0 : n - 1, up = Math.max(b.cut[i], 1), rear = b.back[i];
+      B.at(...sidePos); const D = depth, toBack = (isLeft ? -1 : 1); // the yard is on this side of the end wall
+      flat(end, -D / 2, h, D / 2, h + (up - 1) * FLOOR, 0, dull, 4.2); for (let f = up - 1; f < rear - 1; f++) { const k = D * (0.75 - (f - up + 1) * 0.2), a = toBack > 0 ? D / 2 - k : -D / 2, y = h + f * FLOOR; B.box('brick', a, y, -0.35, a + k, y + FLOOR, 0, 0x8f8078, { uv: 2.4 }); ragged(a, a + k, y + FLOOR, 0, -0.35); }
+    }
+    B.home();
+    for (let i = 0; i < 9; i++) { const [px, pz] = world(-L / 2 + R() * L, -1 - R() * 5), y = h + 0.6 + R() * 1.4; B.at(px, y, pz, R() * 6, (R() - 0.5) * 0.9).box('wood', -0.1, -0.1, -2.2, 0.1, 0.1, 2.2, 0x2f2620); } B.home();
+  }
+
+  // ---------- rubble, pavements and tracks ----------
+  function rubble() {
+    for (const [cx, cz, w, d, h] of mounds) {
+      const n = Math.round(w * d * h * 3.2) + 24;
+      for (let i = 0; i < n; i++) {
+        const a = R() * 6.283, q = Math.sqrt(R()) * 1.15, x = cx + Math.cos(a) * w * q, z = cz + Math.sin(a) * d * q, s = 0.07 + R() * R() * 0.3, y = ground(x, z); if (buildings.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) continue;
+        B.at(x, y + s * 0.25, z, R() * 6, R() - 0.5, R() - 0.5); if (R() < 0.75) B.box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xd6bfb2, 0.7 + R() * 0.5), { uv: 1 }); else B.box('facade', -s * 1.5, -s * 0.4, -s, s * 1.5, s * 0.4, s, 0xb9ab97, { uv: 2 });
+      }
+      for (let i = 0; i < 5; i++) { const x = cx + (R() - 0.5) * w, z = cz + (R() - 0.5) * d; B.at(x, ground(x, z) + 0.3, z, R() * 6, (R() - 0.5) * 0.9).box('wood', -0.09, -0.09, -1.8, 0.09, 0.09, 1.8, shade(0x584433, 0.6 + R() * 0.6), { uv: 2 }); }
+    }
+    for (let i = 0; i < 420; i++) { const x = (R() - 0.5) * 118, z = -98 + R() * 150, s = 0.05 + R() * 0.12; if (buildings.some(({ r }) => x > r[0] - 0.2 && x < r[2] + 0.2 && z > r[1] - 0.2 && z < r[3] + 0.2)) continue; B.at(x, ground(x, z) + (Math.abs(x) > 7.5 ? 0.12 : 0) + s * 0.3, z, R() * 6, R()).box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xcdb6a8, 0.7 + R() * 0.5), { uv: 1 }); }
+    B.home();
+  }
+  function pavement(x0, z0, x1, z1) {
+    B.box('slabs', x0, 0, z0, x1, 0.14, z1, 0xffffff, { uv: 3, skip: 'BNSEW' });
+    for (const [a, b, c, d] of [[x0 - 0.16, z0 - 0.16, x1 + 0.16, z0], [x0 - 0.16, z1, x1 + 0.16, z1 + 0.16], [x0 - 0.16, z0, x0, z1], [x1, z0, x1 + 0.16, z1]]) B.box('stone', a, -0.1, b, c, 0.15, d, 0xc4beb1, { uv: 1.8, skip: 'B' });
+    B.solid(x0 - 0.16, -0.5, z0 - 0.16, x1 + 0.16, 0.14, z1 + 0.16, 'stone');
+  }
+  function tracks() {
+    for (const c of [-1.9, 1.9]) for (const s of [-0.76, 0.76]) for (let z = -76; z < 150; z += 1.25) {
+      const x = c + s, a = ground(x, z) + 0.02, b = ground(x, z + 1.25) + 0.02; if (Math.abs(a - 0.02) > 0.3 && z < 60) continue;
+      B.quad('metal', [[x - 0.035, a, z + 0], [x - 0.035, b, z + 1.25], [x + 0.035, b, z + 1.25], [x + 0.035, a, z]], [[0, 0], [0, 1], [0.1, 1], [0.1, 0]], 0xb9b4ac);
+      B.quad('metal', [[x + 0.045, a - 0.008, z], [x + 0.045, b - 0.008, z + 1.25], [x + 0.095, b - 0.008, z + 1.25], [x + 0.095, a - 0.008, z]], [[0, 0], [0, 1], [0.1, 1], [0.1, 0]], 0x1b1917);
+    }
+    // span wires between the houses and the trolley wire below them, down in places
+    const wire = (p, q, sag, seg = 6) => { for (let i = 0; i < seg; i++) { const f = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t - 4 * sag * t * (1 - t), p[2] + (q[2] - p[2]) * t], a = f(i / seg), b = f((i + 1) / seg), up = (v) => [v[0], v[1] + 0.022, v[2]]; B.quad('metal', [a, b, up(b), up(a)], UV, 0x151515); B.quad('metal', [b, a, up(a), up(b)], UV, 0x151515); } };
+    const zs = [27, 13, -17, -31]; for (const z of zs) wire([-11, 7.2, z], [11, 7.2, z], 0.7);
+    for (const c of [-1.9, 1.9]) { wire([c, 6.5, 13], [c, 6.5, -17], 0.3, 8); wire([c, 6.5, -17], [c, 6.5, -31], 0.15); } wire([1.9, 6.5, 13], [3.1, 0.3, 24], 1.2, 9); wire([-1.9, 6.5, 13], [-1.9, 6.5, 27], 0.15); wire([-1.9, 6.5, -31], [-5, 0.2, -41], 0.8, 8);
+  }
+
+  // Red and cream Warsaw tram, 9.6 m long. o.over lays it on its side.
+  function tram(x, z, ry, o = {}) {
+    const y = ground(x, z), rz = o.over ? -1.5708 : o.tilt || 0, lift = o.over ? 1.1 : 0, red = o.burnt ? 0x2b2320 : 0x8e2b22, cream = o.burnt ? 0x3a332c : 0xc9b98f, at = () => B.at(x, y + lift, z, ry, 0, rz), L = 4.8, W = 1.1; at();
+    if (o.over) B.m.multiply(new B.THREE.Matrix4().makeTranslation(-0.0, -1.6, 0));
+    B.box('paint', -W, 0.55, -L + 0.9, W, 1.55, L - 0.9, red, { uv: 2 }).box('paint', -W, 2.5, -L + 0.9, W, 2.85, L - 0.9, cream).box('paint', -W * 0.95, 2.85, -L, W * 0.95, 3, L, 0x6d675b).box('paint', -W * 0.6, 3, -L + 1.2, W * 0.6, 3.25, L - 1.2, 0x6d675b).box('metal', -0.9, 0.35, -L + 0.3, 0.9, 0.55, L - 0.3, 0x22201d);
+    for (const s of [-1, 1]) {
+      const n = 6; for (let i = 0; i <= n; i++) { const q = -L + 0.9 + (i * (2 * L - 1.8)) / n; B.box('paint', s * W - 0.05, 1.55, q - 0.07, s * W + 0.05, 2.5, q + 0.07, cream); }
+      for (let i = 0; i < n; i++) { const q0 = -L + 0.97 + (i * (2 * L - 1.8)) / n, q1 = q0 + (2 * L - 1.8) / n - 0.14, whole = !o.burnt && R() < 0.35; const p = [[s * (W - 0.03), 1.55, q1], [s * (W - 0.03), 1.55, q0], [s * (W - 0.03), 2.5, q0], [s * (W - 0.03), 2.5, q1]]; if (s < 0) p.reverse(); B.quad(whole ? 'glass' : 'cloth', p, UV, whole ? GLASS : 0x0b0a09); }
+      B.box('paint', -W, 0.55, s * L - 0.06, W, 1.45, s * L + 0.06, red).box('paint', -W, 2.5, s * L - 0.06, W, 2.9, s * L + 0.06, cream); for (const e of [-W, -0.35, 0.27, W - 0.08]) B.box('paint', e, 1.45, s * L - 0.05, e + 0.08, 2.5, s * L + 0.05, cream);
+      B.box('metal', -W, 0.5, s * (L - 0.45) - 0.5, W, 0.58, s * (L - 0.45) + 0.5, 0x2c2925).cyl('metal', 0, 1.05, s > 0 ? L + 0.04 : -L - 0.12, 0.13, 0.13, 0.08, 0xb9b39a, { axis: 'z', seg: 12 });
+      const v = board('9    OKĘCIE'), z1 = s * (L + 0.075), q = [[-0.7 * s, 2.55, z1], [0.7 * s, 2.55, z1], [0.7 * s, 2.82, z1], [-0.7 * s, 2.82, z1]]; if (!o.burnt) B.quad('boards', q, v);
+      for (const e of [-1.35, 1.35]) B.cyl('metal', s * 0.76 - 0.05, 0.42, e, 0.42, 0.42, 0.1, 0x2d2a27, { axis: 'x', seg: 14 });
+    }
+    for (const e of [-3.1, 0, 3.1]) B.box('metal', -0.62, 0.22, e - 0.5, 0.62, 0.5, e + 0.5, 0x383430); for (const x of [-0.8, 0.8]) B.box('metal', x - 0.05, 0.28, -L + 0.4, x + 0.05, 0.42, L - 0.4, 0x4a3c32); for (const e of [-1.35, 1.35]) B.cyl('metal', -0.8, 0.42, e, 0.07, 0.07, 1.6, 0x4a3c32, { axis: 'x', seg: 8 });
+    B.home(); const turned = Math.abs(Math.sin(ry)) > 0.7, hx = turned ? L : o.over ? 1.6 : W, hz = turned ? (o.over ? 1.6 : W) : L; B.solid(x - hx, y, z - hz, x + hx, y + (o.over ? 2.2 : 3.1), z + hz, 'metal');
+  }
+
+  // A heap of whatever was at hand: paving stones, furniture, barrels and sacks. Runs along x.
+  function barricade(x0, x1, z, deep = 1) {
+    for (let x = x0; x < x1 - 0.4;) {
+      const kind = R(), w = Math.min(x1 - x, 1 + R() * 0.9), m = x + w / 2, y = ground(m, z), h = 1 + R() * 0.25, wood = pick([0x5a4030, 0x6e5138, 0x4b3a30, 0x7d6549]);
+      if (kind < 0.42) { for (let l = 0; l < 6; l++) for (let a = 0.12; a < w; a += 0.2) for (let d = -0.62 + l * 0.09; d < 0.62 - l * 0.09; d += 0.21) if (l === 5 || Math.abs(d) > 0.38 - l * 0.09 || a < 0.2 || a > w - 0.2) B.at(x + a + (R() - 0.5) * 0.05, y + 0.09 + l * 0.175, z + d * deep, R() * 3, (R() - 0.5) * 0.5).box('cobble', -0.1, -0.09, -0.1, 0.1, 0.09, 0.1, shade(0xf2ede2, 0.75 + R() * 0.5), { uv: 1.4, skip: 'B' }); }
+      else if (kind < 0.6) { B.at(m, y, z, (R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.12).box('wood', -w / 2, 0, -0.4, w / 2, h, 0.4, wood, { uv: 1.3 }).box('wood', -w / 2 - 0.05, h, -0.45, w / 2 + 0.05, h + 0.06, 0.45, shade(wood, 1.2), { uv: 1.3 }); for (const q of [0.3, 0.62]) B.box('wood', -w / 2 + 0.08, h * q - 0.12, 0.4, w / 2 - 0.08, h * q + 0.12, 0.44, shade(wood, 1.25), { uv: 0.8 }); }
+      else if (kind < 0.76) { for (const a of w > 1.4 ? [-0.38, 0.38] : [0]) B.at(m + a, y, z + (R() - 0.5) * 0.3).cyl('wood', 0, 0, 0, 0.3, 0.36, 0.5, 0x6b5139, { seg: 12, uv: 0.7 }).cyl('wood', 0, 0.5, 0, 0.36, 0.3, 0.5, 0x6b5139, { seg: 12, uv: 0.7 }).cyl('metal', 0, 0.3, 0, 0.352, 0.352, 0.06, IRON, { seg: 12, caps: false }).cyl('metal', 0, 0.68, 0, 0.352, 0.352, 0.06, IRON, { seg: 12, caps: false }); }
+      else { for (let i = 0; i < 5; i++) B.at(m + (R() - 0.5) * 0.3, y + 0.12 + i * 0.2, z + (R() - 0.5) * 0.3, (R() - 0.5) * 0.5, (R() - 0.5) * 0.25, (R() - 0.5) * 0.2).box('wood', -w / 2 - 0.2, -0.07, -0.4, w / 2 + 0.2, 0.07, 0.4, shade(wood, 0.7 + R() * 0.6), { uv: 1.5, turn: true }); }
+      if (R() < 0.4) B.at(m, y + 0.5, z - 0.7, (R() - 0.5) * 0.6, 0.5).box('wood', -0.42, -0.6, -0.03, 0.42, 1, 0.03, pick([0x8c8470, 0x5d6b5f, 0x6b4a36]), { uv: 1.2 });
+      if (R() < 0.35) B.at(m, y + h, z, R() * 3, 1.1, R()).box('wood', -0.03, -0.1, -0.03, 0.03, 0.9, 0.03, BEAM).box('wood', 0.34, -0.1, -0.03, 0.4, 0.9, 0.03, BEAM).box('wood', -0.03, 0.35, -0.03, 0.4, 0.4, 0.4, BEAM);
+      B.home(); B.solid(x, y - 0.2, z - 0.6 * deep, x + w, y + 1.08, z + 0.6 * deep, kind < 0.42 ? 'stone' : 'wood', true); x += w;
+    }
+  }
+
+  // ---------- street furniture ----------
+  function lamp(x, z, dir) {
+    const y = ground(x, z); B.cyl('metal', x, y, z, 0.13, 0.1, 0.9, IRON, { seg: 10 }).cyl('metal', x, y + 0.9, z, 0.07, 0.045, 5.2, IRON, { seg: 8 });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 3.1416, b = ((i + 1) / 8) * 3.1416, P = (t) => [x + dir * (0.55 - Math.cos(t) * 0.55), y + 6.1 + Math.sin(t) * 0.75, z], p = P(a), q = P(b); B.at((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, z, 0, 0, Math.atan2(q[1] - p[1], q[0] - p[0])).box('metal', -0.17, -0.025, -0.025, 0.17, 0.025, 0.025, IRON); } B.home();
+    B.cyl('metal', x + dir * 1.1, y + 5.75, z, 0.24, 0.08, 0.35, IRON, { seg: 10 }).cyl('glass', x + dir * 1.1, y + 5.55, z, 0.12, 0.2, 0.2, GLASS, { seg: 10 }); B.solid(x - 0.13, y, z - 0.13, x + 0.13, y + 6, z + 0.13, 'metal');
+  }
+  function column(x, z) { // advertising column
+    const y = ground(x, z), n = 12, r = 0.62; B.cyl('plaster', x, y, z, r + 0.08, r + 0.08, 0.4, 0x8f8878, { seg: 16 }).cyl('plaster', x, y + 0.4, z, r, r, 2.6, 0xb9b09c, { seg: 16 }).cyl('metal', x, y + 3, z, r + 0.16, r + 0.1, 0.18, 0x46524a, { seg: 16 }).cyl('metal', x, y + 3.18, z, r + 0.05, 0.06, 0.6, 0x46524a, { seg: 16 });
+    for (let i = 0; i < 6; i++) { const u = poster(i % 4), y0 = y + (i % 2 ? 0.75 : 1.0); for (let k = 0; k < 2; k++) { const a = ((i * 2 + k) / n) * 6.283, b = ((i * 2 + k + 1) / n) * 6.283, R2 = r + 0.05, m = u[0][0] + k / 8; B.quad('posters', [[x + Math.sin(a) * R2, y0, z + Math.cos(a) * R2], [x + Math.sin(b) * R2, y0, z + Math.cos(b) * R2], [x + Math.sin(b) * R2, y0 + 1.5, z + Math.cos(b) * R2], [x + Math.sin(a) * R2, y0 + 1.5, z + Math.cos(a) * R2]], [[m, 0], [m + 0.125, 0], [m + 0.125, 1], [m, 1]], 0xd8d2c4); } }
+    B.solid(x - 0.6, y, z - 0.6, x + 0.6, y + 3.2, z + 0.6, 'plaster');
+  }
+  function bench(x, z, ry) { const y = ground(x, z); B.at(x, y, z, ry); for (const q of [-0.18, 0, 0.18]) B.box('wood', -0.9, 0.44, q - 0.07, 0.9, 0.49, q + 0.07, 0x5f6b52, { turn: true }); for (const q of [0.62, 0.82]) B.box('wood', -0.9, q, -0.3, 0.9, q + 0.13, -0.26, 0x5f6b52, { turn: true }); for (const e of [-0.75, 0.7]) B.box('metal', e, 0, -0.28, e + 0.06, 0.95, -0.22, IRON).box('metal', e, 0, 0.16, e + 0.06, 0.44, 0.22, IRON); B.home(); const t = Math.abs(Math.sin(ry)) > 0.7; B.solid(x - (t ? 0.3 : 0.9), y, z - (t ? 0.9 : 0.3), x + (t ? 0.3 : 0.9), y + 0.95, z + (t ? 0.9 : 0.3), 'wood', true); }
+  function stall(x, z, colour) { // market stall with an awning
+    const y = ground(x, z); for (const [a, c] of [[-1.4, -0.9], [1.32, -0.9], [-1.4, 0.82], [1.32, 0.82]]) B.box('wood', x + a, y, z + c, x + a + 0.08, y + 2.3 + (c < 0 ? 0.35 : 0), z + c + 0.08, BEAM);
+    B.box('wood', x - 1.4, y, z - 0.45, x + 1.4, y + 0.95, z + 0.45, BOARD, { uv: 1.4 }).box('wood', x - 1.5, y + 0.95, z - 0.6, x + 1.5, y + 1.02, z + 0.6, shade(BOARD, 1.2), { uv: 1.4 }); B.solid(x - 1.45, y - 0.2, z - 0.5, x + 1.45, y + 1.02, z + 0.5, 'wood', true);
+    for (let i = 0; i < 6; i++) { const a = x - 1.6 + i * 0.533, q = [[a, y + 2.25, z + 1.15], [a + 0.533, y + 2.25, z + 1.15], [a + 0.533, y + 2.75, z - 1], [a, y + 2.75, z - 1]], c = i % 2 ? 0xc6bda6 : colour; if (R() < 0.12) continue; B.quad('cloth', q, UV, c); B.quad('cloth', [q[1], q[0], q[3], q[2]], UV, shade(c, 0.7)); }
+    for (let i = 0; i < 4; i++) { const a = x - 1.1 + i * 0.7, col = pick([0x9b4a2c, 0x7d8c45, 0xb48a3c, 0x8c3b34]); B.box('wood', a - 0.26, y + 1.02, z - 0.3, a + 0.26, y + 1.2, z + 0.3, 0x937650, { uv: 1 }); if (R() < 0.7) for (let k = 0; k < 6; k++) B.box('cloth', a - 0.2 + (k % 3) * 0.14, y + 1.2, z - 0.18 + (k > 2 ? 0.2 : 0), a - 0.09 + (k % 3) * 0.14, y + 1.3, z - 0.06 + (k > 2 ? 0.2 : 0), col); }
+  }
+  function yardWall(x0, x1, z, gate) { // brick wall between two houses with a carriage gate
+    for (const [a, c] of [[x0, gate - 1.6], [gate + 1.6, x1]]) { B.box('brick', a, 0, z - 0.2, c, 2.7, z + 0.2, 0xcdb9ae, { uv: 2, shade: 0.7, skip: 'B' }).box('stone', a, 2.7, z - 0.28, c, 2.82, z + 0.28, STONE, { uv: 2 }); B.solid(a, 0, z - 0.2, c, 2.8, z + 0.2, 'brick'); }
+    for (const x of [gate - 1.6, gate + 1.6]) B.box('brick', x - 0.32, 0, z - 0.32, x + 0.32, 3.2, z + 0.32, 0xe0d0c5, { uv: 2, skip: 'B' }).box('stone', x - 0.4, 3.2, z - 0.4, x + 0.4, 3.4, z + 0.4, STONE);
+  }
+  function shelter(x, z) { // cellar door with the shelter sign, set in the wall at |x| = 38
+    const s = x > 0 ? 1 : -1, w = s * 38; B.at(w - s * 0.02, 0, z, -s * Math.PI / 2); flat('cloth', -0.7, 0, 0.7, 1.95, 0.06, 0x040303); B.box('stone', -0.95, 0, 0, -0.7, 2.15, 0.25, STONE).box('stone', 0.7, 0, 0, 0.95, 2.15, 0.25, STONE).box('stone', -0.95, 1.95, 0, 0.95, 2.2, 0.3, STONE); B.box('wood', -1.5, 0.05, 0.05, -0.75, 1.9, 0.11, 0x54463a, { uv: 1 });
+    pictureQuad('boards', -1.1, 2.3, 1.1, 2.62, 0.06, board('SCHRON')); B.home();
+  }
+
+  // St James's Church: brick, with a broad unfinished tower, as it stood in 1939.
+  function church() {
+    const wall2 = (x0, z0, x1, z1, y0, y1) => { B.box('brick', x0, y0, z0, x1, y1, z1, 0xd8bfb2, { uv: 2.4, skip: 'B', shade: y0 ? 1 : 0.75 }); B.solid(x0, y0, z0, x1, y1, z1, 'brick'); };
+    wall2(-11.5, -104, 11.5, -85, 0, 13); wall2(-5.2, -93, 5.2, -83.2, 0, 31); wall2(-8, -90, -5.2, -84, 0, 19); wall2(5.2, -90, 8, -84, 0, 19);
+    for (const [y, o] of [[8.5, 0.18], [17, 0.15], [25, 0.15], [30.4, 0.35]]) B.box('stone', -5.2 - o, y, -93 - o, 5.2 + o, y + 0.35, -83.2 + o, 0xb9ae9d, { uv: 2.4 });
+    for (const s of [-1, 1]) for (const x of [4.4]) B.box('brick', s * x - 0.8, 0, -83.3, s * x + 0.8, 24, -82.7, 0xcfb4a6, { uv: 2.4, skip: 'BN' });
+    const arch = (c, y, w, h2, z, mat, hex, d = 0.05) => { const r = w / 2, n = 10; B.quad(mat, [[c - r, y, z + d], [c + r, y, z + d], [c + r, y + h2 - r, z + d], [c - r, y + h2 - r, z + d]], UV, hex); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI; B.quad(mat, [[c, y + h2 - r, z + d], [c + Math.cos(a) * r, y + h2 - r + Math.sin(a) * r, z + d], [c + Math.cos(b) * r, y + h2 - r + Math.sin(b) * r, z + d]], [[0.5, 0], [1, 0], [0, 1]], hex, 1, true); } };
+    const z = -83.2; arch(0, 0, 4.8, 6.6, z, 'stone', 0xb9ae9d, 0.02); arch(0, 0, 3.9, 6, z, 'brick', 0x8d6f62, 0.04); arch(0, 0, 3, 5.2, z, 'wood', 0x3f2c20, 0.06); B.box('metal', -0.04, 0, z + 0.05, 0.04, 4.6, z + 0.1, 0x191613);
+    for (const x of [-2.6, 0, 2.6]) { arch(x, 10, 1.5, 5.6, z, 'stone', 0xb9ae9d, 0.02); arch(x, 10.2, 1.1, 5.1, z, 'cloth', 0x0e0c0b, 0.04); arch(x, 19, 1.5, 4.8, z, 'stone', 0xb9ae9d, 0.02); arch(x, 19.2, 1.1, 4.3, z, 'cloth', 0x0a0908, 0.04); }
+    for (const x of [-9.8, 9.8]) arch(x, 3, 1.4, 6, -85, 'glass', GLASS, 0.03);
+    B.box('metal', -0.09, 31, -88, 0.09, 35, -87.8, 0x2a2825).box('metal', -0.9, 33.4, -88, 0.9, 33.6, -87.8, 0x2a2825);
+    B.quad('tile', [[-12, 12.6, -84.7], [0, 20, -84.7], [0, 20, -104], [-12, 12.6, -104]].reverse(), [[0, 0], [5, 0], [5, 5], [0, 5]], 0x9a8d86); B.quad('tile', [[12, 12.6, -84.7], [0, 20, -84.7], [0, 20, -104], [12, 12.6, -104]], [[0, 0], [5, 0], [5, 5], [0, 5]], 0x9a8d86); B.quad('brick', [[-11.5, 13, -85], [11.5, 13, -85], [0, 20, -85]], [[0, 0], [9, 0], [4.5, 3]], 0xd8bfb2, 1, true);
+    for (let i = 0; i < 4; i++) { const o = 3 - i * 0.6; B.box('stone', -3 - o * 0.5, 0, -83.2, 3 + o * 0.5, 0.15 * (i + 1), -83 + o, 0xb3aa9b, { uv: 2, skip: 'B' }); B.solid(-3 - o * 0.5, -0.2, -83.2, 3 + o * 0.5, 0.15 * (i + 1), -83 + o, 'stone'); }
+  }
+
+  // ---------- put it together ----------
+  for (const b of buildings) b.church ? church() : tenement(b);
+  for (const s of [-1, 1]) {
+    const P = (a, b, c, d) => (s > 0 ? pavement(a, b, c, d) : pavement(-c, b, -a, d));
+    P(7.6, 0, 11, 31.5); P(7.6, -40.5, 11, -13); P(11.2, 30, 50, 32); P(11.2, -14, 50, -12.2); P(11.2, -1.8, 50, 0); P(50, 0, 51.6, 30); P(50, -40, 51.6, -14); P(58.6, -100, 60, 31); P(36, -78, 38, -45); P(50, -78, 51.6, -45); P(27, -84, 50, -82.2);
+    for (const z of [26, 10, -17, -36]) lamp(s * 8.1, z, -s); for (const z of [-48, -74]) lamp(s * 34, z, -s); for (const z of [20, -25, -60]) lamp(s * 58.9, z, -s); lamp(s * 9, 60, -s);
+    yardWall(s > 0 ? 23 : -38, s > 0 ? 38 : -23, -0.4, s * 32.5); yardWall(s > 0 ? 23 : -38, s > 0 ? 38 : -23, -39.6, s * 28.5); bench(s * 9, -60, s * Math.PI / 2); bench(s * 9, -70, s * Math.PI / 2); bench(s * 20, -47.2, Math.PI);
+  }
+  tracks(); rubble();
+  barricade(-7.8, -3.2, 46.2); barricade(-0.6, 7.6, 46.2); barricade(17, 26, 40.6, 0.9); barricade(-22, -14, 40.8, 0.9); barricade(-58, -56.4, 41.5); barricade(56.4, 58.6, 41.5); // Opaczewska
+  tram(-2.6, 2.6, Math.PI / 2 + 0.06, { over: true }); barricade(3, 7.4, 3, 0.9); barricade(12, 19, -11.6, 0.8); barricade(-19, -12, -11.6, 0.8); // Kopinska
+  tram(1.9, -26, 0, { burnt: true }); tram(-20, -76.5, Math.PI / 2, {}); tram(-1.9, -53, 0, { tilt: 0.02 }); tram(1.9, 88, 0.02, { burnt: true, tilt: 0.1 }); // the trams of the Ochota depot
+  barricade(-7.6, -2.5, -45.4, 0.9); barricade(1, 7, -46.4, 0.9); barricade(-27, -23.6, -81.6, 0.8); barricade(23.4, 27, -81.6, 0.8);
+  column(9.4, 33.2); column(-9.4, -12.7); column(-31, -46.5); column(33.5, -58);
+  for (const [x, z] of [[-31, 61], [-36, 61], [-41, 61], [-31, 67], [-36.5, 67], [-42, 67.5], [-31, 72.5], [-37, 73], [-46, 63], [-46.5, 71]]) stall(x, z, pick([0x7d3a30, 0x3f5a4c, 0x4a5a72]));
+  for (const [x, z] of spots.filter((p) => p[0] === 'cellar').map((p) => [p[1], p[2]])) shelter(x, z);
+  for (const [x, z, ry, t] of [[10.97, 28.6, -Math.PI / 2, 'ul. GRÓJECKA'], [12.6, 30.03, 0, 'ul. OPACZEWSKA'], [-12.6, -13.97, 0, 'ul. KOPIŃSKA'], [10.97, -38.6, -Math.PI / 2, 'ul. GRÓJECKA'], [37.97, -46.5, -Math.PI / 2, 'pl. NARUTOWICZA'], [-37.97, -46.5, Math.PI / 2, 'pl. NARUTOWICZA'], [-10.97, -15.4, Math.PI / 2, 'ul. GRÓJECKA']]) { B.at(x, 3.85, z, ry); pictureQuad('boards', -0.95, -0.12, 0.95, 0.12, 0.09, board(t)); B.home(); }
+  flag(-22.4, 5.6, -13.9); flag(39.5, 5.6, 30.1);
+  // A low skyline beyond the last houses, dark against the smoke.
+  const far = rng(77); for (let i = 0; i < 46; i++) { const a = -Math.PI + (i / 46) * Math.PI * 2 + far() * 0.1, d = 165 + far() * 60, x = Math.sin(a) * d, z = Math.cos(a) * d, w = 9 + far() * 14, h = 14 + far() * 12; if (z > 30) continue; B.box('facade', x - w / 2, -2, z - 7, x + w / 2, h, z + 7, shade(0x9a8d7e, 0.7 + far() * 0.4), { uv: 5, skip: 'B' }); }
+}

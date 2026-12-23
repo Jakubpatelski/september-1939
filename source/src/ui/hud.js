@@ -82,7 +82,7 @@ export function createHud(ctx, art) {
     if (isMe(shooter)) { spread = Math.min(1, spread + 0.45); if (!GRENADES.has(weaponId)) stats.shots++; }
   });
   on('weapon:hit', ({ shooter, target, killed, explosion }) => {
-    if (!isMe(shooter) || !target || isMe(target)) return;
+    if (!isMe(shooter) || !target || isMe(target) || target.side === 'civilian') return; // no hit mark for hurting a civilian
     if (!explosion) stats.hits++;
     seen.set(target, now());
     if (killed || hitLife <= 0.2) strike(killed);
@@ -100,9 +100,10 @@ export function createHud(ctx, art) {
   });
   on('actor:killed', ({ actor, by, headshot }) => {
     const mine = isMe(by) && !isMe(actor);
-    if (mine && !isOwn(actor)) { stats.kills++; if (headshot) stats.headshots++; }
+    const civilian = actor?.side === 'civilian';
+    if (mine && !isOwn(actor) && !civilian) { stats.kills++; if (headshot) stats.headshots++; }
     const weapon = lastWeapon.get(by);
-    const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : 'foe', nameOf(a));
+    const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : a?.side === 'civilian' ? '' : 'foe', nameOf(a));
     const src = weapon && by && art.gun(weapon);
     const how = src ? Object.assign(el('img'), { src, alt: weaponName(weapon) }) : el('small', '', by ? (weapon ? weaponName(weapon) : 'killed') : 'died');
     const row = el('p', mine || isMe(actor) ? 'me' : '', ...(by ? [who(by), how, who(actor)] : [who(actor), how]), headshot ? el('small', '', 'Headshot') : null);

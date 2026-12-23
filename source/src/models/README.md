@@ -27,3 +27,4 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left). Origin = what the hand holds, forearm along +Z.
 - Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
 - Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.
+- `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.

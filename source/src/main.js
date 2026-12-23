@@ -14,11 +14,12 @@ const PARTS = {
   map: () => import('./map/index.js'),
   weapons: () => import('./weapons/index.js'),
   ai: () => import('./ai/index.js'),
+  civilians: () => import('./civilians/index.js'),
   missions: () => import('./missions/index.js'),
   ui: () => import('./ui/index.js'),
   intro: () => import('./intro/index.js'),
 };
-const UPDATE_ORDER = ['map', 'weapons', 'ai', 'missions', 'models', 'fx'];
+const UPDATE_ORDER = ['map', 'weapons', 'ai', 'civilians', 'missions', 'models', 'fx'];
 
 const query = new URLSearchParams(location.search);
 const bootText = document.getElementById('boot-text');
@@ -135,6 +136,7 @@ function wireFlow(ctx, guard) {
   events.on('game:start', ({ side = 'poland', difficulty = 'normal', battle = 'mokra' }) => {
     ctx.battle = battle;
     if (ctx.map?.use && ctx.map.id !== battle) guard('map', () => ctx.map.use(battle));
+    guard('light', () => ctx.environment?.setMood(ctx.map?.mood));
     ctx.side = player.side = side;
     ctx.difficulty = difficulty;
     input.clear();
@@ -143,6 +145,7 @@ function wireFlow(ctx, guard) {
     ctx.state = 'playing';
     player.spawn();
     if (ctx.missions?.start) guard('missions', () => ctx.missions.start(side, difficulty));
+    guard('civilians', () => ctx.civilians?.begin());
     input.lock();
   });
   events.on('game:pause', () => {

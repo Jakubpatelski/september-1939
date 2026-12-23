@@ -175,7 +175,7 @@ export function arm(b, s, K, skin, lo, side, bare) {
   b.raw(part(lo ? 'sleeve_lo' : 'sleeve'), K.tunic, o);
   if (lo) { const v0 = b.pos.length / 3; hand(b, s < 0 ? 7 : 10, s * SX, s, skin); b.move(TO_BIND, v0); return; }
   b.raw(part('hand'), { ...skin, c: skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
-  if (bare) return;
+  if (bare || side === 'civilian') return;
   // shoulder strap
   ribbon(b, [[s * 1.62, 1.452], [s * 1.60, 1.470], [s * 1.57, 1.485], [s * 1.55, 1.492]], 0.044, 0.003, side === 'germany' ? K.collar : K.tunic, 0.007, 8, () => [[chest, 1]]);
 }
@@ -183,9 +183,11 @@ export function arm(b, s, K, skin, lo, side, bare) {
 function leg(b, s, K, side, lo) {
   const x = s * HX, [th, sh, ft] = s < 0 ? [11, 12, 13] : [14, 15, 16], seg = lo ? 8 : 18, ger = side === 'germany';
   const w = (_, y) => y > 0.7 ? two(th, 0, sm(0.88, 0.99, y) * 0.6) : y > 0.4 ? two(sh, th, sm(KY - 0.05, KY + 0.05, y)) : two(ft, sh, sm(0.075, 0.12, y));
-  b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
+  if (!K.skirt) b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
   const zc = HZ + 0.008;
-  if (ger) b.add(loft((lo ? [[0.37, 0.062, 0.068], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.375, 0.057, 0.064], [0.372, 0.0635, 0.0705], [0.33, 0.063, 0.071], [0.26, 0.060, 0.068], [0.2, 0.053, 0.059], [0.15, 0.048, 0.054], [0.11, 0.046, 0.056], [0.07, 0.045, 0.060]]).map(([y, a, c]) => [y, a, c, x, zc]), seg), K.boot, { w });
+  if (K.skirt) b.add(loft([[0.62, 0.066, 0.072, x, HZ], [0.48, 0.052, 0.058, x, zc], [0.40, 0.052, 0.060, x, zc], [0.32, 0.050, 0.060, x, zc], [0.2, 0.036, 0.042, x, zc], [0.10, 0.031, 0.037, x, zc], [0.06, 0.034, 0.045, x, zc]], seg), K.stocking, { w });
+  else if (side === 'civilian') b.add(loft([[0.50, 0.074, 0.082, x, zc], [0.36, 0.070, 0.080, x, zc], [0.2, 0.067, 0.078, x, zc], [0.085, 0.068, 0.082, x, zc + 0.004], [0.075, 0.060, 0.074, x, zc + 0.004]], seg), K.trousers, { w });
+  else if (ger) b.add(loft((lo ? [[0.37, 0.062, 0.068], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.375, 0.057, 0.064], [0.372, 0.0635, 0.0705], [0.33, 0.063, 0.071], [0.26, 0.060, 0.068], [0.2, 0.053, 0.059], [0.15, 0.048, 0.054], [0.11, 0.046, 0.056], [0.07, 0.045, 0.060]]).map(([y, a, c]) => [y, a, c, x, zc]), seg), K.boot, { w });
   else {
     const rings = []; const n = lo ? 3 : 26; for (let i = 0; i <= n; i++) { const t = i / n, y = 0.405 - t * 0.265, cal = 0.047 + 0.0155 * Math.sin(Math.min(1, (1 - t) * 1.25) * Math.PI * 0.62), r = lo ? 0 : (i % 3 === 0 ? 0.0022 : i % 3 === 1 ? 0.0008 : -0.0012); rings.push([y, cal + r, cal * 1.12 + r, x, zc]); }
     b.add(loft(rings, seg), K.wrap, { w }); b.add(loft([[0.165, 0.044, 0.051, x, zc], [0.12, 0.045, 0.055, x, zc], [0.07, 0.045, 0.060, x, zc]], seg), K.boot, { w });
@@ -193,7 +195,7 @@ function leg(b, s, K, side, lo) {
   // foot along -Z
   b.add(loft([[0.082, 0.024, 0.030, x, 0.045, 2.2], [0.072, 0.034, 0.042, x, 0.052, 2.3], [0.02, 0.040, 0.050, x, 0.062, 2.3], [-0.05, 0.042, 0.043, x, 0.055, 2.3], [-0.11, 0.047, 0.034, x, 0.046, 2.4], [-0.16, 0.044, 0.029, x, 0.042, 2.4], [-0.19, 0.030, 0.020, x, 0.036, 2.2]], lo ? 7 : 16, 'z'), K.boot, { w: ft });
   b.add(loft([[0.086, 0.028, 0.009, x, 0.010, 3], [0.03, 0.041, 0.010, x, 0.010, 3], [-0.04, 0.040, 0.008, x, 0.012, 3], [-0.11, 0.050, 0.008, x, 0.010, 3], [-0.17, 0.046, 0.008, x, 0.010, 3], [-0.198, 0.028, 0.008, x, 0.011, 3]], lo ? 7 : 14, 'z'), mat(0x14110f, 0.9), { w: ft });
-  if (!lo && !ger) for (let i = 0; i < 4; i++) b.add(cylX(0.0022, 0.045, 5), mat(0x1a1310, 0.8), { p: [x, 0.094 - i * 0.0045, -0.050 - i * 0.018], r: [0, i % 2 ? 0.25 : -0.25, 0], w: ft });
+  if (!lo && !ger && !K.skirt) for (let i = 0; i < 4; i++) b.add(cylX(0.0022, 0.045, 5), mat(0x1a1310, 0.8), { p: [x, 0.094 - i * 0.0045, -0.050 - i * 0.018], r: [0, i % 2 ? 0.25 : -0.25, 0], w: ft });
   b.move(TO_BIND, v0);
 }
 
@@ -285,9 +287,70 @@ function torso(b, side, K, v, lo) {
   }
 }
 
+// ---- civilians ----
+// 0 a man in a jacket and flat cap, 1 a woman with a headscarf, 2 an old man, bareheaded, 3 a woman with her hair up.
+const TWEED = (c) => mat(c, 0.95, 0, C);
+const CIVIL = [
+  { tunic: TWEED(0x4a4139), trousers: TWEED(0x35332f), shirt: TWEED(0xb9b2a0), hat: TWEED(0x3d3a36) },
+  { tunic: TWEED(0x5a3a3c), skirt: TWEED(0x3a3d46), scarf: TWEED(0x9a8f7c), stocking: mat(0x7d6352, 0.8, 0, C), shirt: TWEED(0xc7beaa) },
+  { tunic: TWEED(0x54534e), trousers: TWEED(0x40372e), shirt: TWEED(0xc9c3b4), hair: mat(0x9b968c, 0.95) },
+  { tunic: TWEED(0x34464a), skirt: TWEED(0x34464a), stocking: mat(0x6f5748, 0.8, 0, C), shirt: TWEED(0xcfc5b0), hair: mat(0x3a261a, 0.8), bun: true },
+].map((k) => ({ boot: mat(0x2a1d16, 0.5, 0, L), collar: k.tunic, metal: mat(0x2c2622, 0.6), ...k }));
+
+// Cloth or hair round the head, open at the face. open(y) = half the width of the opening, as an angle; gap = how far off the skull.
+function wrap(b, m, ys, open, gap, lo) {
+  const n = lo ? 12 : 30, pos = [], idx = [];
+  for (const y of ys) { const [w, f, k] = skull(Math.max(-0.117, Math.min(0.117, y))), o = open(y), g = gap(y); for (let i = 0; i <= n; i++) { const a = o + (Math.PI * 2 - 2 * o) * (i / n), c = -Math.cos(a); pos.push(Math.sin(a) * (w + g), y + 1.655, c * ((c < 0 ? f : k) + g) - 0.018); } }
+  for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1; idx.push(a, a + 1, c, a + 1, c + 1, c, a, c, a + 1, a + 1, c, c + 1); }
+  const half = pos.length / 3, g = new THREE.BufferGeometry(); // two sides: the second copy of the points keeps its own normals
+  const front = [], back = []; for (let i = 0; i < idx.length; i += 12) { front.push(...idx.slice(i, i + 6)); back.push(...idx.slice(i + 6, i + 12).map((q) => q + half)); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...pos, ...pos], 3)); g.setIndex([...front, ...back]); g.computeVertexNormals();
+  b.add(g, m, { w: (x, y) => two(3, 4, sm(1.52, 1.58, y)) });
+}
+
+function clothes(b, K, lo) {
+  b.raw(part(lo ? 'torso_lo' : 'torso'), K.tunic);
+  if (lo) b.add(loft([[1.475, 0.075, 0.070, 0, 0.01], [1.525, 0.066, 0.066, 0, 0.012]], 10), K.collar, { w: 3 });
+  else {
+    b.add(loft([[1.47, 0.066, 0.066, 0, 0.010], [1.535, 0.0605, 0.062, 0, 0.010]], 20), K.shirt, { w: 3 }); collar(b, K);
+    for (let i = 0; i < 4; i++) mount(b, ball(0.008, 8, 5), K.metal, angleAt(0.012, 0.98 + i * 0.12), 0.98 + i * 0.12, 0.003);
+  }
+  if (!K.skirt) return;
+  // The skirt hangs from the hips; each side follows its own leg.
+  const w = (x, y) => { const r = sm(-0.09, 0.09, x), k = sm(0.95, 0.74, y), low = sm(0.56, 0.40, y) * 0.55; return [[0, 1 - k], [11, k * (1 - r) * (1 - low)], [14, k * r * (1 - low)], [r > 0.5 ? 15 : 12, k * low]]; };
+  const rings = [[0.98, 0.150, 0.118], [0.92, 0.172, 0.140], [0.84, 0.186, 0.156], [0.74, 0.196, 0.166], [0.64, 0.206, 0.176], [0.54, 0.216, 0.186], [0.44, 0.226, 0.196], [0.40, 0.229, 0.199]];
+  b.add(loft(rings.map(([y, a, c]) => [y, a, c, 0, HZ, 2.3]), lo ? 12 : 40, 'y', lo ? undefined : (an, y) => 1 + Math.sin(an * 11) * 0.035 * sm(0.9, 0.45, y)), K.skirt, { w });
+}
+
+function headwear(b, K, lo) {
+  if (K.hat) { // flat cap
+    b.add(loft([[1.700, 0.082, 0.100, 0, -0.012], [1.716, 0.092, 0.112, 0, -0.016], [1.752, 0.108, 0.128, 0, -0.018], [1.772, 0.102, 0.118, 0, -0.018], [1.786, 0.070, 0.080, 0, -0.014]], lo ? 10 : 28), K.hat, { w: 4 });
+    b.add(loft([[-0.165, 0.030, 0.004, 0, 1.704], [-0.150, 0.058, 0.005, 0, 1.708], [-0.120, 0.074, 0.006, 0, 1.714], [-0.080, 0.078, 0.006, 0, 1.720]], lo ? 6 : 18, 'z'), K.hat, { w: 4 });
+  }
+  const crown = [0.117, 0.112, 0.10, 0.085, 0.068];
+  if (K.scarf) {
+    wrap(b, K.scarf, [...crown, 0.05, 0.03, 0, -0.03, -0.06, -0.085, -0.105, -0.13], (y) => (y > 0.075 ? 0 : 0.95 * sm(0.075, 0.04, y) * (1 - 0.55 * sm(-0.05, -0.12, y))), (y) => 0.013 + 0.010 * sm(-0.02, -0.12, y), lo);
+    if (!lo) { b.add(ball(0.018, 10, 7), K.scarf, { p: [0, 1.532, -0.092], s: [1.3, 0.9, 0.8], w: 3 }); for (const s of [-1, 1]) b.add(loft([[1.53, 0.010, 0.006, s * 0.008, -0.094], [1.46, 0.022, 0.005, s * 0.028, -0.112]], 8), K.scarf, { w: 3 }); }
+  }
+  if (K.hair) {
+    wrap(b, K.hair, [...crown, 0.05, 0.03, 0.01, -0.02, -0.05, K.bun ? -0.07 : -0.06], (y) => (y > 0.082 ? 0 : (0.75 + 0.75 * sm(0.06, 0, y)) * sm(0.082, 0.06, y)), (y) => (K.bun ? 0.014 : 0.006) * sm(-0.08, -0.03, y) + 0.001, lo);
+    if (K.bun) b.add(ball(0.042, lo ? 8 : 16, lo ? 6 : 12), K.hair, { p: [0, 1.665, 0.108], s: [1.15, 0.95, 0.75], w: 4 });
+  }
+}
+
+function civilianGeometry(v, lo) {
+  const K = CIVIL[v % 4], b = new Builder(), vox = lo ? 0.03 : 0.013, face = [0, 2, 1, 2][v % 4], skin = skinFor(face);
+  clothes(b, K, lo); head(b, 'civilian', face, lo); headwear(b, K, lo); for (const s of [-1, 1]) leg(b, s, K, 'civilian', lo);
+  b.bake(vox, 0.9);
+  for (const s of [-1, 1]) { arm(b, s, K, skin, lo, 'civilian'); b.bake(vox, 0.7); }
+  return b.build();
+}
+
 const cache = {};
 export function soldierGeometry(side, v, lo) {
   const key = side + v + (lo ? 'lo' : 'hi'); if (cache[key]) return cache[key];
+  const done = (g) => { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1.5), new THREE.Vector3(1, 2, 1.5)); return (cache[key] = g); };
+  if (side === 'civilian') return done(civilianGeometry(v, lo));
   const K = KIT[side], b = new Builder(), vox = lo ? 0.03 : 0.013;
   const shade = [1, 0.9, 1.08][v % 3], K2 = { ...K, tunic: { ...K.tunic, c: K.tunic.c.clone().multiplyScalar(shade) }, trousers: { ...K.trousers, c: K.trousers.c.clone().multiplyScalar(2 - shade) } };
   if (side === 'poland') K2.collar = K2.tunic;
@@ -295,8 +358,7 @@ export function soldierGeometry(side, v, lo) {
   b.bake(vox, 0.9);
   const skin = mat([0xc89878, 0xbd8a68, 0xd0a384][v % 3], 0.62, 0, KIND.skin);
   for (const s of [-1, 1]) { arm(b, s, K2, skin, lo, side); b.bake(vox, 0.7); }
-  const g = b.build(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1.5), new THREE.Vector3(1, 2, 1.5));
-  return (cache[key] = g);
+  return done(b.build());
 }
 export const skinFor = v => mat([0xc89878, 0xbd8a68, 0xd0a384][v % 3], 0.62, 0, KIND.skin);
 export const kitFor = side => KIT[side];

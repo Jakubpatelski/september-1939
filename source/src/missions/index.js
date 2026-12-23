@@ -4,12 +4,13 @@
 // zones[front] and Poland can only retake zones[front - 1].
 import { MOKRA } from './mokra.js';
 import { WESTERPLATTE } from './westerplatte.js';
+import { WARSAW } from './warsaw.js';
 import { FINALE } from './finale.js';
 import { createEvents } from './events.js';
 import * as C from './config.js';
 
 // In the order they are played: winning one leads to the next.
-const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE };
+const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW };
 const ORDER = Object.keys(BATTLES);
 const battleOf = (id) => BATTLES[id] || MOKRA;
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
@@ -21,7 +22,7 @@ const FALLBACK_ZONES = [
 
 export function create(ctx) {
   let m = null; // state of the running mission
-  const scripted = createEvents(ctx); // shelling, dive bombers, the burning train
+  const scripted = createEvents(ctx); // shelling, dive bombers, the burning train, tanks
 
   // ---------- setup ----------
 
@@ -59,6 +60,7 @@ export function create(ctx) {
       wave: -1, waveSpawned: 0, waveKilled: 0, lull: defend ? cfg.waves[0].lull || C.FIRST_CONTACT : 0,
       reserve: defend ? 0 : cfg.reserve,
       counter: null,
+      civilians: { all: 0, you: 0 },
     };
 
     if (defend) {
@@ -78,6 +80,7 @@ export function create(ctx) {
     refreshActive();
     const b = battle.briefings[side];
     say(b.title, `${b.place}. ${b.date}.`, 'info');
+    scripted.light();
     prelude(defend ? battle.waves[0].before : battle.opening);
     if (battle.startForward) ctx.player?.spawn?.(); // now that the zones exist, this picks a point near the front
     m.objectives.forEach(emitObjective);
@@ -142,7 +145,7 @@ export function create(ctx) {
   function end(won, key) {
     if (m.ended) return;
     m.ended = true;
-    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history, ...(won ? onward() : {}) });
+    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history, ...(ctx.map?.civilians ? { civilians: m.civilians } : {}), ...(won ? onward() : {}) });
   }
 
   // ---------- soldiers ----------
@@ -401,8 +404,20 @@ export function create(ctx) {
 
   // ---------- losses ----------
 
-  function onKilled({ actor } = {}) {
+  // Killing a civilian never helps: it costs a man, and doing it again and again ends the battle.
+  function civilianKilled(by) {
+    m.civilians.all++;
+    if (by !== ctx.player) return;
+    const n = ++m.civilians.you;
+    m.tickets = Math.max(1, m.tickets - 1);
+    if (n >= C.CIVILIAN_LIMIT) return end(false, 'civilians');
+    const left = C.CIVILIAN_LIMIT - n;
+    say('You killed a civilian', `They were unarmed. ${left === 1 ? 'One more' : `${left} more`} and you will be relieved of duty.`, 'bad');
+  }
+
+  function onKilled({ actor, by } = {}) {
     if (!m || m.ended || !actor) return;
+    if (actor.side === 'civilian') return civilianKilled(by);
     const isPlayer = actor === ctx.player;
     if (isPlayer) {
       if (m.clock - m.lastPlayerDeath < 1) return;

@@ -10,7 +10,7 @@ export function createBallistics(ctx) {
   const UP = new THREE.Vector3(0, 1, 0);
 
   function targets() {
-    const list = ctx.ai?.actors ? ctx.ai.actors.slice() : [];
+    const list = (ctx.ai?.actors || []).concat(ctx.bystanders || []); // bystanders: civilians, and tanks in scripted scenes
     if (ctx.player && !list.includes(ctx.player)) list.push(ctx.player);
     return list;
   }
@@ -127,7 +127,7 @@ export function createBallistics(ctx) {
   function nearest(side, origin, dir, maxDist, reach) {
     let best = null;
     for (const a of targets()) {
-      if (!a.alive || a.side === side || a.armored || a === ctx.player) continue;
+      if (!a.alive || a.side === side || a.side === 'civilian' || a.armored || a === ctx.player) continue;
       const mid = oa.copy(a.position).sub(origin); mid.y += a.crouching ? 0.7 : 1.1;
       const along = mid.dot(dir);
       if (along < 3 || along > maxDist || mid.addScaledVector(dir, -along).length() > 1.3 + reach(along)) continue;
@@ -162,6 +162,7 @@ export function createBallistics(ctx) {
     let dist = blocked ? blocked.distance : MAX_RANGE, hit = null, target = null;
     for (const a of targets()) {
       if (!a.alive || a === shooter || (shooter && a.side === shooter.side)) continue;
+      if (a.side === 'civilian' && shooter?.position && a.position.distanceToSquared(shooter.position) < 1.4) continue; // shoulder to shoulder: he fires past them
       const h = hitActor(a, origin, dir);
       if (h && h.t < dist) { dist = h.t; hit = h; target = a; }
     }

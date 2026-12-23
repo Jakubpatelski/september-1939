@@ -22,7 +22,7 @@ export function create(ctx) {
   const player = createPlayerWeapons(ctx, ballistics, grenades, view, pickups);
 
   ctx.events.on('actor:killed', ({ actor } = {}) => {
-    if (actor && actor !== ctx.player && !actor.armored) pickups.fromBody(actor);
+    if (actor && actor !== ctx.player && !actor.armored && actor.side !== 'civilian') pickups.fromBody(actor);
   });
   ctx.events.on('player:respawn', () => player.setup());
 

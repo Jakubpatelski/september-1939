@@ -90,9 +90,11 @@ export function create(ctx) {
     onward.textContent = TEXT.loading; onward.disabled = true;
     setTimeout(onStart, 60);
   });
+  // The text scrolls inside the card, so the buttons are always in view.
+  const read = el('div', 'ui-read', finale, tally, past);
   const end = el('div', 'ui-screen ui-end', el('div', 'ui-sheet',
-    el('header', '', verdict, reason), finale, tally, onward,
-    el('div', 'ui-acts', again, button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))), past));
+    el('header', '', verdict, reason), read,
+    el('footer', '', onward, el('div', 'ui-acts', again, button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))))));
 
   root.append(hud.root, menu.root, pause, end);
 
@@ -114,7 +116,7 @@ export function create(ctx) {
     if (name === 'ended') setTimeout(() => { if (shown === 'ended') onward.focus({ preventScroll: true }); }, 900);
     if (name === 'playing') document.activeElement?.blur?.();
   }
-  function finish({ won, reason: why, history, next = null, finale: last = null, first = null } = {}) {
+  function finish({ won, reason: why, history, next = null, finale: last = null, first = null, civilians = null } = {}) {
     target = next || first; onward.disabled = false; again.hidden = !target;
     onward.textContent = next ? `${TEXT.next}: ${next.name}` : first ? `${TEXT.first} ${first.name}` : TEXT.again;
     finale.hidden = !last; finale.replaceChildren(...(last ? [el('b', '', last.title), el('p', '', last.text)] : []));
@@ -126,9 +128,10 @@ export function create(ctx) {
     verdict.textContent = won ? TEXT.won : TEXT.lost;
     reason.textContent = why || (won ? 'Your side won the battle.' : 'Your side lost the battle.');
     const rows = [['Enemies killed', s.kills], ['Headshots', s.headshots], ['Accuracy', s.shots ? `${Math.min(100, Math.round((s.hits / s.shots) * 100))}%` : 'No shots fired'],
-      ['Times killed', s.deaths], ['Time in battle', clock(s.seconds)]];
+      ['Times killed', s.deaths], ['Time in battle', clock(s.seconds)], ...(civilians ? [['Civilians killed', civilians.all], ['Civilians killed by you', civilians.you]] : [])];
     tally.replaceChildren(...rows.flatMap(([a, b]) => [el('dt', '', a), el('dd', '', String(b))]));
     show('ended');
+    read.scrollTop = 0;
   }
   const { events } = ctx;
   // Core has already reset every part by now. The mission's opening message was sent during that, so show it here.

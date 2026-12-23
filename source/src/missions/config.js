@@ -37,3 +37,16 @@ export const WESTERPLATTE_INVADE = {
   normal: { tickets: 49, allies: 10, garrison: 8, enemies: 10, reserve: 36, counter: 6, time: [210, 240, 270] },
   hard:   { tickets: 48, allies: 11, garrison: 8, enemies: 10, reserve: 40, counter: 6, time: [200, 230, 260] },
 };
+
+// Warsaw: four attacks through the streets. Short sight lines, so the fighting is close.
+export const WARSAW_DEFEND = {
+  easy:   { tickets: 56, allies: 9, waves: [{ size: 9,  alive: 6,  time: 170, lull: 16 }, { size: 14, alive: 7, time: 200, lull: 26 }, { size: 17, alive: 8,  time: 220, lull: 27 }, { size: 24, alive: 10, time: 290, lull: 28 }] },
+  normal: { tickets: 54, allies: 9, waves: [{ size: 12, alive: 7,  time: 170, lull: 16 }, { size: 18, alive: 8, time: 200, lull: 26 }, { size: 22, alive: 9,  time: 220, lull: 27 }, { size: 30, alive: 11, time: 290, lull: 28 }] },
+  hard:   { tickets: 54, allies: 10, waves: [{ size: 12, alive: 7, time: 170, lull: 16 }, { size: 18, alive: 8, time: 200, lull: 26 }, { size: 22, alive: 9,  time: 220, lull: 27 }, { size: 28, alive: 10, time: 290, lull: 28 }] },
+};
+export const WARSAW_INVADE = {
+  easy:   { tickets: 45, allies: 10, garrison: 8, enemies: 9,  reserve: 36, counter: 6, time: [230, 260, 290] },
+  normal: { tickets: 54, allies: 10, garrison: 9, enemies: 10, reserve: 42, counter: 6, time: [220, 250, 280] },
+  hard:   { tickets: 48, allies: 11, garrison: 9, enemies: 10, reserve: 46, counter: 6, time: [210, 240, 270] },
+};
+export const CIVILIAN_LIMIT = 4;     // the mission is lost when the player has killed this many

@@ -1,9 +1,10 @@
-// Scripted scenes for a battle: naval gunfire, dive bombers and the burning train.
-// They need ctx.map.scene (see layouts/westerplatte.js); without it they do nothing.
+// Scripted scenes for a battle: naval gunfire, artillery, dive bombers, the burning train and tanks.
+// They need ctx.map.scene (see layouts/westerplatte.js and warsaw.js); without it they do nothing.
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export function createEvents(ctx) {
   const { THREE } = ctx;
+  const bystanders = (ctx.bystanders ||= []); // can be hit, but the soldiers do not aim at them
   let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = [];
 
   // A place for a shell or bomb: near the front, away from the player and from the player's own side.
@@ -37,6 +38,63 @@ export function createEvents(ctx) {
         }
         for (let i = shells.length - 1; i >= 0; i--) if ((shells[i].in -= dt) <= 0) blast(shells.splice(i, 1)[0].at, 7, 80);
         return left > 0 || shells.length > 0;
+      };
+    },
+
+    // Guns far behind the German lines: only the shells arrive.
+    barrage({ seconds = 12, rate = 1 }) {
+      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, 260);
+      return (dt) => {
+        left -= dt; wait -= dt;
+        if (left > 0 && wait <= 0) {
+          wait = rand(1, 1.9) / rate; far.x = rand(-60, 60); ctx.fx?.play?.('cannon', far, { gain: 0.5 });
+          shells.push({ in: rand(0.8, 1.3), at: target(52) });
+        }
+        for (let i = shells.length - 1; i >= 0; i--) if ((shells[i].in -= dt) <= 0) blast(shells.splice(i, 1)[0].at, 7, 80);
+        return left > 0 || shells.length > 0;
+      };
+    },
+
+    // A Panzer II drives up the street and fires at the barricade until a field gun, or a pair of grenades, stops it.
+    tank({ stop }) {
+      const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false;
+      const to = stop ?? road.to, turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
+      const [w, h, l] = model.userData.size.toArray(), height = (z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(road.x, z + d)); return y; };
+      model.position.set(road.x, height(road.from), road.from); ctx.scene.add(model);
+      let speed = 5, wait = 2, burst = 0, held = 0, wreck = 0, free = null, fire = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
+      const self = {
+        id: 'tank', name: 'German tank', side: 'germany', armored: true, alive: true, health: 85, position: model.position, hitBox: new THREE.Box3(),
+        takeDamage(amount, info = {}) { if (!self.alive || !info.explosion || (info.from && info.from.side === 'germany')) return; if ((self.health -= amount) <= 0) destroy(info.from === ctx.player); },
+      };
+      const place = () => { const p = model.position; self.hitBox.min.set(p.x - w / 2, p.y, p.z - l / 2); self.hitBox.max.set(p.x + w / 2, p.y + h, p.z + l / 2); };
+      function destroy(byPlayer) {
+        self.alive = false; wreck = 14; sound?.stop?.(0.4); sound = null; model.userData.setDestroyed(true);
+        at.copy(model.position).setY(model.position.y + 1.2); blast(at, 5, 70); fire = ctx.fx?.emitter?.('fire', at.clone().setY(at.y + 0.4), { size: 1.5 });
+        place(); free = ctx.map.addObstacle?.(self.hitBox.clone());
+        const ours = ctx.side === 'poland';
+        ctx.events?.emit('mission:message', { title: byPlayer ? 'You stopped the tank' : 'The tank has been hit', text: ours ? 'It is burning in front of the barricade.' : 'A Polish field gun covers the street. Go on without it.', tone: ours ? 'good' : 'warning' });
+      }
+      bystanders.push(self); place();
+      cleanup.push(() => { sound?.stop?.(0.2); fire?.stop?.(); free?.(); model.userData.setDestroyed(false); model.removeFromParent(); const i = bystanders.indexOf(self); if (i >= 0) bystanders.splice(i, 1); });
+      return (dt) => {
+        if (!self.alive) return (wreck -= dt) > 0;
+        const p = model.position, left = p.z - to;
+        speed += (Math.min(5, Math.max(0, left * 0.6)) - speed) * Math.min(1, dt * 2);
+        p.z -= speed * dt; p.y += (height(p.z) - p.y) * Math.min(1, dt * 4); place();
+        // Nobody can stand inside it.
+        const q = ctx.player; if (q?.alive && Math.abs(q.position.x - p.x) < w / 2 + 0.4 && Math.abs(q.position.z - p.z) < l / 2 + 0.4 && q.position.y < p.y + 1.5) { const s = Math.sign(q.position.x - p.x) || 1; q.position.x = p.x + s * (w / 2 + 0.45); }
+        if (left < 45 && (wait -= dt) <= 0) {
+          if (!burst) { aim.copy(target(16)); aim.z = Math.min(aim.z, p.z - 12); aim.y = ctx.map.groundHeight(aim.x, aim.z) + 0.8; burst = 4; wait = 1; }
+          else {
+            burst--; wait = burst ? 0.22 : rand(2.5, 4); muzzle.getWorldPosition(at); way.copy(aim).sub(at).normalize(); way.x += rand(-0.02, 0.02); way.y += rand(-0.012, 0.012); way.normalize();
+            const hit = ctx.map.raycast(at, way, 200); ctx.fx?.visuals?.muzzle?.(at, way, { size: 2.2 }); ctx.fx?.play?.('cannon', at, { gain: 0.45, rate: 1.7 });
+            if (hit) { ctx.fx?.visuals?.tracer?.(at.clone(), hit.point, { bright: true }); ctx.weapons?.explode?.(hit.point, { radius: 2.6, damage: 60, shooter: self }); }
+          }
+        }
+        if (turret) { const yaw = left < 45 ? Math.atan2(p.x - aim.x, p.z - aim.z) : 0; turret.rotation.y += (Math.max(-1.2, Math.min(1.2, yaw)) - turret.rotation.y) * Math.min(1, dt * 2.5); }
+        // Once it stands in front of the barricade, the field gun has a clear shot.
+        if (left < 1.5 && (held += dt) > 17) { ctx.fx?.play?.('cannon', new THREE.Vector3(-3, 1.2, -10)); destroy(false); }
+        return true;
       };
     },
 
@@ -103,6 +161,8 @@ export function createEvents(ctx) {
       for (let i = queue.length - 1; i >= 0; i--) if ((queue[i].delay -= dt) <= 0) { const e = queue.splice(i, 1)[0]; e.onStart?.(); ctx.events?.emit('scene:start', { kind: e.kind }); live.push(KINDS[e.kind](e.options)); }
       live = live.filter((run) => run(dt));
     },
+    // Fires that burn from the start of the battle.
+    light() { for (const [x, y, z, size] of ctx.map?.scene?.fires || []) ctx.fx?.emitter?.('fire', new THREE.Vector3(x, y, z), { size }); },
     stop() { queue = []; live = []; cleanup.forEach((f) => f()); cleanup = []; },
   };
 }

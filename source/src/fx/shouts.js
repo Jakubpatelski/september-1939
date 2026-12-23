@@ -108,11 +108,11 @@ export function createShouts(ctx, audio) {
     if (current?.man === actor && now < current.until) current.sound?.stop(0.05);
     const mine = actor === ctx.player;
     ask('mandown', nearest(actor.side, actor.position, mine ? 25 : 16, actor), { rank: mine ? NEWS : CHATTER, chance: mine ? 1 : 0.5, delay: 0.6, patience: 1.5 });
-    if (by?.isAI && by.side !== actor.side) ask('kill', by, { chance: 0.35, delay: 0.4 });
+    if (by?.isAI && by.side !== actor.side && actor.side !== 'civilian') ask('kill', by, { chance: 0.35, delay: 0.4 });
   });
 
   // News for both sides: the player's own men first, the enemy a moment later if they are in earshot.
-  const both = (id, first = ctx.side) => { ask(id, first, { rank: NEWS, delay: 0.5 }); ask(id, other(first), { rank: NEWS, delay: 3.5 }); };
+  const both = (id, first = ctx.side) => { ask(id, first, { rank: NEWS, delay: 0.5, patience: 9 }); ask(id, other(first), { rank: NEWS, delay: 3.5 }); };
   on('mission:phase', ({ kind }) => {
     if (kind === 'reserves') ask('reserves', ctx.side, { rank: NEWS, delay: 1 });
     else if (kind === 'stopped') ask('lost', 'germany', { rank: NEWS, delay: 0.5 });

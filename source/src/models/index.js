@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeMaterial } from './material.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
 import { BONES, PARENT, REST, BIND_INVERSE, soldierGeometry, arm, skinFor, kitFor } from './soldier.js';
-import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, F, DIE_TIME } from './anim.js';
+import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, freeHands, NO_HANDS, F, DIE_TIME } from './anim.js';
 import { Builder } from './geo.js';
 import { MESH } from './kit.js';
 import { makeVehicle, updateVehicle } from './vehicles.js';
@@ -32,7 +32,8 @@ export function create(ctx) {
   const cam = new THREE.Vector3(), tmp = new THREE.Vector3(), wpos = new THREE.Vector3(), wq = new THREE.Quaternion();
 
   function soldier(side, opts = {}) {
-    if (side !== 'germany') side = 'poland';
+    if (side !== 'germany' && side !== 'civilian') side = 'poland';
+    const free = side === 'civilian', hands = NO_HANDS(); let wantHands = 'down';
     const n = count++, variant = opts.variant ?? n % 3, object3D = new THREE.Group();
     object3D.name = 'soldier-' + side;
     const bones = BONES.map(name => { const b = new THREE.Bone(); b.name = name; return b; });
@@ -56,7 +57,7 @@ export function create(ctx) {
       object3D, side, variant, weaponId: null, update, dispose,
       get stance() { return stance; },
       setWeapon(id) {
-        if (id === api.weaponId) return api; const d = weaponData(id); api.weaponId = d.id; gunMesh.geometry = d.merged; gunMesh.visible = true;
+        if (id === api.weaponId) return api; const d = weaponData(id); api.weaponId = d.id; gunMesh.geometry = d.merged; gunMesh.visible = !free;
         const mag = d.parts.magazine; S.points = { ...d.points, ...(mag && !d.points.pistol ? { magY: mag.pivot[1] - 0.12, magZ: mag.pivot[2] } : { magY: -0.09, magZ: 0.02 }) };
         S.pistol = !!d.points.pistol || !!d.points.grenade; S.boltGun = !!d.points.boltHand; S.auto = ['mp38', 'mors', 'mg34', 'wz28'].includes(d.id); S.pistolGrip = S.pistol || ['mp38', 'mg34', 'wz28'].includes(d.id); S.short = ['mp38', 'mors'].includes(d.id);
         fresh = true; return api;
@@ -75,8 +76,9 @@ export function create(ctx) {
         if (name === 'die') { S.dieT = 0; { // a running man falls the way he runs, a standing one mostly backwards or in a heap
           object3D.getWorldQuaternion(wq).invert(); tmp.copy(vel).applyQuaternion(wq); const sp = Math.min(1, 4.5 / (tmp.length() || 1)); S.dieX = tmp.x * sp; S.dieZ = tmp.z * sp; S.dieR = Math.random(); const r = Math.random();
           S.dieV = S.dieZ < -1.5 ? (r < 0.7 ? 1 : 3) : S.dieZ > 1.5 ? (r < 0.6 ? 0 : 2) : r < 0.3 ? 0 : r < 0.5 ? 2 : r < 0.75 ? 3 : 4; } reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
-        from.set(cur); blend = blendLen ? 0 : 1; stance = name; if (!blendLen) { shotT = 9; aim = 0; gunMesh.visible = true; } return api;
+        from.set(cur); blend = blendLen ? 0 : 1; stance = name; if (!blendLen) { shotT = 9; aim = 0; gunMesh.visible = !free; } return api;
       },
+      hands(way) { wantHands = way; return api; }, // civilians only: down, chest, head or up
     };
 
     function update(dt) {
@@ -102,7 +104,7 @@ export function create(ctx) {
       if (stance === 'die' && S.dieT > DIE_TIME && blend >= 1 && !fresh) return; // settled
       if (dist > SLOW_ANIM && !fresh && (skip = (skip + 1) % 3)) return;
       S.crouch = stance === 'crouch'; S.dead = stance === 'die'; S.rTarget = null; S.rFree = 0; S.rPress = 0; S.lMag = 0; S.magOut = 0;
-      basePose(cur, stance, S);
+      basePose(cur, stance, S); if (free) { const k = 1 - Math.exp(-dt * 9); for (const w in hands) hands[w] += ((w === wantHands ? 1 : 0) - hands[w]) * k; freeHands(cur, stance, S, hands); }
       if (stance !== 'die') {
         aimPose(cur, aim, S);
         // lean into a change of speed, and let chest and gun lag behind a turn
@@ -115,8 +117,8 @@ export function create(ctx) {
     }
     function dispose() { live.delete(api); object3D.removeFromParent(); skeleton.dispose(); }
 
-    api.setWeapon(opts.weapon || DEFAULT_GUN[side]);
-    basePose(cur, 'idle', S); solve(cur, S, bones, gunMesh); live.add(api);
+    S.free = free; api.setWeapon(opts.weapon || DEFAULT_GUN[side] || 'wz29'); // civilians only need its measurements
+    basePose(cur, 'idle', S); if (free) freeHands(cur, 'idle', S, hands); solve(cur, S, bones, gunMesh); live.add(api);
     object3D.userData.model = api;
     return api;
   }
@@ -159,7 +161,7 @@ export function create(ctx) {
   }
 
   return {
-    soldier, viewmodel, handArm, weaponIds: WEAPON_IDS,
+    soldier, civilian: (opts) => soldier('civilian', opts), viewmodel, handArm, weaponIds: WEAPON_IDS,
     weapon: id => makeWeapon(id, gun),
     vehicle(id) { const v = makeVehicle(id); vehicles.add(v); return v; },
     update(dt) {
