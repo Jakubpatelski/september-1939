@@ -1,0 +1,5 @@
+// The heaviest views of a battle while soldiers fight: draw calls and triangles, High.
+const {chromium}=require('/opt/node-tools/node_modules/playwright');
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:320,height:200}});p.on('pageerror',e=>console.log('PE',e.message));
+const [,,bt,side]=process.argv;await p.goto('file:///root/w/new.html?manual&nolock=1&auto='+side+'&battle='+bt,{timeout:110000});await p.waitForFunction('window.game?.ready',null,{timeout:110000});
+console.log(bt,side,await p.evaluate(()=>{const g=game,q=g.player;q.takeDamage=()=>{};const R=[];for(let k=0;k<4;k++){g.step(1/30,600);for(let i=0;i<4;i++){q.yaw=i*Math.PI/2;g.step(1/60,1);g.renderer.info.autoReset=false;g.renderer.info.reset();g.render();R.push([g.renderer.info.render.calls,+(g.renderer.info.render.triangles/1e6).toFixed(2)])}}R.sort((a,b)=>b[0]-a[0]);return 'most calls '+R[0]+' | most triangles '+Math.max(...R.map(r=>r[1]))}));await b.close()})().catch(e=>{console.log('FAIL',e.message.slice(0,200));process.exit(1)})

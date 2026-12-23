@@ -4,6 +4,8 @@ import { rng } from './util.js';
 import { createDetail } from './detail.js';
 import { createRooms } from './rooms.js';
 
+// Lime paints in the rooms: blue against flies, cream, green, pink, grey.
+const PAINT = [0x9db7c9, 0xd9c9a0, 0xa9bd9a, 0xd3ab98, 0xc9c6b6, 0x8fb0b5, 0xd8b978];
 const T = 0.4;                       // wall thickness
 const TRIM = 0xd9d2bf, BEAM = 0x5b4632, PLANK = 0x8a7053, IRON = 0x4a4a48, OLIVE = 0x5c6047;
 const WALL = {                       // look: [texture, texture size in metres, turned, hit material]
@@ -17,19 +19,22 @@ export function buildStructures(B, ground, windows, sacks) {
 
   function wallPiece(w, hex, x0, y0, z0, x1, y1, z1, skip) {
     if (y1 - y0 < 0.02 || x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
-    B.box(w[0], x0, y0, z0, x1, y1, z1, hex, { uv: w[1], turn: w[2], skip: skip || (y0 <= 0 ? 'B' : ''), shade: y0 <= 0 ? 0.74 : 1 });
+    B.box(w[0], x0 - 0.003, y0, z0 - 0.003, x1 + 0.003, y1 + 0.003, z1 + 0.003, hex, { uv: w[1], turn: w[2], skip: skip || (y0 <= 0 ? 'B' : ''), shade: y0 <= 0 ? 0.74 : 1 });
     B.solid(x0, y0, z0, x1, y1, z1, w[3]);
   }
   // A wall along x (side S/N) or z (side E/W) with door and window openings.
   function wall(b, w, side, a0, a1, line, h, openings, trim) {
     const alongX = side === 'S' || side === 'N', out = side === 'S' || side === 'E' ? 1 : -1, l0 = out > 0 ? line - T : line, l1 = l0 + T;
     const P = (a, y, d) => (alongX ? [a, y, d] : [d, y, a]);
-    const piece = (s, e, y0, y1) => { const p = P(s, y0, l0), q = P(e, y1, l1); wallPiece(w, b.color, p[0], p[1], p[2], q[0], q[1], q[2]); };
+    // The pieces of a wall have no end faces where they meet, else those shine through as a bright line. reveal: the sides of an opening.
+    const ends = (l, r) => (alongX ? (l ? 'W' : '') + (r ? 'E' : '') : (l ? 'N' : '') + (r ? 'S' : ''));
+    const piece = (s, e, y0, y1, l = true, r = true) => { const p = P(s, y0, l0), q = P(e, y1, l1); wallPiece(w, b.color, p[0], p[1], p[2], q[0], q[1], q[2], ends(l, r) + (y0 <= 0 ? 'B' : '') + ' '); };
+    const reveal = (at, from, y0, y1) => { const p = P(Math.min(at, from), y0, l0), q = P(Math.max(at, from), y1, l1), keep = ends(at < from, at > from); B.box(w[0], ...p, ...q, b.color, { uv: w[1], turn: w[2], skip: 'NSEWTB'.replace(keep, '') }); };
     const deco = (mat, hex, s, e, y0, y1, d0, d1, uv = 1.5) => { const p = P(s, y0, Math.min(d0, d1)), q = P(e, y1, Math.max(d0, d1)); B.box(mat, p[0], p[1], p[2], q[0], q[1], q[2], hex, { uv }); };
     let a = a0;
     for (const o of [...openings].sort((p, q) => p.c - q.c)) {
       const s = o.c - o.w / 2, e = o.c + o.w / 2;
-      piece(a, s, 0, h); piece(s, e, 0, o.y0); piece(s, e, o.y1, h);
+      piece(a, s, 0, h, a > a0); piece(s, e, 0, o.y0); piece(s, e, o.y1, h); reveal(s, s - 0.01, o.y0, o.y1); reveal(e, e + 0.01, o.y0, o.y1);
       a = e;
       const face = out > 0 ? line : line - 0, f0 = face - out * 0.12, f1 = face + out * (b.wall === 'log' ? 0.1 : 0.05), leaf = b.wall === 'log' ? 0.12 : 0.06;
       deco('wood', trim, s - 0.1, s, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1); deco('wood', trim, e, e + 0.1, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1);
@@ -47,7 +52,7 @@ export function buildStructures(B, ground, windows, sacks) {
         windows.push({ x: alongX ? o.c : line - out * (T + 0.55), z: alongX ? line - out * (T + 0.55) : o.c, dx: alongX ? 0 : out, dz: alongX ? out : 0 });
       } else deco('wood', BEAM, s, e, 0.0, 0.03, l0, l1);
     }
-    piece(a, a1, 0, h);
+    piece(a, a1, 0, h, a > a0, false);
   }
 
   function gable(r, h, ridgeX, mat, uv, endMat, endHex, endUv, hex = 0xffffff, pitch = 0.8, over = 0.55, t = 0.2) {
@@ -82,7 +87,7 @@ export function buildStructures(B, ground, windows, sacks) {
       for (const [a, c] of [[-0.6, -0.36], [0.6, -0.36], [-0.6, 0.36], [0.6, 0.36]]) B.box('wood', x + a - 0.05, 0, z + c - 0.05, x + a + 0.05, 0.72, z + c + 0.05, BEAM, { uv: 1 });
       B.solid(x - 0.7, 0, z - 0.45, x + 0.7, 0.8, z + 0.45, 'wood'); Rooms.table(x, z, 0.8);
       // Tiled stove in a corner and a cupboard against a wall.
-      B.box('plaster', x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 0xd8d5c8, { uv: 1.3, shade: 0.7 }).box('plaster', x1 - 1.55, 1.9, z0 + T, x1 - T, 1.98, z0 + 1.55, 0xc9c4b4, { uv: 1.3 }).box('metal', x1 - 1.55, 0.35, z0 + 0.75, x1 - 1.5, 0.75, z0 + 1.15, 0x2b2a28); B.box('metal', x1 - 1.25, 1.9, z0 + 0.6, x1 - 1.05, h, z0 + 0.8, 0x3b3a38); B.solid(x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 'plaster');
+      Rooms.stove(x1 - 1.5, 0, z0 + T, x1 - T, 1.95, z0 + 1.5, 'W'); B.box('metal', x1 - 1.25, 1.9, z0 + 0.6, x1 - 1.05, h, z0 + 0.8, 0x3b3a38); B.solid(x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 'plaster');
       B.box('wood', x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 0x6d4f35, { uv: 1.1 }); B.solid(x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 'wood');
       taken.push({ side: 'N', a: x1 - 1.7, b: x1 }, { side: 'E', a: z0, b: z0 + 1.7 }, { side: 'W', a: z1 - 2.2, b: z1 - 0.7 }, { side: 'W', a: z0, b: z0 + 3.4 }, { side: 'N', a: x0, b: x0 + 3.4 });
     }
@@ -109,6 +114,10 @@ export function buildStructures(B, ground, windows, sacks) {
     }
     if (b.wall === 'log') D.corners(b.r, h, b.color);
     B.box(b.barn ? 'dirt' : 'wood', x0 + T, -0.05, z0 + T, x1 - T, 0.025, z1 - T, b.barn ? 0xb0a088 : 0x8d7354, { uv: 2, skip: 'BNSEW' });
+    if (!b.barn && !b.chapel) { // how the rooms are painted
+      const [i0, k0, i1, k1] = [x0 + T, z0 + T, x1 - T, z1 - T], n = Math.abs(Math.round(x0 * 7 + z0 * 3)), kind = b.id === 'school' ? 0xb9c4a0 : b.flat ? 0xa9b49a : 0, add = (r, k) => B.rooms.push({ r, top: h, paint: kind || PAINT[k % PAINT.length], pattern: !kind });
+      if (b.part) { add([i0, k0, b.part, k1], n); add([b.part, k0, i1, k1], n + 3); } else add([i0, k0, i1, k1], n);
+    }
     if (b.part) { // inner wall with a gap
       const p = b.part, m = Math.floor((z0 + z1) / 2) + 0.5;
       wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 0, z0 + T, p + 0.1, h, m - 0.8); wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 0, m + 0.8, p + 0.1, h, z1 - T); wallPiece(WALL.plaster, 0xd9d2c0, p - 0.1, 2.2, m - 0.8, p + 0.1, h, m + 0.8);
@@ -160,7 +169,7 @@ export function buildStructures(B, ground, windows, sacks) {
     const a = [x, y + 0.6, z + 0.45], b = [x, y + 1.7, z + 1.4];
     for (const [t0, t1, hex] of [[0, 0.5, 0xf1eee6], [0.5, 1, 0xb3202c]]) for (const s of [1, -1]) {
       const p = (t, u) => [x + (u ? 0.02 : 0), a[1] + (b[1] - a[1]) * u - t * 0.95, a[2] + (b[2] - a[2]) * u], q = [p(t1, 0), p(t1, 1), p(t0, 1), p(t0, 0)]; if (s < 0) q.reverse();
-      B.quad('cloth', q, [[0, 0], [1, 0], [1, 1], [0, 1]], hex);
+      B.quad('flag', q, [[0, 0], [1, 0], [1, 1], [0, 1]], hex);
     }
   }
 
@@ -234,8 +243,12 @@ export function buildStructures(B, ground, windows, sacks) {
       const prof = [[1.55, 0], [1.75, 0.8], [1.6, 1.6], [1.0, 2.4], [0.1, 3]]; for (let i = 0; i < 4; i++) B.cyl('hay', x, y - 0.1 + prof[i][1], z, prof[i][0], prof[i + 1][0], prof[i + 1][1] - prof[i][1], i ? 0xffffff : 0xc9c2ae, { seg: 14, caps: false, uv: 1.3 });
       B.cyl('wood', x, y, z, 0.05, 0.04, 3.6, BEAM); B.solid(x - 1.35, y - 0.3, z - 1.35, x + 1.35, y + 2.1, z + 1.35, 'hay', true);
     },
-    stook(x, z, y) { // sheaves leaning together
-      for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.2832; B.at(x + Math.sin(a) * 0.5, y, z + Math.cos(a) * 0.5, a, -0.35).cyl('hay', 0, 0, 0, 0.24, 0.12, 0.85, 0xf6e6bd, { seg: 6, caps: false, uv: 0.9 }).cyl('hay', 0, 0.85, 0, 0.12, 0.3, 0.42, 0xffeec4, { seg: 6, caps: true, uv: 0.9 }); }
+    stook(x, z, y) { // sheaves leaning together, tied in the middle, with loose ears at the top
+      for (let i = 0; i < 6; i++) {
+        const r = (n) => { const s = Math.sin(x * 12.9 + z * 78.2 + i * 37.7 + n * 4.1) * 4375.5; return s - Math.floor(s); }, a = ((i + r(0) * 0.4) / 6) * 6.2832, out = 0.44 + r(1) * 0.1, h = 0.94 + r(2) * 0.14, seg = { seg: 6, caps: false, uv: 0.9 };
+        B.at(x + Math.sin(a) * out, y, z + Math.cos(a) * out, a, -0.36).cyl('hay', 0, -0.05, 0, 0.25, 0.11, 0.72 * h, 0xdcc794, seg).cyl('hay', 0, 0.67 * h, 0, 0.118, 0.118, 0.05, 0x9c8350, seg).cyl('hay', 0, 0.7 * h, 0, 0.105, 0.17, 0.24, 0xead6a4, seg).cyl('hay', 0, 0.7 * h + 0.24, 0, 0.17, 0.05, 0.2, 0xf0dcae, seg);
+        for (let j = 0; j < 6; j++) { const b = (j + r(j + 3)) * 1.047, l = 0.2 + r(j + 20) * 0.22, w = 0.1 + r(j + 40) * 0.05; B.at(x + Math.sin(a) * (out - 0.33 * h) + Math.sin(b) * w, y + 0.86 * h, z + Math.cos(a) * (out - 0.33 * h) + Math.cos(b) * w, b, 0.25 + r(j + 60) * 0.5).cyl('hay', 0, 0, 0, 0.042, 0.006, l, j % 2 ? 0xf3dfae : 0xc9b27a, { seg: 3, caps: false, uv: 0.5 }); }
+      }
       B.home(); B.solid(x - 0.55, y, z - 0.55, x + 0.55, y + 1.15, z + 0.55, 'hay', true);
     },
     well(x, z, y) {

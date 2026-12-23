@@ -5,15 +5,17 @@ export class Builder {
     this.cache = new Map(); this.split = Infinity; // a second cut across the map, for places with a lot to draw on both sides of it
     this.chunk = 0; // for large maps: cut into squares this big (metres) instead of quarters, so that what is out of view is not drawn
     this.lift = 0; // raises whatever is built, for houses on a hill
+    this.rooms = []; // insides of houses and the paint on their walls: { r, top, paint, pattern }, see setRooms in gfx/index.js
     this.panes = []; // window glass that can break, see glass.js
     this.units = []; // things that can break, see breakables.js
+    this.wide = new Set(); // materials cut into squares twice as big
     this.whole = new Set(['splinter']); this.flat = new Set(); // materials kept in one piece, and materials that throw no shadow of their own
   }
   at(x, y, z, ry = 0, rx = 0, rz = 0) { this.m.makeRotationFromEuler(new this.THREE.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z); return this; }
   home() { this.m.identity(); return this; }
   linear(hex) { let c = this.cache.get(hex); if (!c) { this.c.set(hex); c = [this.c.r, this.c.g, this.c.b]; this.cache.set(hex, c); } return c; }
   batch(mat, x, z) {
-    const k = this.whole.has(mat) ? mat : this.chunk ? `${mat}|${Math.floor(x / this.chunk)}|${Math.floor(z / this.chunk)}` : `${mat}|${x > 0 ? 1 : 0}${z > this.split ? 2 : z > -6 ? 1 : 0}`; let b = this.batches.get(k);
+    const c = this.chunk * (this.wide.has(mat) ? 2 : 1), k = this.whole.has(mat) ? mat : this.chunk ? `${mat}|${Math.floor(x / c)}|${Math.floor(z / c)}` : `${mat}|${x > 0 ? 1 : 0}${z > this.split ? 2 : z > -6 ? 1 : 0}`; let b = this.batches.get(k);
     if (!b) this.batches.set(k, b = { mat, pos: [], nor: [], uv: [], col: [], idx: [] }); return b;
   }
   // Corners in order round the face, seen from outside anticlockwise. shade darkens the first two corners.

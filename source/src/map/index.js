@@ -9,7 +9,7 @@ import { treeList, buildTrees, clumpMeshes, grassTiles } from './foliage.js';
 import { makeTextures, canvasTexture } from './textures.js';
 import { createGlass } from './glass.js';
 import { createBreakables } from './breakables.js';
-import { rng, segDist } from './util.js';
+import { rng, segDist, fbm, smooth } from './util.js';
 
 const GRASS = { high: [75, 1], medium: [50, 0.6], low: [28, 0.35] };
 
@@ -29,8 +29,9 @@ export function create(ctx) {
 function build(ctx) {
   const { THREE } = ctx, V = THREE.Vector3, terrain = new Terrain(), groundHeight = terrain.height;
   const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint']); } // fewer things to draw
-  if (HALF > 100) B.chunk = 75;
+  if (HALF > 100) { B.chunk = 75; B.wide = new Set(['plaster', 'stone', 'metal', 'hay']); B.flat = new Set(['dirt', 'gravel', 'cloth', 'paint', 'sign']); B.whole = new Set(['splinter', ...B.flat, 'thatch', 'tile', 'bark']); }
 
+  B.whole.add('flag'); B.flat.add('flag');
   const trees = treeList(), clumps = ctx.gfx && ctx.scene ? { trees: [] } : { leaf: [], pine: [] };
 
   buildStructures(B, groundHeight, windows, sacks);
@@ -52,19 +53,19 @@ function build(ctx) {
   const phases = Object.fromEntries(Object.entries(PHASE_SPAWNS).map(([k, s]) => [k, both(s)]));
 
   const root = new THREE.Group(); root.name = 'map';
-  const time = { value: 0 }; let tiles = [], sails = null, glass = null, breakable = null, pieces = null, bags = [], tick = 0, growth = [], fresh = true;
+  const time = { value: 0 }; let tiles = [], sails = null, flags = null, glass = null, breakable = null, pieces = null, bags = [], tick = 0, growth = [], fresh = true;
   if (typeof document !== 'undefined' && ctx.scene) { draw(); ctx.scene.add(root); }
 
   function draw() {
     for (const v of wrecks) {
       let o = null; try { o = ctx.models?.vehicle?.(v.id); o?.userData.setDestroyed?.(true); } catch (err) { console.warn('[map] no model for', v.id, err); }
-      if (o) { o.position.set(v.x, v.y, v.z); o.rotation.y = v.ry; o.traverse((m) => { if (m.isMesh && !/body/.test(m.name)) m.castShadow = false; }); root.add(o); } else B.box('metal', v.x - v.w / 2, v.y, v.z - v.l / 2, v.x + v.w / 2, v.y + v.hull, v.z + v.l / 2, 0x3a3631);
+      if (o) { o.position.set(v.x, v.y, v.z); o.rotation.y = v.ry; root.add(o.userData.freeze?.() || o); } else B.box('metal', v.x - v.w / 2, v.y, v.z - v.l / 2, v.x + v.w / 2, v.y + v.hull, v.z + v.l / 2, 0x3a3631);
     }
-    const gfx = ctx.gfx; gfx?.setLand(groundHeight, HALF);
+    const gfx = ctx.gfx; gfx?.setLand(groundHeight, HALF); gfx?.setRooms?.(B.rooms, HALF);
     const tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: gfx ? std('cloth') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: gfx ? std('paint') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: gfx ? gfx.texture('sandN', { srgb: false }) : std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
-    mats.splinter = mats.wood; const built = B.meshes(mats); pieces = built.find((o) => o.name === 'map-splinter'); if (pieces) pieces.userData.moves = true; bags = sandbags(THREE, sacks, tex, gfx);
+    mats.splinter = mats.wood; mats.flag = mats.cloth; const built = B.meshes(mats); flags = built.find((o) => o.name === 'map-flag'); pieces = built.find((o) => o.name === 'map-splinter'); if (pieces) pieces.userData.moves = true; bags = sandbags(THREE, sacks, tex, gfx);
     root.add(...built, groundMesh(THREE, terrain, tex, gfx), ...(gfx ? [] : clumpMeshes(THREE, clumps, time)), ...bags);
     glass = createGlass(ctx, B.panes); root.add(glass.group);
     if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
@@ -72,7 +73,7 @@ function build(ctx) {
     const open = (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9);
     const clear = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && open(x, z);
     if (gfx) {
-      growth = [gfx.trees(clumps.trees, time, FOREST && HALF), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
+      growth = [gfx.trees(clumps.trees, time, CITY ? null : { half: HALF, ground: groundHeight, wood: (x, z, row) => woodland(groundHeight, x, z, row), clearing: (x, z) => clearing(groundHeight, x, z) }), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
       root.add(...growth.map((g) => g.group)); return;
     }
     tiles = grassTiles(THREE, groundHeight, time, clear);
@@ -83,12 +84,15 @@ function build(ctx) {
     for (const t of tiles) { const d = Math.hypot(t.userData.x - p.x, t.userData.z - p.z) - 14; t.visible = d < far; t.count = Math.ceil(t.userData.full * share * (d > far * 0.55 ? 0.6 : 1)); }
   }
 
+  // Polish flags come down when the place has fallen.
+  ctx.events?.on('game:end', ({ won, cause }) => { if (flags && cause !== 'civilians' && won === (ctx.side === 'germany')) flags.visible = false; });
+
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
   if (pieces) breakable = createBreakables(ctx, { units: B.units, mesh: pieces, bags, colliders, nav, coverPoints, objectives });
   return {
     name: NAME, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
-    breakable, colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
+    panes: B.panes, rooms: B.rooms, breakable, colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
     raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b) => nav.findPath(a, b), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
     // Flat shapes for a minimap: rectangles are [x0, z0, x1, z1].
@@ -105,7 +109,7 @@ function build(ctx) {
     },
     // Grass and weeds are gone where a shell has landed, until the next battle.
     flatten(x, z, radius) { for (const g of growth) g.flatten?.(x, z, radius); },
-    reset() { setGrass(); glass?.reset(); breakable?.reset(); for (const g of growth) g.reset?.(); fresh = true; }, // plant everything around the player at once, on the first step
+    reset() { if (flags) flags.visible = true; setGrass(); glass?.reset(); breakable?.reset(); for (const g of growth) g.reset?.(); fresh = true; }, // plant everything around the player at once, on the first step
   };
 }
 
@@ -182,8 +186,18 @@ function windmillSails(THREE, mat) {
 
 // Woods beyond the edge of the map, so there is no visible end to the world.
 function backdrop(B, ground, clumps) {
-  const R = rng(21), far = [], wide = HALF / 100; for (let i = 0; i < 330 * wide; i++) { const side = i % 4, a = (-135 + R() * 270) * wide, d = HALF + 3 + R() ** 1.5 * 34; const [x, z] = side === 0 ? [a, d] : side === 1 ? [a, -d] : side === 2 ? [d, a] : [-d, a]; if (Math.max(Math.abs(x), Math.abs(z)) < HALF + 2 || (EMBANKMENT && Math.abs(z - EMBANKMENT.z) < 6) || roadDist(x, z) < 1.5 || (WATER != null && ground(x, z) < WATER + 0.6)) continue; const kind = FRINGE ? FRINGE(x, z, R()) : R() < 0.82 ? 'pine' : 'birch'; if (kind) far.push({ kind, x, z, s: 1.1 + R() * 0.5, far: true }); }
+  const R = rng(21), far = [], wide = HALF / 100; for (let i = 0; i < 210 * wide; i++) { const side = i % 4, a = (-135 + R() * 270) * wide, d = HALF + 3 + R() ** 1.5 * 34; const [x, z] = side === 0 ? [a, d] : side === 1 ? [a, -d] : side === 2 ? [d, a] : [-d, a]; if (Math.max(Math.abs(x), Math.abs(z)) < HALF + 2 || (EMBANKMENT && Math.abs(z - EMBANKMENT.z) < 6) || roadDist(x, z) < 1.5 || (WATER != null && ground(x, z) < WATER + 0.6)) continue; const kind = FRINGE ? FRINGE(x, z, R()) : R() < 0.82 ? 'pine' : 'birch'; if (kind) far.push({ kind, x, z, s: 1.1 + R() * 0.5, far: true }); }
   buildTrees(B, far, ground, clumps);
+}
+
+// How tall the drawn woods are at a place around the map, from 0 for none to 1. Row 0 is close to the edge, the others are far away.
+function woodland(ground, x, z, row) {
+  const end = HALF + 74, k = (v) => Math.max(-end, Math.min(end, v)); // where there is forest all around, a stream runs into it
+  if (WATER != null && !FOREST && ground(k(x), k(z)) < WATER + 0.6) return 0; return FRINGE && !FRINGE(x, z, 0.5) ? (row ? 0.5 : 0) : 1; // low behind open country, so that what stands there shows
+}
+// How far the edge of the woods steps back, from 0 to 1: where lanes and rails run into them, and here and there between fields.
+function clearing(ground, x, z) {
+  const lane = Math.min(roadDist(x, z), WATER != null && ground(x, z) < WATER + 0.8 ? 0 : 99, EMBANKMENT ? Math.abs(z - EMBANKMENT.z) - 3 : 99); return Math.max(smooth(22, 6, lane), FOREST ? smooth(0.5, 0.35, fbm(x / 50, z / 50, 0, 2)) : 0);
 }
 
 let textures = null; // shared by all maps

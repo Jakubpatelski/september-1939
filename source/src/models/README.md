@@ -42,4 +42,6 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 ## Falling, feet and shadows
 - `ragdoll.js`: a man who dies within 85 m falls freely, pushed by the bullet or blast (`actor:killed`, `grenade:exploded`) and stopped by ground and walls. Further off, and after `lie()`, the drawn poses are used. `fallen` on the soldier is the fall, or null.
 - Feet follow the ground and step when he turns on the spot, within 32 m.
-- `coarser(geometry, ...sizes)` in geo.js adds simpler versions behind the full one in the same geometry. Guns and light bodies use them for shadows, guns also for the picture beyond 22 m. The draw range is set just before and put back just after each draw.
+- `coarser(geometry, ...sizes)` in geo.js adds simpler versions behind the full one in the same geometry. Guns and bodies use them for shadows. The draw range is set just before and put back just after each draw.
+- A soldier is two drawings up close (body, gun) and one beyond 26 m: `farBody` joins the light body and the gun, which then counts as an extra bone. `droppedWeapon(id)` is a gun on the ground in one drawing, without a shadow.
+- Cloth: folds come from the draped picture, creases at elbows, knees, belt and boots, the nap of the wool and the dirt from the shader (material.js). Wool and canvas hardly shine.

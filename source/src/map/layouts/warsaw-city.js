@@ -3,6 +3,7 @@ import { rng, noise } from '../util.js';
 
 const T = 0.4, FLOOR = 3.35, GROUND = 4.1, WALL = 0.38;
 const TRIM = 0xc9bda4, STONE = 0xaaa294, IRON = 0x34363a, BEAM = 0x4b3a2b, BOARD = 0x7b634a, DARK = 0x14120f, GLASS = 0xffffff, PLASTER = ['facade', 4.2, false, 'plaster'], BRICK = ['brick', 2, false, 'brick'];
+const PAINT = [0xd6c394, 0x9fb795, 0xc99f8a, 0x9bb4c4, 0xcfc8b4, 0xb9a2a6, 0xd2ad6c]; // walls of shops and flats
 const ROOMS = [0x8fa08c, 0xb99a78, 0x9a7f86, 0x7f93a3, 0xb7a35f, 0xa06a58]; // painted walls inside
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
@@ -216,6 +217,10 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
     for (let a = a0 + 1.4; a < a1 - 0.8; a += 2.1) if (!well || a + 0.15 < well.a0) box('wood', a - 0.11, h - 0.24, d0 + T, a + 0.11, h, d1 - T, 0x3c2f24, { uv: 2, skip: 'T' });
     // walls inside
     const split = df + inner * 6.5, tint = ROOMS[(b.r[0] + b.r[1] + 200) % 6 | 0] ?? ROOMS[0];
+    { // paint, a room each; the flat upstairs too
+      const n = Math.abs(b.r[0] + b.r[1] * 3), lo = Math.min(df, db) + T, hi = Math.max(df, db) - T, add = (p, d, q, e, top, k, pattern) => { const m = P(p, d), v = P(q, e); B.rooms.push({ r: [Math.min(m[0], v[0]), Math.min(m[1], v[1]), Math.max(m[0], v[0]), Math.max(m[1], v[1])], top, paint: PAINT[(n + k) % PAINT.length], pattern }); };
+      units.forEach(([u0, u1], i) => { const a = inner > 0 ? [lo, split] : [split, hi], c = inner > 0 ? [split, hi] : [lo, split], top = b.up ? h + 0.2 + FLOOR : h; add(u0 - 0.15 * i, a[0], u1 + 0.15 * (1 - i), a[1], top, i * 2, false); add(u0 - 0.15 * i, c[0], u1 + 0.15 * (1 - i), c[1], top, i * 2 + 3, true); });
+    }
     if (gate) for (const q of [mid - 1.8, mid + 1.5]) { // passage walls, each with a door into the shop
       const c = cell(df + inner * 3.2), lo = Math.min(df, db) + T, hi = Math.max(df, db) - T, k = cell(db - inner * 2.4);
       const cuts = [c, k].sort((m, n) => m - n); let at = lo; for (const m of cuts) { piece(q, at, q + 0.3, m - 0.8, 0, h, shade(tint, 0.9)); piece(q, m - 0.8, q + 0.3, m + 0.8, 2.3, h, shade(tint, 0.9)); at = m + 0.8; } piece(q, at, q + 0.3, hi, 0, h, shade(tint, 0.9));
@@ -239,7 +244,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
       }
       if (b.up && i) return; // the stairs stand here
       const t = i ? u1 - 1.5 : u0 + 1.5, m = db - inner * 2.6; box('wood', t - 0.65, 0.82, m - 0.42, t + 0.65, 0.88, m + 0.42, BOARD, { uv: 1.2 }); for (const [p, q] of [[-0.58, -0.35], [0.5, -0.35], [-0.58, 0.27], [0.5, 0.27]]) box('wood', t + p, 0.1, m + q, t + p + 0.08, 0.82, m + q + 0.08, BEAM); solid(t - 0.65, 0, m - 0.42, t + 0.65, 0.88, m + 0.42, 'wood', true);
-      const g = i ? u1 - 0.95 : u0 + 0.05; box('plaster', g, 0.1, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 0xb9b8a6, { uv: 1.1, shade: 0.7 }); solid(g, 0, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 'plaster');
+      const g = i ? u1 - 0.95 : u0 + 0.05; { const p = P(g, sp + inner * 0.15), q = P(g + 0.9, sp + inner * 1.05); rooms?.stove(Math.min(p[0], q[0]), 0.1, Math.min(p[1], q[1]), Math.max(p[0], q[0]), 2.1, Math.max(p[1], q[1]), backSide); } solid(g, 0, sp + inner * 0.15, g + 0.9, 2.1, sp + inner * 1.05, 'plaster');
     }
     function upstairs({ a0: w0, a1: w1, d0: s0, d1: s1 }) {
       const lo = Math.min(d0, d1), hi = Math.max(d0, d1), g0 = Math.min(s0, s1), g1 = Math.max(s0, s1), y = h + 0.2;

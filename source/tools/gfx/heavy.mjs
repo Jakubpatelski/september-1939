@@ -1,0 +1,9 @@
+// node hv.mjs root battle side : heaviest of 16 views during a fight on High, with draw calls by part
+import { createRequire } from 'module';import http from 'http';import fs from 'fs';import path from 'path';
+const { chromium } = createRequire('/opt/')('playwright');const [R,battle,side='germany']=process.argv.slice(2),T={'.js':'text/javascript','.html':'text/html'};
+const srv=http.createServer((q,s)=>{let u=q.url.split('?')[0];if(u==='/')u='/index.html';fs.readFile(path.join(R,u),(e,b)=>{s.writeHead(e?404:200,{'content-type':T[path.extname(u)]||'text/plain'});s.end(b||'')})}).listen(0);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+try{const p=await b.newPage({viewport:{width:320,height:200}});p.setDefaultTimeout(200000);p.on('pageerror',e=>console.log('PE',e.message));await p.goto(`http://localhost:${srv.address().port}/?manual&nolock=1&auto=${side}&battle=${battle}`);await p.waitForFunction(()=>window.game?.ready);
+console.log(battle,side,await p.evaluate(()=>{const g=game,q=g.player,r=g.renderer,o=r.renderBufferDirect;q.takeDamage=()=>{};let best=null,mt=0;const all=[];
+ for(let k=0;k<4;k++){g.step(1/30,600);for(let i=0;i<4;i++){q.yaw=i*Math.PI/2;g.step(1/60,1);const c={};r.renderBufferDirect=function(cam,sc,geo,mat,obj,grp){let n=obj;while(n&&!n.name)n=n.parent;const key=(n?.name||'?').replace(/[\d|.-]+$/,'')+(sc===null?' SH':'');c[key]=(c[key]||0)+1;return o.apply(this,arguments)};r.info.autoReset=false;r.info.reset();g.render();r.renderBufferDirect=o;const n=r.info.render.calls;mt=Math.max(mt,r.info.render.triangles/1e6);all.push(n);if(!best||n>best.n)best={n,c}}}
+ return 'calls '+all.join(' ')+' | tris '+mt.toFixed(2)+'\n'+Object.entries(best.c).sort((a,b)=>b[1]-a[1]).slice(0,40).map(e=>e.join(' ')).join(', ')}));}finally{await b.close();srv.close()}

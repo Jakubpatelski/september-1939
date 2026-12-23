@@ -13,9 +13,9 @@ const LOOKS = {
 for (const l of Object.values(LOOKS)) l.uv = [l.at[0] / SHEET[0], 1 - (l.at[1] + l.at[3]) / SHEET[1], l.at[2] / SHEET[0], l.at[3] / SHEET[1]];
 // size: metres of one square. far: how far they are drawn. share: how many are kept.
 const LAYERS = {
-  small: { size: 13, far: { high: 46, medium: 34, low: 20 }, share: { high: 1, medium: 0.7, low: 0.45 } },
-  blades: { size: 7, far: { high: 14, medium: 11, low: 7 }, share: { high: 1, medium: 0.75, low: 0.5 } }, // close to the player every blade is a shape of its own
-  tall: { size: 25, far: { high: 130, medium: 100, low: 65 }, share: { high: 1, medium: 0.8, low: 0.55 } },
+  small: { size: 17, far: { high: 46, medium: 34, low: 20 }, share: { high: 1, medium: 0.7, low: 0.45 } },
+  blades: { size: 10, far: { high: 14, medium: 11, low: 7 }, share: { high: 1, medium: 0.75, low: 0.5 } }, // close to the player every blade is a shape of its own
+  tall: { size: 34, far: { high: 130, medium: 100, low: 65 }, share: { high: 1, medium: 0.8, low: 0.55 } },
 };
 // Looks that are drawn as separate blades nearby: natural width and height of a tuft.
 const BLADES = { grass: { w: 1, h: 0.34 }, wild: { w: 1, h: 0.4 }, stubble: { w: 1, h: 0.13 } };
@@ -80,7 +80,7 @@ export function createPlants(ctx, gfx, land, time) {
     const paved = land.city ? fourth : 0, sand = land.city ? 0 : fourth, q = R();
     const k = 0.8 + q * 0.4;
     if (dirt > 0.4 && !land.city && burnt < 0.1) { const d = land.lane(x, z); if (d < 0.5) return R() < 0.75 - d ? ['grass', 0.3 + q * 0.3, 1.1 * k, 1.05 * k, 0.8 * k] : null; } // the strip between the wheels
-    if (R() < dirt * 1.35 + burnt * 0.9 + paved * 1.4) return null;
+    if (R() < smooth(0.12, 0.6, dirt) + burnt * 0.9 + paved * 1.4) return null;
     const lush = fbm(x / 9 + 3, z / 9, 0, 2), dry = fbm(x / 14 + 70, z / 14 + 20, 0, 2);
     if (field > 0.5) {
       const { kind, balk } = land.parcel(x, z);

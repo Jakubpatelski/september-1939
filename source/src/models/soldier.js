@@ -439,7 +439,35 @@ export function soldierGeometry(side, v, lo) {
   for (const s of [-1, 1]) { arm(b, s, K2, skin, lo, side); b.bake(vox, 0.7); }
   return done(soil(b, DIRT[v % MEN]).build());
 }
-// Coarser versions of the light body: whole, and for the shadows of men further off.
-export const shadowRange = g => g.userData.ranges ||= coarser(g, 0.034);
+// Several index lists, each over its own geometry, as one geometry that keeps only the corners in use.
+// parts: [geometry, [start, count], bone]. bone: for parts without weights, the bone that carries them.
+function joined(parts, sample) {
+  const names = ['position', 'normal', 'color', 'surf', 'amap', 'skinIndex', 'skinWeight'], size = [3, 3, 3, 4, 2, 4, 4], data = names.map(() => []), index = [], ranges = [], known = new Map(); let n = 0;
+  for (const [g, [start, count], bone] of parts) {
+    if (!known.has(g)) known.set(g, new Map()); const to = known.get(g), from = index.length;
+    for (let i = start; i < start + count; i++) {
+      const v = g.index.array[i];
+      if (!to.has(v)) { to.set(v, n++); names.forEach((name, k) => { const at = g.attributes[name]; for (let j = 0; j < size[k]; j++) data[k].push(at ? at.array[v * size[k] + j] : j ? 0 : name === 'skinIndex' ? bone : 1); }); }
+      index.push(to.get(v));
+    }
+    ranges.push([from, count]);
+  }
+  const out = new THREE.BufferGeometry(); names.forEach((name, k) => out.setAttribute(name, name === 'skinIndex' ? new THREE.Uint16BufferAttribute(data[k], 4) : new THREE.Float32BufferAttribute(data[k], size[k])));
+  out.setIndex(index); out.boundingSphere = sample.boundingSphere; out.boundingBox = sample.boundingBox; return { geometry: out, ranges };
+}
+export const GUN_BONE = BONES.length;
+const lightRanges = g => g.userData.ranges ||= coarser(g, 0.034), ready = {};
+// Up close: the full body to look at, and behind it the light and the coarse one for its shadow.
+export function nearBody(side, v) {
+  const key = side + v; if (ready[key]) return ready[key];
+  const hi = soldierGeometry(side, v, false), lo = soldierGeometry(side, v, true), [light, coarse] = lightRanges(lo), { geometry, ranges } = joined([[hi, [0, hi.index.count]], [lo, light], [lo, coarse]], hi);
+  geometry.setDrawRange(...ranges[0]); return (ready[key] = { geometry, look: ranges[0], shadow: ranges[1], shadowFar: ranges[2] });
+}
+// Further off: the light body and the gun in one, drawn at once, and a coarser pair for the shadow. gun: from weaponData, or null.
+export function farBody(side, v, gun) {
+  const key = side + v + (gun ? gun.id : ''); if (ready[key + 'far']) return ready[key + 'far'];
+  const lo = soldierGeometry(side, v, true), [light, coarse] = lightRanges(lo), { geometry, ranges: r } = joined(gun ? [[lo, light], [gun.merged, gun.ranges[1], GUN_BONE], [lo, coarse], [gun.merged, gun.ranges[2], GUN_BONE]] : [[lo, light], [lo, coarse]], lo), h = r.length / 2, both = i => [r[i][0], r.slice(i, i + h).reduce((n, q) => n + q[1], 0)];
+  geometry.setDrawRange(...both(0)); return (ready[key + 'far'] = { geometry, look: both(0), shadow: both(h) });
+}
 export const skinFor = v => mat([0xd2ae98, 0xc49c84, 0xd6b29c][v % 3], 0.62, 0, KIND.skin);
 export const kitFor = side => KIT[side];

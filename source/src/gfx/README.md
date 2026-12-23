@@ -6,7 +6,7 @@
 - `ground([cover, extra], half, { city, wet })` (`ground.js`): blends the ground by the map's `cover()`: `[dirt, field, burnt, sand, forestFloor]` (city: the fourth is paving). Lanes from `ROADS` get ruts and, with `wet`, puddles. Its pictures share one texture array because a shader can use only 16 textures.
 - `trees(list, time)` (`trees.js`): kinds pine, birch, lime, apple, poplar. Each is grown from rules in `KINDS`. Within `NEAR` metres trees are drawn in full, further away as pictures taken once at the start.
 - Leaf cards: `tools/gfx/leaves.py` draws them from ambientCG LeafSets (CC0; GitHub mirror zuujis-cc0/ambientcg-atlases), `tools/gfx/swap.py` puts one picture into a pictures file. These replace the branch cards of `sprays.py`.
-- Forests on the horizon: a layout with `FOREST = true` gets two rows of forest edge beyond the map (`horizon` in `trees.js`) and strips of fields up to them (`ground.js`).
+- Woods around the map (`horizon` in `trees.js`): every battle except a city gets three rows of drawn forest edge, all in one mesh, with the loose trees of `backdrop` in front. `woodland` and `clearing` in `map/index.js` say where they stand: not in the sea, not where `FRINGE` gives no tree, and stepping back from lanes and rails. `FOREST = true` also draws strips of fields up to them (`ground.js`).
 - Fields are cut into strips by `parcel(x, z)` in `map/terrain.js`: stubble, ploughed or green, with grassy balks. The ground mask and the plants both read it.
 - Close to the player grass and stubble are separate blades (layer `blades` in `plants.js`); the grass cards shrink away there, so change `far` of `blades` and both follow. Keep the colours of cards, blades and ground alike, and check Low, where plants stand further apart.
 - `FOREST` also means inland water: `mud` in `ground.js` makes the sand of the map a muddy bed, and `water.js` draws a dark stream that mirrors its banks instead of the sea.
@@ -35,3 +35,9 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `cheapLight(material)` reads the light once per corner: use it for grass and leaves. All other materials get it from air.js without any work.
 - The darkest a room can get is the 0.32 in LIGHT_SKY; the eye in post.js brightens dark views up to 3 times. Check rooms with tools/gfx/rooms.mjs after changing either: Warsaw's rooms were once nearly black.
 - If measuring fails, `guardLight` in core/environment.js goes back to plain light. Low quality has the same grading at 85% resolution, but no glow, rays or corner shade.
+
+## Rooms (`setRooms`, `shafts.js`)
+- The map lists the insides of its houses in `Builder.rooms`: `{ r: [x0, z0, x1, z1], top, paint, pattern }`. Walls of plaster, brick or stone that face such a room get lime paint, a darker band below and, with `pattern`, the rolled-on pattern of Polish homes. Dirt from outside stays outside.
+- `shafts.js` puts sunbeams behind every window that the sun reaches. One mesh for the whole map.
+- Walls have no end faces where two pieces meet; those shine through as thin bright lines.
+- `vehicle.userData.freeze()` turns a wreck into one mesh. `tools/gfx/heavy.mjs` counts the draw calls of the heaviest fight views.

@@ -13,7 +13,7 @@ export const WIZNA = {
   startForward: true,
   // Numbers are explained in config.js. One entry in `attacks` for each entry in `waves`.
   defend: { tickets: 38, relief: 5, attacks: [[16, 8, 190], [21, 9, 220], [23, 9, 230], [22, 9, 230], [26, 10, 250], [32, 11, 310]] },
-  invade: { tickets: 60, relief: 14, garrison: 7, enemies: 9, reserve: 19, counter: 6, time: 240, hold: 70, counters: [0, 2, -1] },
+  invade: { tickets: 74, relief: 17, garrison: 7, enemies: 9, reserve: 25, counter: 6, time: 250, hold: 70, counters: [0, 2, -1] },
 
   briefings: {
     poland: {

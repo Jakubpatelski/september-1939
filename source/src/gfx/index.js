@@ -6,6 +6,7 @@ import { createTrees } from './trees.js';
 import { createPlants } from './plants.js';
 import { createLife } from './life.js';
 import { installAir, setAir, airTime } from './air.js';
+import { createShafts } from './shafts.js';
 import { light, measureLight, useLight } from './skylight.js';
 
 const ROUGH_ONLY = { hay: 'thatch' };
@@ -14,7 +15,26 @@ const METAL = { metal: 0.4 };
 // Paint and cloth keep the colour they are given and take only the wear of a scan: [scan, how much of it shows].
 const WORN = { paint: ['metal', 0.5], cloth: ['sack', 0.55] };
 const RENDER = new Set(['plaster', 'facade']), OUTSIDE = new Set(['plaster', 'facade', 'brick', 'wood', 'stone', 'metal', 'paint', 'sack']); // walls that weather
+const WALLS = new Set(['plaster', 'facade', 'brick', 'stone']); // painted where they face a room
 const BUMP = { plaster: 0.8, metal: 0.6, thatch: 1.4, sack: 0.7 };
+
+// Lime paint in rooms: a darker band of oil paint below, a line, and above it the pattern that painters rolled on with a rubber
+// roller, as was usual in Polish homes. Old plaster shows where the paint has come off.
+const ROOM_WALL = `
+  float motif(vec2 p, float kind) {
+    vec2 c = p / vec2(.19, .24); c.x += .5 * mod(floor(c.y), 2.); vec2 q = fract(c) - .5; float r = length(q), a = atan(q.y, q.x);
+    float d = kind < .33 ? r - .17 - .09 * cos(a * 5.) : kind < .66 ? min(abs(abs(q.x) + abs(q.y) - .3) - .035, r - .07) : min(r - .06, abs(r - .24) - .03 - .05 * cos(a * 4.));
+    float w = fwidth(p.x + p.y) * 3.5; return (1. - smoothstep(-w, w, d)) * clamp(.14 / w, 0., 1.);
+  }
+  vec3 roomWall(vec4 room, vec3 face, float up, vec3 scan, float slow) {
+    vec3 paint = pow(room.rgb, vec3(2.2)), old = vec3(.42, .36, .28); float grain = dot(scan, vec3(.33)), gone = ROOM_WORN;
+    if (abs(face.y) > .5) return mix(vec3(.6, .57, .5) * (.85 + .15 * grain), old, gone * .6);
+    float flag = fract(room.a * 127.5 + .001), along = dot(vAt.xz, vec2(-face.z, face.x)), kind = fract(dot(room.rgb, vec3(31.7, 17.3, 53.1))), band = smoothstep(1.245, 1.25, up);
+    vec3 c = mix(paint * .55, mix(paint, vec3(.72, .68, .58), .35), band); c = mix(c, paint * .3, step(abs(up - 1.265), .015));
+    if (flag > .25) c = mix(c, mix(paint * .55, vec3(.62, .5, .3), .25), motif(vec2(along, up), kind) * band * .5);
+    c *= (.82 + .18 * grain) * (.86 + .14 * slow) * mix(.62, 1., smoothstep(0., .5, up)); c = mix(c, vec3(.07, .055, .04), step(up, .12) * .85);
+    return mix(c, old * (.7 + .3 * grain), gone * .75);
+  }`;
 
 export async function loadGraphics(ctx) {
   installAir();
@@ -47,9 +67,17 @@ export async function loadGraphics(ctx) {
     land = { t, span };
   }
 
+  // Which spots of the map are rooms, and how the walls there are painted. list: { r: [x0, z0, x1, z1] inside, top, paint, pattern }
+  let rooms = null;
+  function setRooms(list, half) {
+    if (!list.length) return void (rooms = null); const S = Math.min(1024, Math.ceil(half * 2 * 3)), d = new Uint8Array(S * S * 4), at = (v) => Math.max(0, Math.min(S, Math.round((v / (half * 2) + 0.5) * S)));
+    for (const { r, top, paint, pattern } of list) for (let j = at(r[1]); j < at(r[3]); j++) for (let i = at(r[0]); i < at(r[2]); i++) d.set([paint >> 16, (paint >> 8) & 255, paint & 255, Math.min(127, Math.ceil(top * 15)) * 2 + (pattern ? 1 : 0)], (j * S + i) * 4);
+    const t = new THREE.DataTexture(d, S, S); t.needsUpdate = true; rooms = { t, span: half * 2 };
+  }
+
   // One scanned surface. Slow changes in brightness hide the repeating picture on big walls and roofs.
   function material(name, { metalness, ...opts } = {}) {
-    const [scan, shows] = WORN[name] || [ROUGH_ONLY[name] || name, 1], arm = texture(`${scan}R`, { srgb: false }), bump = BUMP[name] || BUMP[scan] || 1, weather = land && OUTSIDE.has(name) ? land : null;
+    const [scan, shows] = WORN[name] || [ROUGH_ONLY[name] || name, 1], arm = texture(`${scan}R`, { srgb: false }), bump = BUMP[name] || BUMP[scan] || 1, weather = land && OUTSIDE.has(name) ? land : null, inside = weather && rooms, wall = inside && WALLS.has(name);
     const m = new THREE.MeshStandardMaterial({
       map: texture(scan), normalMap: texture(`${scan}N`, { srgb: false }), normalScale: new THREE.Vector2(bump, bump).multiplyScalar(name === 'paint' ? 0.5 : 1),
       roughnessMap: arm, aoMap: arm, roughness: name === 'paint' ? 0.75 : 1, metalness: metalness ?? METAL[name] ?? 0, ...opts,
@@ -58,13 +86,14 @@ export async function loadGraphics(ctx) {
     m.onBeforeCompile = (s) => {
       if (weather) {
         s.uniforms.tLand = { value: weather.t };
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vUpright;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vFace;').replace('#include <begin_vertex>', `#include <begin_vertex>
           vec4 at4 = vec4(transformed, 1.);
           #ifdef USE_INSTANCING
           at4 = instanceMatrix * at4;
           #endif
-          vAt = (modelMatrix * at4).xyz; vUpright = 1. - abs(normal.y);`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt; varying float vUpright;');
+          vAt = (modelMatrix * at4).xyz; vFace = mat3(modelMatrix) * normal;`);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL.replace('ROOM_WORN', RENDER.has(name) ? 'smoothstep(.72, .5, grain * mix(1., slow, .6))' : 'smoothstep(.84, .7, slow)') : ''}` : ''));
+        if (inside) s.uniforms.tRooms = { value: inside.t };
       }
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
         vec3 mean = max(textureLod(map, vMapUv, 9.).rgb, vec3(.02)), scan = texture2D(map, vMapUv).rgb; float slow = dot(textureLod(map, vMapUv * .137, 3.).rgb, vec3(.34)) / dot(mean, vec3(.34));
@@ -72,26 +101,33 @@ export async function loadGraphics(ctx) {
         ${RENDER.has(name) ? `float whole = smoothstep(.72, 1.12, dot(textureLod(map, vMapUv * .071 + .37, 4.).rgb, vec3(.34)) / dot(mean, vec3(.34))); scan = mix(scan, mean * (.8 + .22 * scan / mean), whole * .8);` : ''}
         diffuseColor.rgb *= scan * (.72 + .28 * slow);
         ${weather ? `
-        float up = vAt.y - texture2D(tLand, vAt.xz / ${weather.span.toFixed(1)} + .5).r, rough1 = textureLod(map, vMapUv * .43, 2.5).g / mean.g;
-        float splash = vUpright * smoothstep(1.15, -.05, up + (rough1 - 1.) * .9) * step(-.6, up);
+        vec3 face = normalize(vFace); float vUpright = 1. - abs(face.y), up = vAt.y - texture2D(tLand, vAt.xz / ${weather.span.toFixed(1)} + .5).r;
+        ${inside ? `vec4 room = texture2D(tRooms, (vAt.xz + face.xz * .45) / ${inside.span.toFixed(1)} + .5); float top = floor(room.a * 127.5) / 15.; gRoom = step(.01, room.a) * step(up, top + .02);` : 'const float gRoom = 0.;'}
+        float rough1 = textureLod(map, vMapUv * .43, 2.5).g / mean.g;
+        float splash = (1. - gRoom) * vUpright * smoothstep(1.15, -.05, up + (rough1 - 1.) * .9) * step(-.6, up);
         diffuseColor.rgb *= mix(vec3(1.), vec3(.5, .42, .32), splash * .75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .06, .025), smoothstep(.45, .05, up + (rough1 - 1.) * .5) * vUpright * step(-.6, up) * .4);
-        ${RENDER.has(name) || name === 'stone' ? `diffuseColor.rgb *= mix(1., .8 + .22 * textureLod(map, vec2(vMapUv.x * 1.3, vMapUv.y * .045), 2.).g / mean.g, vUpright);` : ''}` : ''}`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .06, .025), smoothstep(.45, .05, up + (rough1 - 1.) * .5) * vUpright * step(-.6, up) * .4 * (1. - gRoom));
+        ${RENDER.has(name) || name === 'stone' ? `diffuseColor.rgb *= mix(1., .8 + .22 * textureLod(map, vec2(vMapUv.x * 1.3, vMapUv.y * .045), 2.).g / mean.g, vUpright * (1. - gRoom));` : ''}` : ''}`);
+      if (inside && name === 'wood') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8)) * vec3(1.15, 1.1, 1.02) + .01, gRoom);');
+      if (wall) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, .8));');
     };
-    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${name === 'stone'}-${weather?.span || 0}`;
+    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${name === 'stone'}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}`;
     return m;
   }
 
   const api = {
-    material, texture, setLand, setAir, airTime,
+    material, texture, setLand, setRooms, setAir, airTime,
     ground: (masks, half, opts) => groundMaterial(THREE, { texture, image: (name) => images[name] }, masks, half, opts),
-    trees: (list, time, forest) => createTrees(ctx, api, list, time, forest),
+    trees: (list, time, around) => createTrees(ctx, api, list, time, around),
     plants: (land, time) => createPlants(ctx, api, land, time),
     sky: (name = 'sky') => texture(name, { repeat: false }),
     life: () => createLife(ctx),
     // Light of the sky for a map, measured the first time it is needed. sun: direction, bounce: colour of light from sunlit ground.
-    lightFor(map, sun, bounce) {
-      useLight(null); job?.stop(); job = null; if (!map) return; const done = (m) => { useLight(map.light = m, bounce); job = null; };
+    lightFor(map, sun, bounce, sunlight = bounce) {
+      useLight(null); job?.stop(); job = null; if (!map) return;
+      if (map.shafts === undefined) { map.shafts = createShafts(map, sun); if (map.shafts) map.root.add(map.shafts); }
+      map.shafts?.material.uniforms.uLight.value.copy(sunlight).multiplyScalar(0.02); const done = (m) => { useLight(map.light = m, bounce); job = null; };
       if (map.light) return done(map.light);
       const steps = measureLight(ctx.renderer, map.root, map.bounds.max + 1, sun, map.land ||= land, texture('branches', { repeat: false }), ctx.settings.quality === 'low' ? 20 : 40);
       job = () => { const s = steps.next(); if (s.done) done(s.value); }; job.stop = () => steps.return();

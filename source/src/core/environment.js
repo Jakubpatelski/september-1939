@@ -174,7 +174,7 @@ export function createEnvironment(ctx) {
     ctx.gfx?.airTime(clock += dt);
     life?.update(dt);
     if (ctx.gfx && ctx.map?.root && (lit?.map !== ctx.map || lit.mood !== mood)) { // a new map or a new sun
-      lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, sunDir, new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight * 0.55).multiply(new THREE.Color(0.62, 0.55, 0.42))));
+      lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, sunDir, new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight * 0.55).multiply(new THREE.Color(0.62, 0.55, 0.42)), new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight)));
     }
     if (ctx.gfx) guardLight(() => ctx.gfx.lightStep(dt, stepped));
     const cam = ctx.camera;

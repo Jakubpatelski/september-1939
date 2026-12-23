@@ -4,8 +4,8 @@ import { Builder, mat, KIND, box, frustum, prism, cylX, cylY, cylZ, ball, torus,
 import { makeMaterial } from './material.js';
 
 const HIGH = b => { for (let i = 2; i < b.surf.length; i += 4) b.surf[i] += 10; return b; }; // parts above the dust line
-const GREY = mat(0x474d50, 0.62, 0.15, KIND.paint), CAMO = mat(0xffffff, 0.8, 0.05, KIND.camo), TRACK = mat(0x3a3735, 0.7, 0.35, KIND.earth), RUBBER = mat(0x1b1b1a, 0.9, 0, KIND.plain);
-const STEEL = mat(0x2a2c2f, 0.42, 0.5), SLIT = mat(0x030303, 1), GLASS = mat(0x7f857c, 0.12, 0.2), RUST = mat(0x553524, 0.9, 0.1, KIND.earth), WOOD = mat(0x7a5a38, 0.8, 0, KIND.wood), WHITE = mat(0xd9d7cd, 0.8), CROSSGREY = mat(0x24282a, 0.75), LAMP = mat(0x3c1412, 0.4), CANVAS = mat(0x6d6a50, 0.95, 0, KIND.cloth);
+const GREY = mat(0x50575b, 0.62, 0.15, KIND.paint), CAMO = mat(0xffffff, 0.8, 0.05, KIND.camo), TRACK = mat(0x3a3735, 0.7, 0.35, KIND.earth), RUBBER = mat(0x1b1b1a, 0.9, 0, KIND.plain);
+const STEEL = mat(0x2a2c2f, 0.42, 0.5), SLIT = mat(0x030303, 1), GLASS = mat(0x7f857c, 0.12, 0.2), RUST = mat(0x553524, 0.9, 0.1, KIND.earth), WOOD = mat(0x7a5a38, 0.8, 0, KIND.wood), WHITE = mat(0xd9d7cd, 0.8), CROSSGREY = mat(0x24282a, 0.75), LAMP = mat(0x3c1412, 0.4), STRAP = mat(0x3a2619, 0.7, 0, KIND.leather), CANVAS = mat(0x6d6a50, 0.95, 0, KIND.cloth);
 const rot = Math.PI / 2;
 
 // Mirror helper: calls f with -1 and 1
@@ -21,6 +21,12 @@ const place = (x, y, z, ry = 0, rx = 0) => { const m = new THREE.Matrix4().makeR
 function headlamp(b, x, y, z, r, paint) { b.add(cylZ(r * 0.7, r, r * 1.3, 16), paint, { p: [x, y, z] }); b.add(ball(r * 0.94, 14, 6), GLASS, { p: [x, y, z - r * 0.62], s: [1, 1, 0.28] }); b.add(torus(r, r * 0.1, 6, 18), paint, { p: [x, y, z - r * 0.65] }); b.add(cylY(r * 0.2, r * 0.2, r * 1.5, 8), STEEL, { p: [x, y - r * 1.3, z] }); }
 function visor(b, m, paint, w = 0.3, h = 0.13) { b.add(box(w, h, 0.05, 0.012), paint, { m, p: [0, 0, 0.02] }); b.add(box(w * 0.62, 0.014, 0.01, 0.002), SLIT, { m, p: [0, h * 0.08, 0.043] }); b.add(cylX(0.013, w * 0.95, 8), paint, { m, p: [0, h * 0.55, 0.03] }); for (const x of [-1, 1]) for (const y of [-1, 1]) b.add(rivet(0.009), paint, { m, p: [x * w * 0.42, y * h * 0.36, 0.045], r: [rot, 0, 0] }); }
 function tool(b, x, y, z, len, head) { b.add(cylZ(0.014, 0.014, len, 8), WOOD, { p: [x, y, z] }); if (head) b.add(box(...head, 0.006), STEEL, { p: [x, y, z - len / 2] }); both(s => b.add(box(0.05, 0.03, 0.02, 0.004), STEEL, { p: [x, y, z + s * len * 0.28] })); }
+// Things the crew carries outside
+function roll(b, x, y, z, len, r = 0.1) { b.add(cylX(r, len, 12), CANVAS, { p: [x, y, z] }); b.add(cylX(r * 0.55, len * 1.03, 9), CANVAS, { p: [x, y, z] }); for (const k of [-0.3, 0.3]) b.add(torus(r * 1.02, 0.012, 5, 14), STRAP, { p: [x + k * len, y, z], r: [0, rot, 0] }); }
+function can(b, x, y, z, ry = 0, paint = GREY) { const m = place(x, y, z, ry); b.add(box(0.15, 0.36, 0.33, 0.03), paint, { m }); for (const s of [-1, 1]) { b.add(box(0.006, 0.02, 0.3, 0.002), paint, { m, p: [s * 0.077, 0, 0], r: [0.75, 0, 0] }); b.add(box(0.006, 0.02, 0.3, 0.002), paint, { m, p: [s * 0.077, 0, 0], r: [-0.75, 0, 0] }); } for (const k of [-0.045, 0, 0.045]) b.add(box(0.014, 0.05, 0.15, 0.005), paint, { m, p: [k, 0.2, 0.02] }); b.add(cylY(0.03, 0.03, 0.05, 8), STEEL, { m, p: [0, 0.2, -0.12] }); }
+function links(b, x, y, z, n, w, step, rx) { for (let i = 0; i < n; i++) { b.add(box(step * 0.86, 0.045, w, 0.008), TRACK, { p: [x + (i - (n - 1) / 2) * step, y, z], r: [rx, 0, 0] }); } }
+const cable = (b, pts) => b.add(tube(pts, 0.014, 28, 6), STEEL);
+const rod = (b, x, y, z, h) => { b.add(cylY(0.022, 0.028, 0.1, 8), STEEL, { p: [x, y + 0.05, z] }); b.add(cylY(0.003, 0.006, h, 5), STEEL, { p: [x, y + 0.1 + h / 2, z] }); };
 function rect(w, z0, z1) { return [[-w / 2, z0], [w / 2, z0], [w / 2, z1], [-w / 2, z1]]; }
 
 // wheel builders, axle along X, centred on the origin
@@ -28,13 +34,13 @@ function roadWheel(r, w, paint, style) {
   const b = new Builder();
   b.add(cylX(r, w, 28), RUBBER); b.add(cylX(r * 0.82, w * 1.04, 24), paint);
   both(s => { b.add(torus(r * 0.80, r * 0.035, 6, 26), paint, { p: [s * w * 0.52, 0, 0], r: [0, rot, 0] }); b.add(cylX(r * 0.28, w * 1.5, 14), paint); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.add(rivet(r * 0.045), STEEL, { p: [s * w * 0.76, Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2], r: [0, 0, -s * rot] }); }
-    if (style === 'holes') for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.add(cylX(r * 0.085, 0.004, 10), SLIT, { p: [s * w * 0.525, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55] }); }
+    if (style === 'holes') for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.add(cylX(r * 0.085, 0.004, 7), SLIT, { p: [s * w * 0.525, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55] }); }
     if (style === 'spokes') for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.add(box(w * 0.2, r * 0.5, r * 0.12, 0.004), paint, { p: [s * w * 0.55, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5], r: [a, 0, 0] }); } });
   return b.bake(r * 0.09, 0.85).build();
 }
 function sprocket(r, w, paint, teeth = 20) {
   const b = new Builder();
-  both(s => { b.add(cylX(r * 0.88, w * 0.12, 26), paint, { p: [s * w * 0.4, 0, 0] }); b.add(torus(r * 0.8, r * 0.05, 5, 26), paint, { p: [s * w * 0.47, 0, 0], r: [0, rot, 0] }); for (let i = 0; i < teeth; i++) { const a = i / teeth * Math.PI * 2; b.add(box(w * 0.1, r * 0.16, r * 0.10, 0.004), STEEL, { p: [s * w * 0.4, Math.cos(a) * r * 0.93, Math.sin(a) * r * 0.93], r: [a, 0, 0] }); } for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.add(cylX(r * 0.1, 0.005, 10), SLIT, { p: [s * w * 0.465, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55] }); } });
+  both(s => { b.add(cylX(r * 0.88, w * 0.12, 26), paint, { p: [s * w * 0.4, 0, 0] }); b.add(torus(r * 0.8, r * 0.05, 5, 26), paint, { p: [s * w * 0.47, 0, 0], r: [0, rot, 0] }); for (let i = 0; i < teeth; i++) { const a = i / teeth * Math.PI * 2; b.add(new THREE.BoxGeometry(w * 0.1, r * 0.16, r * 0.10), STEEL, { p: [s * w * 0.4, Math.cos(a) * r * 0.93, Math.sin(a) * r * 0.93], r: [a, 0, 0] }); } for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.add(cylX(r * 0.1, 0.005, 10), SLIT, { p: [s * w * 0.465, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55] }); } });
   b.add(cylX(r * 0.35, w * 0.98, 16), paint); return b.bake(r * 0.09, 0.85).build();
 }
 function trackLink(pitch, w) {
@@ -75,6 +81,8 @@ const DEF = {
     for (let i = 0; i < 9; i++) b.add(box(0.5, 0.012, 0.045, 0.003), G, { p: [0.36, 1.325 - i * 0.019, 1.22 + i * 0.082], r: [0.55, 0, 0] }); b.add(box(0.44, 0.02, 0.62, 0.006), G, { p: [-0.36, 1.265, 1.6], r: [0.225, 0, 0] });
     b.add(cylX(0.10, 0.95, 18), RUST, { p: [0.05, 0.98, 2.24] }); b.add(tube([[0.52, 0.98, 2.24], [0.62, 0.99, 2.25], [0.66, 1.05, 2.3]], 0.03, 8, 8), RUST);
     tool(b, 0.92, 1.12, 0.1, 1.1, [0.16, 0.02, 0.2]); tool(b, -0.96, 1.12, 0.3, 1.2, [0.05, 0.05, 0.12]); b.add(box(0.26, 0.17, 0.5, 0.015), G, { p: [-0.88, 1.17, 1.3] }); b.add(box(0.27, 0.02, 0.51, 0.006), G, { p: [-0.88, 1.245, 1.3] }); b.add(cylY(0.05, 0.05, 0.26, 12), G, { p: [0.90, 1.18, 0.95], r: [rot, 0, 0] });
+    roll(b, 0.05, 1.33, 1.92, 1.25, 0.11); can(b, 0.84, 1.27, -0.72); can(b, 0.84, 1.27, -0.36); links(b, 0, 0.82, -2.0, 7, 0.24, 0.1, 1.05); rod(b, -0.98, 1.1, 0.7, 1.5);
+    cable(b, [[-0.6, 1.17, -1.2], [-0.72, 1.12, -0.7], [-0.72, 1.12, 0.4], [-0.7, 1.13, 1.2], [-0.55, 1.18, 1.7], [-0.2, 1.17, 1.75]]);
     // turret: many-sided, sloped
     const base = [[-0.30, -0.66], [0.30, -0.66], [0.60, -0.30], [0.60, 0.38], [0.34, 0.68], [-0.34, 0.68], [-0.60, 0.38], [-0.60, -0.30]], top = base.map(([x, z]) => [x * 0.80, z * 0.80 + 0.01, z < 0 ? 0.385 : 0.41]);
     t.add(cylY(0.60, 0.60, 0.04, 30), G, { p: [0, 0.01, 0] }); t.add(frustum(base, top, 0.03, 0.40), G);
@@ -105,6 +113,8 @@ const DEF = {
     for (let i = 0; i < 8; i++) b.add(box(0.9, 0.012, 0.05, 0.003), G, { p: [0, 1.40 - i * 0.008, 0.95 + i * 0.11], r: [0.5, 0, 0] }); b.add(box(1.0, 0.02, 0.05, 0.004), G, { p: [0, 1.415, 0.86] });
     b.add(cylX(0.085, 0.80, 18), RUST, { p: [0.1, 1.22, 2.18] }); b.add(tube([[-0.3, 1.22, 2.18], [-0.42, 1.22, 2.18], [-0.48, 1.18, 2.24]], 0.03, 8, 8), RUST);
     tool(b, 1.0, 1.08, 0.3, 1.15, [0.17, 0.02, 0.2]); tool(b, -1.0, 1.08, 0.1, 1.2, [0.05, 0.05, 0.12]); b.add(box(0.27, 0.18, 0.55, 0.015), G, { p: [-0.95, 1.13, 1.45] }); b.add(cylZ(0.09, 0.09, 0.62, 14), CANVAS, { p: [0.95, 1.13, 1.45] });
+    roll(b, 0.05, 1.53, 1.75, 1.2, 0.11); links(b, 0.1, 0.88, -1.99, 6, 0.22, 0.092, 1.2); can(b, 1.0, 1.23, -0.62, 0, CAMO); rod(b, 0.62, 1.5, 0.55, 1.4);
+    cable(b, [[-0.45, 0.98, -1.7], [-0.72, 1.05, -1.2], [-0.8, 1.06, -0.2], [-0.8, 1.06, 0.6], [-0.7, 1.35, 1.0], [-0.55, 1.45, 1.5]]);
     // single turret with 37 mm Bofors
     const base = [[-0.40, -0.68], [0.40, -0.68], [0.66, -0.36], [0.66, 0.42], [0.44, 0.94], [-0.44, 0.94], [-0.66, 0.42], [-0.66, -0.36]], top = base.map(([x, z]) => [x * 0.80, z * 0.82, z < 0 ? 0.50 : 0.53]);
     t.add(cylY(0.63, 0.63, 0.05, 30), G, { p: [0, 0.0, 0] }); t.add(frustum(base, top, 0.03, 0.52), G); t.add(box(0.72, 0.022, 0.52, 0.008), G, { p: [0, 0.535, 0.16] }); both(s => t.add(cylX(0.014, 0.12, 8), G, { p: [s * 0.24, 0.55, -0.10] })); t.add(cylY(0.05, 0.05, 0.14, 14), G, { p: [-0.28, 0.58, -0.26] }); t.add(box(0.06, 0.05, 0.05, 0.01), SLIT, { p: [-0.28, 0.63, -0.285] }); t.add(cylY(0.065, 0.065, 0.02, 14), G, { p: [-0.28, 0.66, -0.26] });
@@ -155,6 +165,7 @@ const DEF = {
       rivets(b, G, [s * 0.885, 1.0, -0.7], [s * 0.885, 1.0, 0.8], 12, 0.010, [0, 0, -s * rot]); b.add(cylZ(0.05, 0.05, 0.7, 12), RUST, { p: [s * 0.74, 0.72, 1.35 + 0.65] });
     });
     for (let i = 0; i < 7; i++) b.add(box(0.62, 0.012, 0.045, 0.003), G, { p: [0, 1.46 - i * 0.017, 1.36 + i * 0.09], r: [0.55, 0, 0] }); b.add(cylX(0.035, 1.3, 10), STEEL, { p: [0, 0.62, -2.18] }); b.add(torus(0.33, 0.085, 10, 24), RUBBER, { p: [0, 1.0, 2.33] }); b.add(cylZ(0.25, 0.25, 0.10, 18), G, { p: [0, 1.0, 2.33] });
+    roll(b, 0, 1.36, -1.72, 0.85, 0.085); can(b, 0.84, 0.92, -0.62, 0); can(b, -0.84, 0.92, -0.62, 0); rod(b, -0.5, 1.58, 0.65, 1.3);
     const n = 10, ring = r => [...Array(n)].map((_, i) => { const a = (i + 0.5) / n * Math.PI * 2; return [Math.sin(a) * r, -Math.cos(a) * r]; });
     t.add(frustum(ring(0.62), ring(0.50), 0.0, 0.32), G); t.add(frustum(ring(0.47), ring(0.46), 0.318, 0.322), SLIT); // open top
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; t.add(rivet(0.010), G, { p: [Math.sin(a) * 0.575, 0.05, -Math.cos(a) * 0.575], r: [-rot, 0, 0] }); }
@@ -162,7 +173,7 @@ const DEF = {
     t.add(tube([[-0.47, 0.34, -0.42], [0, 0.45, -0.42], [0.47, 0.34, -0.42], [0.47, 0.34, 0.42], [0, 0.45, 0.42], [-0.47, 0.34, 0.42], [-0.47, 0.34, -0.42]], 0.009, 50, 6), STEEL);
     g.add(box(0.44, 0.26, 0.08, 0.02), G, { p: [0, 0, 0] }); g.add(cylZ(0.05, 0.04, 0.22, 16), STEEL, { p: [-0.07, 0, -0.14] }); g.add(cylZ(0.022, 0.018, 0.95, 14), STEEL, { p: [-0.07, 0, -0.68] }); g.add(cylZ(0.028, 0.028, 0.11, 14), STEEL, { p: [-0.07, 0, -1.16] }); g.add(cylZ(0.013, 0.013, 0.004, 10), SLIT, { p: [-0.07, 0, -1.217] }); g.add(cylZ(0.022, 0.022, 0.5, 14), STEEL, { p: [0.12, 0, -0.28] });
     const wheels = []; both(s => { for (const z of [-1.42, 1.40]) wheels.push(['tyre', s * 0.80, 0.47, z, 0.47]); });
-    const tyre = () => { const q = new Builder(); q.add(torus(0.355, 0.115, 14, 34), RUBBER, { r: [0, rot, 0] }); for (let i = 0; i < 34; i++) { const a = i / 34 * Math.PI * 2; both(s => q.add(box(0.105, 0.022, 0.05, 0.005), RUBBER, { p: [s * 0.052, Math.cos(a) * 0.463, Math.sin(a) * 0.463], r: [a, 0, 0] })); } q.add(cylX(0.27, 0.13, 26), G); both(s => { q.add(torus(0.255, 0.018, 6, 26), G, { p: [s * 0.07, 0, 0], r: [0, rot, 0] }); q.add(cylX(0.09, 0.05, 16), G, { p: [s * 0.08, 0, 0] }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; q.add(rivet(0.014), STEEL, { p: [s * 0.066, Math.cos(a) * 0.14, Math.sin(a) * 0.14], r: [0, 0, -s * rot] }); } }); return q.bake(0.03, 0.85).build(); };
+    const tyre = () => { const q = new Builder(); q.add(torus(0.355, 0.115, 14, 34), RUBBER, { r: [0, rot, 0] }); for (let i = 0; i < 34; i++) { const a = i / 34 * Math.PI * 2; both(s => q.add(new THREE.BoxGeometry(0.105, 0.022, 0.05), RUBBER, { p: [s * 0.052, Math.cos(a) * 0.463, Math.sin(a) * 0.463], r: [a, 0, 0] })); } q.add(cylX(0.27, 0.13, 26), G); both(s => { q.add(torus(0.255, 0.018, 6, 26), G, { p: [s * 0.07, 0, 0], r: [0, rot, 0] }); q.add(cylX(0.09, 0.05, 16), G, { p: [s * 0.08, 0, 0] }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; q.add(rivet(0.014), STEEL, { p: [s * 0.066, Math.cos(a) * 0.14, Math.sin(a) * 0.14], r: [0, 0, -s * rot] }); } }); return q.bake(0.03, 0.85).build(); };
     return { size: [1.95, 2.0, 4.80], b, t, g, turret: [0, 1.60, 0.02], gun: [0, 0.23, -0.52], muzzle: [-0.07, 0, -1.23], paint: G, wheels, wheelGeo: { tyre } };
   },
 
@@ -232,6 +243,20 @@ export function makeVehicle(id) {
   Object.defineProperty(v.userData, 'rig', { value: rig, enumerable: false });
   v.userData.size = new THREE.Vector3(...d.size);
   v.userData.setDestroyed = on => { material.userData.burn.value = on ? 1 : 0; g.rotation.x = on ? -0.16 : 0; if (mount !== v) { mount.rotation.z = on ? 0.05 : 0; } };
+  // For a wreck that never moves again: all its parts in one mesh, of which only the hull and turret throw a shadow.
+  v.userData.freeze = () => {
+    v.updateMatrixWorld(true); const to = v.matrixWorld.clone().invert(), parts = [], names = ['position', 'normal', 'color', 'surf', 'amap']; v.traverse(m => { if (m.isMesh) parts.push(m); }); const rank = (m) => (/body/.test(m.name) ? 0 : /small|idler/.test(m.name) ? 2 : 1); parts.sort((a, b) => rank(a) - rank(b));
+    const out = names.map(() => []), at = new THREE.Vector3(), one = new THREE.Matrix4(), full = new THREE.Matrix4(), turn = new THREE.Matrix3(); let shade = 0, far = 0, n = 0; const index = [];
+    for (const m of parts) for (let i = 0; i < (m.isInstancedMesh ? m.count : 1); i++) {
+      const g = m.geometry; full.multiplyMatrices(to, m.matrixWorld); if (m.isInstancedMesh) { m.getMatrixAt(i, one); full.multiply(one); } turn.getNormalMatrix(full);
+      names.forEach((k, j) => { const a = g.attributes[k]; if (!a) return; for (let q = 0; q < a.count; q++) { if (j < 2) { at.fromBufferAttribute(a, q); j ? at.applyMatrix3(turn).normalize() : at.applyMatrix4(full); out[j].push(at.x, at.y, at.z); } else for (let c = 0; c < a.itemSize; c++) out[j].push(a.getComponent(q, c)); } });
+      const c = g.attributes.position.count; if (g.index) for (let q = 0; q < g.index.count; q++) index.push(g.index.getX(q) + n); else for (let q = 0; q < c; q++) index.push(q + n); n += c; if (/body/.test(m.name)) shade = index.length; if (rank(m) < 2) far = index.length;
+    }
+    const g = new THREE.BufferGeometry(); names.forEach((k, j) => { if (out[j].length) g.setAttribute(k, new THREE.Float32BufferAttribute(out[j], d.bodyGeo.attributes[k].itemSize)); }); g.setIndex(index);
+    const still = new THREE.Mesh(g, material); still.name = 'wreck'; still.position.copy(v.position); still.quaternion.copy(v.quaternion); still.castShadow = still.receiveShadow = true;
+    still.onBeforeShadow = () => g.setDrawRange(0, shade); still.onAfterShadow = () => g.setDrawRange(0, Infinity); still.onBeforeRender = (r, s, camera) => g.setDrawRange(0, camera.position.distanceToSquared(still.position) > 1600 ? far : Infinity); // small wheels only from close by
+    return still;
+  };
   layout(v); return v;
 }
 const F = new THREE.Vector3(), W = new THREE.Vector3(), WQ = new THREE.Quaternion();

@@ -46,7 +46,7 @@ export function createPickups(ctx, ballistics, makeModel) {
     const d = DEFS[id];
     if (d?.kind !== 'gun') return;
     while (guns.length >= MAX_GUNS) removeGun(0);
-    const mesh = makeModel(id);
+    const mesh = ctx.models?.droppedWeapon?.(id) ?? makeModel(id);
     mesh.position.copy(beside(position, angle, 1)); mesh.position.y += 0.05;
     mesh.rotation.set(0, Math.random() * 6.28, Math.PI / 2, 'YXZ');
     ctx.scene.add(mesh);

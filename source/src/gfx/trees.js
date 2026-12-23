@@ -153,15 +153,16 @@ function shapes(ctx, gfx) {
 
 // A strip of forest edge, put together from the pictures of the trees. The forests on the horizon are drawn with it.
 function edge(renderer, sheet, all) {
-  const W = 2048, H = 256, strip = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, W, H, 0, 0, 9), R = rng(5);
+  const W = 4096, H = 512, strip = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, W, H, 0, 0, 9), R = rng(5);
   strip.texture.wrapS = THREE.RepeatWrapping; strip.texture.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: sheet, alphaTest: 0.4, vertexColors: true, toneMapped: false }), pines = all.filter((s) => s.kind === 'pine' || s.kind === 'birch' || s.kind === 'lime');
   const p = [], u = [], c = [], n = 190; // from the back, which is higher and darker, to the front
   const quad = (x, w, y0, y1, z, cell, tone) => { for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { p.push(x + (s - 0.5) * w, y0 + t * (y1 - y0), z); u.push(((cell % SHEET) + s) / SHEET, (Math.floor(cell / SHEET) + t) / SHEET); c.push(tone, tone, tone); } };
-  for (let i = 0; i < n; i++) {
-    const s = pines[(R() ** 1.6 * pines.length) | 0], x = R() * W, h = s.H * (11 + R() * 4), w = s.W * 2 * 12.5, y = -30 + (1 - i / n) * 26 - (s.kind === 'pine' ? 10 : 0); // 12.5 dots per metre
-    for (const k of [-W, 0, W]) if (Math.abs(x + k - W / 2) < W / 2 + w) quad(x + k, w, y, y + h * 0.9, -8 + (i / n) * 7, s.cell, 0.5 + (0.5 * i) / n);
-  }
+  const put = (s, x, y, dots, z, tone) => { const w = s.W * 2 * dots; for (const k of [-W, 0, W]) if (Math.abs(x + k - W / 2) < W / 2 + w) quad(x + k, w, y, y + s.H * dots * 0.9, z, s.cell, tone); }; // 25 dots per metre
+  const limes = all.filter((s) => s.kind === 'lime');
+  for (let i = 0; i < 90; i++) put(limes[i % limes.length], ((i + R()) / 90) * W, -150 + R() * 30, 24 + R() * 5, -8.6 + i * 0.005, 0.26 + R() * 0.1); // dark leaves behind the trunks, so that no sky shows between them
+  for (let i = 0; i < n; i++) { const s = pines[(R() ** 1.6 * pines.length) | 0]; put(s, R() * W, -60 + (1 - i / n) * 52 - (s.kind === 'pine' ? 20 : 0), 22 + R() * 8, -8 + (i / n) * 6, 0.5 + (0.5 * i) / n); }
+  for (let i = 0; i < 150; i++) put(limes[i % limes.length], R() * W, -48 - R() * 30, 7 + R() * 6, -1.9 + i * 0.005, 0.5 + R() * 0.4); // undergrowth
   const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', p, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; scene.add(mesh);
   const old = [renderer.getRenderTarget(), renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha(), renderer.toneMapping, renderer.autoClear];
@@ -170,24 +171,33 @@ function edge(renderer, sheet, all) {
   return strip.texture;
 }
 
-// Forests beyond the fields, in two rows, the second on higher ground. half: half the width of the battlefield.
-function horizon(strip, half) {
-  const p = [], n = [], u = [], c = [], index = [], N = 96;
-  for (const [away, base, high, turns, tone] of [[80, -2, 19, 7, 0.8], [140, 5, 24, 7, 0.72]]) for (let i = 0; i <= N; i++) {
-    const a = (i / N) * 6.2832, r = half + away, lift = base + (Math.sin(a * 3 + away) + Math.sin(a * 7 + away * 2)) * 2.2, k = p.length / 3;
-    for (const [y, v] of [[-14, 0.02], [lift, 0.02], [lift + high, 1]]) { p.push(Math.sin(a) * r, y, Math.cos(a) * r); n.push(-Math.sin(a) * 0.6, 0.8, -Math.cos(a) * 0.6); u.push((i / N) * turns, v); c.push(tone, tone, tone); }
-    if (i < N) for (const j of [0, 1]) index.push(k + j, k + j + 1, k + j + 3, k + j + 3, k + j + 1, k + j + 4);
-  }
+// The woods around the battlefield: a row of trees close to its edge and two far away, the last on higher ground, all in one mesh.
+// land: { half, ground(x, z), wood(x, z, row), clearing(x, z) }. wood says how tall a row's trees are at a place, from 0 for none to 1, clearing how far the first row steps back there, from 0 to 1.
+function horizon(strip, { half, ground, wood, clearing }) {
+  const p = [], n = [], u = [], c = [], index = [], end = half + 74, far = (v) => Math.max(-end, Math.min(end, v));
+  [[34, 0, 23, 1], [86, 1, 28, 0.8], [140, 8, 30, 0.72]].forEach(([away, base, high, tone], row) => {
+    const N = Math.round((half + away) / 1.1), at = []; // corners rounded off, as the map is a square
+    for (let i = 0; i <= N; i++) { const a = (i / N) * 6.2832, s = Math.sin(a), k = Math.cos(a), round = (Math.abs(s) ** 6 + Math.abs(k) ** 6) ** (row ? 1 / 12 : 1 / 6);
+      let r = (half + away + Math.sin(a * 9 + row) * 3 + Math.sin(a * 23) * 2) / round; if (!row) r += clearing(s * r, k * r) * 18; at.push([s * r, k * r, a]); }
+    let along = 0; const total = at.reduce((sum, q, i) => sum + (i ? Math.hypot(q[0] - at[i - 1][0], q[1] - at[i - 1][1]) : 0), 0), turns = Math.round(total / 164) / total; // the picture is 164 m long
+    const stands = at.map(([x, z]) => wood(x, z, row)), tall = stands.map((s, i) => { let sum = 0; for (let j = -5; j <= 5; j++) sum += stands[(i + j + N) % N] ? 1 : 0; return s * Math.max(0, (sum / 11) * 2 - 1) ** 0.6; }); // lower towards the ends
+    at.forEach(([x, z, a], i) => {
+      if (i) along += Math.hypot(x - at[i - 1][0], z - at[i - 1][1]);
+      const k = p.length / 3, y = ground(far(x), far(z)) + base + (row ? (Math.sin(a * 3 + away) + Math.sin(a * 7 + away * 2)) * 2.2 : -0.4), top = y + high * tall[i] * (1 + Math.sin(a * 31 + row) * 0.08);
+      for (const [h, v] of [[y - 14, 0.02], [y, 0.02], [top, 1]]) { p.push(x, h, z); n.push(-Math.sin(a) * 0.6, 0.8, -Math.cos(a) * 0.6); u.push(along * turns + row * 0.37, v); c.push(tone, tone, tone); }
+      if (i < N && (tall[i] || tall[i + 1])) for (const j of [0, 1]) index.push(k + j, k + j + 1, k + j + 3, k + j + 3, k + j + 1, k + j + 4);
+    });
+  });
   const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); g.setIndex(index);
   const m = new THREE.MeshStandardMaterial({ map: strip, alphaTest: 0.35, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => {
     roughLight(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.y < .1) diffuseColor.a = 1.;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
   }; m.customProgramCacheKey = () => 'gfx-horizon';
-  const mesh = new THREE.Mesh(g, cheapLight(m)); mesh.name = 'map-horizon'; mesh.frustumCulled = false; return mesh;
+  const mesh = new THREE.Mesh(g, cheapLight(m)); mesh.name = 'map-horizon'; mesh.frustumCulled = false; mesh.userData.moves = true; return mesh;
 }
 
-/** list: { kind, x, y, z, s }. Returns { group, update(camera, quality) }; call update a few times a second. forest: half the size of the map, if there is forest on the horizon. */
-export function createTrees(ctx, gfx, list, time, forest = 0) {
-  const { all, sheet, twigs, strip } = shapes(ctx, gfx), group = new THREE.Group(); group.name = 'map-trees'; if (forest) group.add(horizon(strip, forest));
+/** list: { kind, x, y, z, s }. Returns { group, update(camera, quality) }; call update a few times a second. around: the land for the woods around the map (see horizon), or null for none. */
+export function createTrees(ctx, gfx, list, time, around = null) {
+  const { all, sheet, twigs, strip } = shapes(ctx, gfx), group = new THREE.Group(); group.name = 'map-trees'; if (around) group.add(horizon(strip, around));
   const U = { uTime: time, uNear: { value: 60 }, uEye: { value: V(0, 0, 0) } }, R = rng(41);
   const bark = patch(gfx.material('bark', { vertexColors: true }), U, 'wood'), leaves = patch(new THREE.MeshStandardMaterial({ map: twigs, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true, alphaToCoverage: true }), U, 'leaf');
   const o = new THREE.Object3D(), tint = new THREE.Color();

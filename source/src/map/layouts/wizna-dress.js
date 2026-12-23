@@ -55,7 +55,7 @@ export function dress(B, ground, { rng: R, flag, windows, sacks, bunkers, pit })
   function flagOn(x, y, z) {
     for (const [t0, t1, hex] of [[0, 0.5, 0xb3202c], [0.5, 1, 0xf1eee6]]) for (let i = 0; i < 5; i++) {
       const w = (k) => Math.sin(k * 1.4) * 0.09 * (k / 5), p = (k, t) => [x + k * 0.34, y + t * 1.05 - k * 0.03, z + w(k)], q = [p(i, t0), p(i + 1, t0), p(i + 1, t1), p(i, t1)];
-      B.quad('cloth', q, [[0, 0], [1, 0], [1, 1], [0, 1]], hex); B.quad('cloth', [q[1], q[0], q[3], q[2]], [[0, 0], [1, 0], [1, 1], [0, 1]], hex);
+      B.quad('flag', q, [[0, 0], [1, 0], [1, 1], [0, 1]], hex); B.quad('flag', [q[1], q[0], q[3], q[2]], [[0, 0], [1, 0], [1, 1], [0, 1]], hex);
     }
   }
 

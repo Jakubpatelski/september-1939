@@ -97,5 +97,14 @@ export function createRooms(B, keep = []) {
     const [x0, z0, x1, z1] = r, m = (z0 + z1) / 2; B.home(); wood(x0, 1, m + 0.9, x0 + 0.05, 2.1, m + 2.9, BEAM); B.box('metal', x0 + 0.05, 1.06, m + 0.96, x0 + 0.055, 2.04, m + 2.84, 0x1f2a25, { skip: 'NSTB' }); for (let i = 0; i < 4; i++) B.box('plaster', x0 + 0.056, 1.8 - i * 0.18, m + 1.1, x0 + 0.058, 1.815 - i * 0.18, m + 1.7 + R() * 0.9, 0xd8d8d0, { skip: 'NSTB' });
     for (let x = x0 + 2.2; x < x1 - 1.6; x += 1.5) { const z = z1 - 2.3; B.home(); wood(x, 0.68, z - 0.55, x + 0.42, 0.73, z + 0.55, PLANK); wood(x + 0.62, 0.4, z - 0.55, x + 0.88, 0.44, z + 0.55, PLANK); for (const e of [-0.55, 0.51]) { wood(x + 0.05, 0, z + e, x + 0.85, 0.08, z + e + 0.04, DARKWOOD); wood(x + 0.15, 0.08, z + e, x + 0.28, 0.68, z + e + 0.04, DARKWOOD); wood(x + 0.7, 0.08, z + e, x + 0.8, 0.4, z + e + 0.04, DARKWOOD); } B.solid(x, 0, z - 0.55, x + 0.45, 0.73, z + 0.55, 'wood', true); }
   }
-  return { room, table, classroom, clutter, hangings, chair, at: B.at.bind(B) };
+  /** Glazed tile stove. face: the side of its little doors. */
+  function stove(x0, y0, z0, x1, y1, z1, face, hex = pick([0xd9d3bd, 0x8a9c7c, 0xa8794f, 0xe2ddcc])) {
+    B.home(); const dark = 0x4d4538, paint = (a, b, c, d, e, f, h, o) => B.box('paint', a, b, c, d, e, f, h, { uv: 1.5, ...o });
+    paint(x0, y0 + 0.12, z0, x1, y1 - 0.1, z1, hex, { skip: 'TB' }); paint(x0 - 0.03, y0, z0 - 0.03, x1 + 0.03, y0 + 0.14, z1 + 0.03, hex); paint(x0 - 0.05, y1 - 0.12, z0 - 0.05, x1 + 0.05, y1, z1 + 0.05, hex);
+    const n = Math.round((y1 - y0 - 0.26) / 0.23), e = 0.004; for (let i = 1; i < n; i++) { const y = y0 + 0.14 + i * (y1 - y0 - 0.26) / n; paint(x0 - e, y, z0 - e, x1 + e, y + 0.012, z1 + e, dark, { skip: 'TB' }); }
+    const nx = Math.round((x1 - x0) / 0.23), nz = Math.round((z1 - z0) / 0.23); for (let i = 1; i < nx; i++) { const x = x0 + i * (x1 - x0) / nx; paint(x, y0 + 0.14, z0 - e, x + 0.012, y1 - 0.12, z1 + e, dark, { skip: 'EWTB' }); } for (let i = 1; i < nz; i++) { const z = z0 + i * (z1 - z0) / nz; paint(x0 - e, y0 + 0.14, z, x1 + e, y1 - 0.12, z + 0.012, dark, { skip: 'NSTB' }); }
+    const ew = face === 'E' || face === 'W', c = ew ? (z0 + z1) / 2 : (x0 + x1) / 2, w = face === 'E' ? x1 : face === 'W' ? x0 : face === 'S' ? z1 : z0;
+    for (const [a, b, s] of [[0.32, 0.62, 0.15], [0.17, 0.27, 0.11]]) { const m = [c - s, w - 0.03, c + s, w + 0.03]; B.box('metal', ew ? m[1] : m[0], y0 + a, ew ? m[0] : m[1], ew ? m[3] : m[2], y0 + b, ew ? m[2] : m[3], IRON); }
+  }
+  return { room, stove, table, classroom, clutter, hangings, chair, at: B.at.bind(B) };
 }
