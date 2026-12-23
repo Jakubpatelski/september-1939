@@ -63,7 +63,7 @@ if(mk==0||mk==3||mk==4){ // bare edges
   if(mk==0){ vec3 bare=vSurf.y>.45?vec3(.42,.41,.39):diffuseColor.rgb*1.7; diffuseColor.rgb=mix(diffuseColor.rgb,bare,wear*(vSurf.y>.45?.55:.35)); mR-=wear*.12; }
   else{ diffuseColor.rgb*=1.+wear*(mk==3?.55:.7); mR+=wear*.1; }
 }
-mAO*=vSurf.w; diffuseColor.rgb*=mix(1.,mAO,.55);
+mAO*=vSurf.w; diffuseColor.rgb=clamp(diffuseColor.rgb*mix(1.,mAO,.55),0.,1.);
 if(uBurn>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015)*(1.+2.*med)+vec3(.09,.035,.012)*smoothstep(.55,.8,big),uBurn*.93);
 `;
 const NORMAL = `
@@ -86,6 +86,7 @@ export function makeMaterial(opts = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=surf; vOP=position; vMap=amap;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + COLOR)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,40.);') // at the rim of a triangle colours can run below zero, which glows green and pink
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vSurf.x+mR+uBurn*.3,.08,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y*(1.-uBurn);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + NORMAL)

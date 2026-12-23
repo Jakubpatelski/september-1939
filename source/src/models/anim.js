@@ -95,6 +95,32 @@ export function reloadPose(o, t, S) { // t from 0 to 1
     o[F.lon] = Math.min(o[F.lon], 1 - a); put(o, { lx: -0.14, ly: -0.17, lz: -0.20 }); S.lMag = mag / (a || 1); S.magOut = t > 0.2 && t < 0.52 ? 1 : 0;
   }
 }
+// Things men do after a battle, laid over the stance. t = seconds since it began. Arms stay bent or hold the rifle:
+// a straight, open-handed raised arm would read as a party salute.
+export const ACTS = ['cheer', 'lift', 'fist', 'talk', 'listen', 'laugh', 'look', 'pat'];
+export function actPose(o, name, S, t) {
+  const moving = S.speed > 0.25, w = 5.2 + S.seed * 1.6, up = Math.max(0, Math.sin(t * w)), slow = Math.sin(t * 1.3 + S.seed * 11), hop = k => {
+    if (moving) return; o[F.py] += up * 0.09 * k - (1 - up) * 0.035 * k; o[F.fly] += up * 0.07 * k; o[F.fry] += up * 0.07 * k; o[F.flp] -= up * 0.5 * k; o[F.frp] -= up * 0.5 * k; };
+  const hang = { gx: 0.24, gy: -0.24, gz: -0.14, grx: -0.35, gry: 0.10, grz: 0.15 }; // the gun in one hand, beside the leg
+  if (name === 'cheer') { // rifle thrust into the air with one hand
+    put(o, { gx: 0.29, gy: 0.44 + up * 0.13, gz: -0.16, grx: 1.05 + up * 0.15, gry: 0.35, grz: 0.1, lon: 0, lx: -0.30, ly: -0.02 + up * 0.10, lz: -0.24, hrx: 0.22, srx: 0.06, hry: 0.15 + slow * 0.25 }); hop(1);
+  } else if (name === 'lift') { // rifle over the head in both hands
+    put(o, { gx: 0.14, gy: 0.50 + up * 0.10, gz: -0.20, grx: 0.10, gry: 1.45, grz: 0.1, hrx: 0.20, srx: 0.05, sry: 0, pry: 0, hry: slow * 0.3 }); hop(0.7);
+  } else if (name === 'fist') {
+    put(o, { ...hang, lon: 0, lx: -0.27, ly: 0.24 + up * 0.16, lz: -0.22, hrx: 0.14, hry: 0.1 + slow * 0.3, srx: 0.02 - up * 0.05 }); hop(0.6);
+  } else if (name === 'talk') { // one hand explains, the head goes with it
+    const a = Math.sin(t * 3.1 + S.seed * 5), b = Math.sin(t * 4.7 + S.seed * 9);
+    put(o, { ...hang, lon: 0, lx: -0.20 + b * 0.05, ly: -0.06 + a * 0.07, lz: -0.33 - b * 0.04, hry: 0.1 + slow * 0.10, hrx: 0.02 + a * 0.05, sry: slow * 0.05, pry: -0.1 });
+  } else if (name === 'listen') { // weight on one leg, a nod now and then
+    put(o, { hrx: -0.04 - Math.max(0, Math.sin(t * 1.9 + S.seed * 7)) ** 6 * 0.16, hry: 0.12 + slow * 0.06, px: 0.03, prz: -0.03, pry: -0.1, sry: 0 });
+  } else if (name === 'laugh') {
+    const shake = Math.sin(t * 17) * 0.012; put(o, { ...hang, lon: 0, lx: -0.10, ly: -0.16, lz: -0.20, hrx: 0.24 + slow * 0.08, srx: 0.05 + shake * 2, hry: 0.1 }); o[F.py] += shake * 0.5;
+  } else if (name === 'look') { // down at somebody on the ground
+    put(o, { hrx: -0.52 + slow * 0.03, srx: -0.20, hry: 0.15, pry: -0.15, sry: 0 });
+  } else if (name === 'pat') { // a hand on the shoulder of the man to his left
+    const tap = Math.max(0, Math.sin(t * 6)) * (Math.sin(t * 0.9) > -0.3 ? 1 : 0); put(o, { ...hang, lon: 0, lx: -0.50, ly: 0.17 + tap * 0.06, lz: -0.14, hry: 0.55, hrx: 0.02, sry: 0.15, pry: 0 });
+  }
+}
 // Ways to come to rest: on the back, on the face, half on the side, curled on the left side.
 const ENDS = [
   { py: -0.825, pz: 0.32, prx: 1.50, pry: 0.15, prz: 0.05, srx: 0.04, sry: 0.12, srz: 0.12, hrx: 0.10, hry: 0.5, hrz: 0.1, flx: -0.22, fly: 0.10, flz: -0.44, flp: 0.95, frx: 0.20, fry: 0.12, frz: -0.24, frp: 0.75, lx: -0.52, ly: 0.10, lz: 0.02, rx: 0.46, ry: 0.32, rz: 0.03, dx: 0.62, dy: 0.05, dz: 0.45, dr: 0.7, kn: 0.6 },

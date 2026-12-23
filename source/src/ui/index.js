@@ -102,8 +102,9 @@ export function create(ctx) {
   let shown = '', battle = pick.battle;
   function show(name) {
     if (name === shown) return;
+    if (name !== 'ended') clearTimeout(waiting);
     shown = name; hud.hush();
-    hud.root.hidden = name === 'menu' || name === 'ended';
+    hud.root.hidden = name === 'menu' || name === 'ended' || name === 'scene';
     menu.root.hidden = name !== 'menu'; pause.hidden = name !== 'paused'; end.hidden = name !== 'ended';
     syncs.forEach((f) => f());
     if (name === 'menu') { menu.closeSlip(); menu.refresh(); }
@@ -150,7 +151,15 @@ export function create(ctx) {
   events.on('game:pause', () => { if (shown === 'playing') show('paused'); });
   events.on('game:resume', () => show('playing'));
   events.on('game:quit', () => show('menu'));
-  events.on('game:end', finish);
+  // First the scene after the battle, then the card. The time limit is for a scene that gets stuck.
+  let waiting = 0;
+  events.on('game:end', (result) => {
+    const card = () => { clearTimeout(waiting); waiting = 0; if (shown === 'scene' && ctx.state === 'ended') finish(result); };
+    show('scene');
+    if (!ctx.endings?.play) return card();
+    waiting = setTimeout(() => { ctx.endings.reset(); card(); }, 60000);
+    try { ctx.endings.play(result, card); } catch (err) { console.error('[endings]', err); card(); }
+  });
   events.on('intro:done', ({ side } = {}) => {
     if (Object.hasOwn(TEXT.sides, side ?? '')) menu.choose(side);
     // The film hides this layer, and hidden elements cannot take focus, so wait a frame.

@@ -7,6 +7,7 @@ Everything faces **-Z** (barrels, soldiers, vehicles). To face a direction d: `o
 - models.update(dt) animates every soldier. Legs follow the real movement of object3D, including backwards, sideways and crouch-walking.
 - If `object3D.userData.actor` is set, the soldier carries `actor.weaponId` and tilts his gun towards `actor.target.position` by himself.
 - Extras: `setWeapon(id)`, `setAim(pitchRadians, on?)`, `muzzle(outVector3)` world position, `weaponId`, `dispose()`. play('idle') after die stands the soldier up again.
+- After a battle: `act(name)` lays a gesture over the stance (cheer, lift, fist, talk, listen, laugh, look, pat; '' stops it), `lie(way, r)` puts him on the ground at once.
 - Head centre is about 1.65 m standing, 1.2 m crouching.
 
 ## weapon(id) -> Object3D

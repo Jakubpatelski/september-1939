@@ -54,7 +54,7 @@ export function createPost(ctx, env) {
       vec3 c = vec3(0.);
       for (int i = 0; i < 4; i++) {
         vec2 uv = vUv + (vec2(i & 1, i >> 1) * 2. - 1.) * uTexel; vec4 g = texture2D(tGun, uv) * uGun;
-        vec3 s = min(texture2D(tMap, uv).rgb * (1. - min(g.a, 1.)) + g.rgb, vec3(12.)); float l = max(s.r, max(s.g, s.b));
+        vec3 s = clamp(texture2D(tMap, uv).rgb * (1. - min(g.a, 1.)) + g.rgb, 0., 12.); float l = max(s.r, max(s.g, s.b));
         c += s * smoothstep(1.1, 2.6, l) / (1. + l * .25);
       }
       gl_FragColor = vec4(c * .25, 1.);

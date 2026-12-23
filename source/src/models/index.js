@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeMaterial } from './material.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
 import { BONES, PARENT, REST, BIND_INVERSE, soldierGeometry, arm, skinFor, kitFor } from './soldier.js';
-import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, freeHands, NO_HANDS, F, DIE_TIME } from './anim.js';
+import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, freeHands, NO_HANDS, ACTS, actPose, F, DIE_TIME } from './anim.js';
 import { Builder } from './geo.js';
 import { MESH } from './kit.js';
 import { makeVehicle, updateVehicle } from './vehicles.js';
@@ -50,7 +50,7 @@ export function create(ctx) {
     const mark = new THREE.Sprite(markMat); mark.name = 'friend-mark'; mark.scale.setScalar(0.028); mark.visible = false; mark.raycast = () => {}; object3D.add(mark);
     const cur = new Float32Array(NF), from = new Float32Array(NF);
     const S = { t: n * 1.37, phase: (n * 0.37) % 1, seed: (n * 0.618) % 1, speed: 0, mx: 0, mz: -1, pitch: 0, dieT: 0, dieV: 0, dieR: 0, dieX: 0, dieZ: 0 }, spring = { x: new Float32Array(NF), v: new Float32Array(NF) }, push = { x: 0, z: 0, turn: 0, yaw: NaN };
-    let stance = 'idle', blend = 1, blendLen = 0.25, aim = 0, aimHold = 0, forceAim = false, shotT = 9, reloadT = -1, pitch = 0, wasMoving = false, skip = 0, fresh = true, fireStamp = -1, wanted = null, manual = false;
+    let stance = 'idle', blend = 1, blendLen = 0.25, aim = 0, aimHold = 0, forceAim = false, shotT = 9, reloadT = -1, pitch = 0, wasMoving = false, skip = 0, fresh = true, fireStamp = -1, wanted = null, manual = false, act = '', actT = 0;
     const last = new THREE.Vector3(NaN, 0, 0), vel = new THREE.Vector3();
 
     const api = {
@@ -78,6 +78,10 @@ export function create(ctx) {
           S.dieV = S.dieZ < -1.5 ? (r < 0.7 ? 1 : 3) : S.dieZ > 1.5 ? (r < 0.6 ? 0 : 2) : r < 0.3 ? 0 : r < 0.5 ? 2 : r < 0.75 ? 3 : 4; } reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
         from.set(cur); blend = blendLen ? 0 : 1; stance = name; if (!blendLen) { shotT = 9; aim = 0; gunMesh.visible = !free; } return api;
       },
+      // After a battle: one of ACTS in anim.js, or '' to stop. Stays until changed; works standing or walking.
+      act(name = '') { if (name === act || (name && !ACTS.includes(name))) return api; from.set(cur); blend = 0; blendLen = 0.35; act = name; actT = 0; return api; },
+      // Already lying: way 0 on the back, 1 on the face, 2 half on the side, 3 curled up. Always the same fall for the same r (0 to 1).
+      lie(way = 0, r = 0.5) { api.play('die'); Object.assign(S, { dieT: 9, dieV: way, dieR: r, dieX: 0, dieZ: 0 }); blend = 1; fresh = true; return api; },
       hands(way) { wantHands = way; return api; }, // civilians only: down, chest, head or up
     };
 
@@ -106,7 +110,7 @@ export function create(ctx) {
       S.crouch = stance === 'crouch'; S.dead = stance === 'die'; S.rTarget = null; S.rFree = 0; S.rPress = 0; S.lMag = 0; S.magOut = 0;
       basePose(cur, stance, S); if (free) { const k = 1 - Math.exp(-dt * 9); for (const w in hands) hands[w] += ((w === wantHands ? 1 : 0) - hands[w]) * k; freeHands(cur, stance, S, hands); }
       if (stance !== 'die') {
-        aimPose(cur, aim, S);
+        if (act) actPose(cur, act, S, actT += dt); else aimPose(cur, aim, S);
         // lean into a change of speed, and let chest and gun lag behind a turn
         object3D.getWorldQuaternion(wq); const yaw = Math.atan2(2 * (wq.w * wq.y + wq.x * wq.z), 1 - 2 * (wq.y * wq.y + wq.x * wq.x)), step = dt * (dist > SLOW_ANIM ? 3 : 1);
         if (step > 0 && !Number.isNaN(push.yaw)) { let d = yaw - push.yaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; const k = 1 - Math.exp(-step * 8); push.turn += (Math.max(-3, Math.min(3, d / step)) - push.turn) * k; tmp.copy(vel).applyQuaternion(wq.invert()); const lx = S.speed ? tmp.x : 0, lz = S.speed ? tmp.z : 0, cl = q => Math.max(-9, Math.min(9, q)); push.ax = cl((lx - push.x) / step); push.az = cl((lz - push.z) / step); push.x = lx; push.z = lz; const soft = 1 - aim * 0.7; cur[F.prx] += push.az * 0.022 * soft; cur[F.prz] -= push.ax * 0.018 * soft; cur[F.sry] -= push.turn * 0.07 * soft; cur[F.gry] -= push.turn * 0.05 * soft; cur[F.hry] += push.turn * 0.06; cur[F.prz] += push.turn * Math.min(S.speed, 6) * 0.010; }

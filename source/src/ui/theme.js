@@ -29,6 +29,7 @@ export const TEXT = {
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
   won: 'Battle won', lost: 'Battle lost', again: 'Play again', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
   dead: 'You were killed',
+  skip: 'Skip (Space or click)', // on the scene after a battle
   take: 'Pick up',
   subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated with ElevenLabs (elevenlabs.io).", // the voice licence requires this line
   speaker: { poland: 'Polish soldier', germany: 'German soldier', civilian: 'Civilian' },

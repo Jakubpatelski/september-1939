@@ -145,7 +145,7 @@ export function create(ctx) {
   function end(won, key) {
     if (m.ended) return;
     m.ended = true;
-    ctx.events.emit('game:end', { won, reason: m.battle.reasons[key], history: m.battle.history, ...(ctx.map?.civilians ? { civilians: m.civilians } : {}), ...(won ? onward() : {}) });
+    ctx.events.emit('game:end', { won, cause: key, reason: m.battle.reasons[key], history: m.battle.history, ...(ctx.map?.civilians ? { civilians: m.civilians } : {}), ...(won ? onward() : {}) });
   }
 
   // ---------- soldiers ----------
@@ -456,6 +456,7 @@ export function create(ctx) {
     },
 
     reset() { m = null; scripted.stop(); },
+    settle() { scripted.stop(); }, // the battle is over: no planes left hanging in the air
 
     battles: Object.values(BATTLES).map(({ id, name, place, date, sides }) => ({ id, name, place, date, sides })),
     briefingsFor: (id) => battleOf(id).briefings,

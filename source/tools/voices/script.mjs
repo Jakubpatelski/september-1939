@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 const { LINES, CIVILIANS } = await import('../../src/fx/lines.js');
 // Short directions: every character costs a credit.
-const HOW = { grenade: 'screams', bombers: 'screams', barrage: 'screams', tank: 'screams', wounded: 'screams in pain', scream: 'screams', run: 'panicked', hide: 'whispers, afraid', plane: 'screams', soldier: 'worried', plead: 'crying', death: 'gasps' };
+const HOW = { grenade: 'screams', bombers: 'screams', barrage: 'screams', tank: 'screams', wounded: 'screams in pain', scream: 'screams', run: 'panicked', hide: 'whispers, afraid', plane: 'screams', soldier: 'worried', plead: 'crying', death: 'gasps', victory: 'cheering', fallen: 'coldly' };
 const out = process.argv[2] || '.'; mkdirSync(out, { recursive: true });
 const order = {}, blocks = {};
 const add = (name, set, lang, prefix = '') => {

@@ -17,9 +17,10 @@ const PARTS = {
   civilians: () => import('./civilians/index.js'),
   missions: () => import('./missions/index.js'),
   ui: () => import('./ui/index.js'),
+  endings: () => import('./endings/index.js'),
   intro: () => import('./intro/index.js'),
 };
-const UPDATE_ORDER = ['map', 'weapons', 'ai', 'civilians', 'missions', 'models', 'fx'];
+const UPDATE_ORDER = ['map', 'weapons', 'ai', 'civilians', 'missions', 'endings', 'models', 'fx'];
 
 const query = new URLSearchParams(location.search);
 const bootText = document.getElementById('boot-text');
@@ -82,8 +83,9 @@ async function boot() {
     const running = ctx.state === 'playing' || ctx.state === 'ended';
     if (running) {
       if (ctx.input.wasPressed('pause')) ctx.events.emit('game:pause');
-      guard('player', () => ctx.player.update(dt));
-      for (const name of UPDATE_ORDER) if (ctx[name]?.update) guard(name, () => ctx[name].update(dt));
+      const held = (name) => ctx.endings?.holds?.(name); // the scene after a battle moves the camera and the cast itself
+      if (!held('player')) guard('player', () => ctx.player.update(dt));
+      for (const name of UPDATE_ORDER) if (ctx[name]?.update && !held(name)) guard(name, () => ctx[name].update(dt));
     } else if (ctx.state === 'menu' && ctx.intro?.active) {
       guard('intro', () => ctx.intro.update(dt)); // the film moves the camera itself
     } else if (ctx.state === 'menu') {
