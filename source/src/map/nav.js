@@ -1,19 +1,21 @@
 // Collision queries and pathfinding over the map's axis-aligned boxes.
-import { HALF } from './layout.js';
+import { HALF as SIZE } from './layout.js';
 import { clamp } from './util.js';
 
-const CELL = 4, N = (2 * HALF) / CELL;       // broadphase
-const F = 4, FN = 2 * HALF * F + 1;          // fine clearance grid, 0.25 m
-const W = 2 * HALF;                          // path grid, 1 m
+const CELL = 4;                              // broadphase, metres
+const F = 4;                                 // fine clearance grid, 0.25 m
+// Each map has its own size, so every Nav keeps HALF, N (broadphase cells), FN (fine cells) and W (path cells, 1 m) along one side.
 const RADIUS = 0.46, STEP = 0.45, HEAD = 1.75;
 
 export class Nav {
   constructor(THREE, terrain, colliders, material) {
+    const W = 2 * SIZE; this.HALF = SIZE; this.N = W / CELL; this.FN = W * F + 1; this.W = W;
     this.THREE = THREE; this.terrain = terrain; this.colliders = colliders; this.material = material;
     this.g = new Float32Array(W * W); this.from = new Int32Array(W * W); this.seen = new Uint32Array(W * W); this.done = new Uint32Array(W * W); this.stamp = 0;
     this.rebuild();
   }
   rebuild() {
+    const { HALF, N, FN, W } = this;
     this.cells = Array.from({ length: N * N }, () => []);
     this.fine = new Uint8Array(FN * FN);
     this.edges = this.colliders.filter((b) => b.boundary);
@@ -49,6 +51,7 @@ export class Nav {
   // One box has come (add) or gone: update only the ground around it. Much faster than rebuild().
   // It assumes the box leaves a way round, as a vehicle in a street does.
   patch(b, add) {
+    const { HALF, N, FN, W } = this;
     const h = this.terrain.height, idx = (v) => clamp(Math.floor((v + HALF) / CELL), 0, N - 1), near = new Set();
     for (let j = idx(b.min.z); j <= idx(b.max.z); j++) for (let i = idx(b.min.x); i <= idx(b.max.x); i++) { const c = this.cells[j * N + i], at = c.indexOf(b); if (add && at < 0) c.push(b); else if (!add && at >= 0) c.splice(at, 1); }
     const lo = (v) => clamp(Math.floor(v + HALF) - 1, 1, W - 2), i0 = lo(b.min.x), i1 = lo(b.max.x) + 2, j0 = lo(b.min.z), j1 = lo(b.max.z) + 2; // metre cells
@@ -66,6 +69,7 @@ export class Nav {
     for (let grown = true; grown && open.size;) { grown = false; for (const k of open) this.neighbours(k, (n) => { if (open.has(k) && this.region[n]) { this.region[k] = this.region[n]; open.delete(k); grown = true; } }); }
   }
   neighbours(k, fn) {
+    const { FN, W } = this;
     const i = k % W, j = (k / W) | 0, c = this.cost, f = this.fine, m = (j * F + 2) * FN + i * F + 2;
     // Also test the midpoint, so thin fences between two open cells still block.
     const e = i < W - 1 && c[k + 1] && !f[m + 2] && !f[m + 1] && !f[m + 3], w = i > 0 && c[k - 1] && !f[m - 2] && !f[m - 1] && !f[m - 3];
@@ -76,11 +80,13 @@ export class Nav {
     if (w && s && dg(-1, 1)) fn(k + W - 1, 1.4142); if (w && n && dg(-1, -1)) fn(k - W - 1, 1.4142);
   }
   isClear(x, z) {
+    const { HALF, FN } = this;
     const i = Math.round((x + HALF) * F), j = Math.round((z + HALF) * F);
     return i > 0 && j > 0 && i < FN && j < FN && !this.fine[j * FN + i];
   }
   // Nearest cell of the main region, or -1.
   snap(x, z) {
+    const { HALF, W } = this;
     const i0 = clamp(Math.floor(x + HALF), 0, W - 1), j0 = clamp(Math.floor(z + HALF), 0, W - 1);
     for (let r = 0; r < 24; r++) {
       let best = -1, bd = 1e9;
@@ -92,13 +98,14 @@ export class Nav {
     }
     return -1;
   }
-  walkable(x, z) { return this.isClear(x, z) && this.region[Math.floor(z + HALF) * W + Math.floor(x + HALF)] === this.main; }
+  walkable(x, z) { return this.isClear(x, z) && this.region[Math.floor(z + this.HALF) * this.W + Math.floor(x + this.HALF)] === this.main; }
   straight(ax, az, bx, bz) {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
     for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; if (!this.isClear(ax + (bx - ax) * t, az + (bz - az) * t)) return false; }
     return true;
   }
   findPath(from, to) {
+    const { HALF, W } = this;
     const V = this.THREE.Vector3, h = this.terrain.height, s = this.snap(from.x, from.z), t = this.snap(to.x, to.z);
     if (s < 0 || t < 0) return [];
     const { g, from: prev, seen, done, cost, y } = this, st = ++this.stamp, ti = t % W, tj = (t / W) | 0;
@@ -130,6 +137,7 @@ export class Nav {
     return out.map(([x, z]) => new V(x, h(x, z), z));
   }
   raycast(origin, dir, maxDist = 300) {
+    const { HALF, N } = this;
     const len = Math.hypot(dir.x, dir.y, dir.z) || 1, dx = dir.x / len, dy = dir.y / len, dz = dir.z / len, { x: ox, y: oy, z: oz } = origin;
     let best = maxDist, box = null, axis = 0;
     // Walk the broadphase cells the ray crosses.

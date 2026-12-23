@@ -1,5 +1,3 @@
-import { DEFEND, INVADE } from './config.js';
-
 // Player-facing text and rules for the Battle of Mokra, 1 September 1939.
 // Sources and simplifications are listed in NOTES.md.
 
@@ -18,8 +16,9 @@ const BRIEFINGS = {
       'Hold the forward positions for as long as you can. You may fall back through the village, but the railway embankment is the main line and must not be lost.',
     ],
     orders: [
-      'Repel three German attacks.',
-      'Lost ground can be retaken, above all in the pauses between attacks.',
+      'Hold through the whole day: five German attacks and one counterattack of your own.',
+      'The line will be pulled back during the day. Fall back when you are told to.',
+      'Look for extra orders on the map. Each one makes the next minutes easier.',
       'If the railway falls or the reserves run out, the line is broken.',
     ],
   },
@@ -34,8 +33,9 @@ const BRIEFINGS = {
       'On the day, repeated attacks here failed with heavy losses. This mission puts you in that attack.',
     ],
     orders: [
-      'Take the forward position, then the village, then the railway crossing.',
-      'Expect a counterattack once the village is taken.',
+      'Fight your way from the windmill over the stream and through the village to the railway crossing.',
+      'Expect the Poles to come back for what you have taken. Hold it until they stop.',
+      'Look for extra orders on the map. Each one makes the next minutes easier.',
       'If time or reinforcements run out, the attack has failed.',
     ],
   },
@@ -47,10 +47,33 @@ const HISTORY =
   'About 200 Polish soldiers were killed and 300 wounded. German losses are usually put at about 800 killed, wounded, missing or captured, and accounts of the vehicles lost differ. ' +
   'German units also destroyed the nearby villages of Krzepice and Starokrzepice and drove out the people who lived there.';
 
+// Numbers are explained in config.js. One entry in `attacks` for each entry in WAVES.
+const DEFEND = { tickets: 36, relief: 7, attacks: [[12, 7, 170], [17, 8, 200], [20, 9, 220], [14, 8, 0], [22, 9, 230], [30, 11, 300]] };
+const INVADE = { tickets: 60, relief: 14, garrison: 6, enemies: 9, reserve: 18, counter: 6, time: 230, hold: 70, counters: [1, 3, -1] };
+
+const TANK = { good: 'It is burning in front of the Polish line.', bad: 'A Polish anti-tank gun has hit it. Go on without it.' };
+
+// line: how far the defence has been pulled back, from 0 (first place) to 1 (the last). flank: they come round one side.
+// retake: the Poles attack and win back this many places. `before` runs in the pause that leads up to the attack.
 const WAVES = [
   { clock: '06:30', title: 'Reconnaissance attack', text: 'Motorcycle troops and infantry are testing the forward positions.' },
-  { clock: '10:00', title: 'Second attack', text: 'A stronger force is moving on the village.' },
-  { clock: '15:00', title: 'Main attack', text: 'The largest attack of the day has begun. Hold the railway.' },
+  { clock: '08:00', title: 'Second attack', text: 'They are back with more men and are trying to get past you.', flank: 'right',
+    before: [[8, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']]] },
+  { clock: '10:15', title: 'Attack from the woods', text: 'Tanks and infantry have broken through the trees.', line: 0.25, flank: 'left',
+    fallback: 'The first position cannot be held any longer.', before: [[24, 'tank', { texts: TANK }]] },
+  { clock: 'About 11:00', title: 'Counterattack', goal: 'Counterattack: take back the lost position', text: 'Dismounted uhlans are going forward. Go with them.', line: 0.5, retake: 1, lull: 22,
+    fallback: 'German tanks are through on the flank.' },
+  { clock: '12:15', title: 'Midday attack', text: 'About a hundred tanks have been counted in front of Mokra. Their infantry is coming at you.', line: 0.5,
+    before: [[8, 'barrage', { seconds: 14, rate: 1.3 }, ['Shelling', 'Houses are burning. Take cover.', 'warning']], [26, 'tank', { texts: TANK }]] },
+  { clock: '15:00', title: 'Main attack', text: 'The largest attack of the day has begun. Hold the railway.', line: 0.75, lull: 38,
+    fallback: 'The village is in flames.',
+    before: [[10, 'barrage', { seconds: 16, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [30, 'tank', { texts: TANK }]] },
+];
+// Scenes at the start of the German mission, and those that "hold out" can use.
+const OPENING = [[2, 'barrage', { seconds: 12 }, ['Artillery is firing on the Polish line', 'Go in behind the shells.', 'info']], [6, 'tank', { texts: TANK }]];
+const SHELLING = [
+  [6, 'barrage', { seconds: 13, rate: 1.3 }, ['Shelling', 'Take cover.', 'warning']],
+  [6, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']],
 ];
 
 const REASONS = {
@@ -65,5 +88,5 @@ const REASONS = {
 export const MOKRA = {
   id: 'mokra', name: 'Mokra', place: 'Mokra, Poland', date: DATE,
   sides: { poland: 'Defend. Hold the village and the railway.', germany: 'Invade. Take the village, then the railway.' },
-  briefings: BRIEFINGS, history: HISTORY, waves: WAVES, reasons: REASONS, defend: DEFEND, invade: INVADE,
+  briefings: BRIEFINGS, history: HISTORY, waves: WAVES, opening: OPENING, shelling: SHELLING, reasons: REASONS, defend: DEFEND, invade: INVADE,
 };

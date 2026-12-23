@@ -1,0 +1,5 @@
+const {chromium}=require('/opt/node-tools/node_modules/playwright');const fs=require('fs');
+(async()=>{const side=process.argv[2];const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:900,height:506}});p.on('pageerror',e=>console.log('PE',e.message));p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,200))});
+await p.goto('file:///root/w/new.html?manual&nolock=1&auto='+side);await p.waitForFunction('window.game?.ready',null,{timeout:45000});
+await p.evaluate(()=>{game.player.takeDamage=()=>{};game.step(1/60,60)});await p.keyboard.press('Digit2');await p.evaluate(()=>game.step(1/60,100));await p.keyboard.press('KeyQ');await p.evaluate(()=>{game.step(1/60,60);game.render()});
+console.log(side,await p.evaluate(()=>game.weapons.playerState.id+' aiming '+game.weapons.playerState.aiming));fs.writeFileSync('/root/w/pistol-'+side+'.jpg',await p.screenshot({type:'jpeg',timeout:30000}));await b.close()})().catch(e=>{console.log('FAIL',e.message.slice(0,300));process.exit(1)})

@@ -20,11 +20,12 @@ window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) 
         const en = g.ai.actors.filter(a => a.alive && a.side !== side && sees(a)).sort((a,b) => a.position.distanceTo(P.position) - b.position.distanceTo(P.position));
         if (!en.includes(target)) { target = en[0] || null; seen = 0; }
       }
-      let zi = c.zones.findIndex(z => z.owner === 'poland'); if (zi < 0) zi = c.zones.length - 1;
-      if ((c.phase === 'counterattack') || (side === 'poland' && c.phase === 'lull')) zi = Math.max(0, zi - 1);
-      const key = zi + c.phase;
+      const all = c.zones.every(z => z.owner === 'germany'); let zi = c.zones.findIndex(z => z.owner === 'poland'); if (all) zi = c.zones.length - 1;
+      if ((c.phase === 'counterattack' && !all) || c.phase === 'retake' || (side === 'poland' && c.phase === 'lull')) zi = Math.max(0, zi - 1);
+      const errand = c.objectives.find(o => o.active && ['supply', 'phone', 'wounded'].includes(o.kind)); // does the small orders too
+      const key = errand ? errand.id : zi + c.phase;
       const Z = c.zones[zi];
-      if (key !== goalKey) { goalKey = key; const a = Math.random()*6.28; goal = new T.Vector3(Z.position.x + Math.cos(a)*5, Z.position.y, Z.position.z + Math.sin(a)*5); path = null; }
+      if (key !== goalKey) { goalKey = key; const a = Math.random()*6.28; goal = new T.Vector3(Z.position.x + Math.cos(a)*5, Z.position.y, Z.position.z + Math.sin(a)*5); if (errand) goal.copy(errand.position); path = null; }
       let dist = Math.hypot(goal.x - P.position.x, goal.z - P.position.z), move = false;
       if (target) { seen += dt;
         const dx = target.position.x - P.eye.x, dy = target.position.y + (target.crouching ? .75 : 1.15) - P.eye.y, dz = target.position.z - P.eye.z;

@@ -95,7 +95,7 @@ async function boot() {
       camera.lookAt(0, 3, 0);
     }
     if (ctx.ui?.update) guard('ui', () => ctx.ui.update(dt));
-    env.update();
+    env.update(dt);
     mouseHint.update(dt);
     canvas.style.cursor = ctx.state === 'playing' ? 'none' : '';
     ctx.input.endFrame();

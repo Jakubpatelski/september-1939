@@ -1,10 +1,13 @@
 // Early-morning September light: low sun, haze, broken cloud, smoke on the horizon.
 // The sky is drawn once into a cube map, so it costs nothing per frame.
 // A battlefield can bring its own light: map.mood, any of the keys of MORNING.
+// photo: which sky picture. columns: smoke columns on the horizon. mist: [thickness, ground level, height]. glow: haze towards the sun.
 const MORNING = {
-  sun: [0.72, 0.42, 0.32], haze: 0xb9b4a4, fog: 0.0052, sunColor: 0xffdfb0, sunLight: 3.4,
-  sky: 0xb8c8d8, ground: 0x6b5a3e, skyLight: 0.75, reflect: 0.85, // light from above and below
+  sun: [0.80, 0.29, 0.40], haze: 0xc6b79f, fog: 0.0038, sunColor: 0xffc583, sunLight: 5, photo: 'sky',
+  sky: 0xb4c6e0, ground: 0x7a6440, skyLight: 0.85, reflect: 0.85, // light from above and below
   tint: [1, 1, 1], smoke: 0, // colour over the sky, and how much of it is hidden by smoke, 0 to 1
+  columns: 1, mist: null, glow: 0.8, cloudShadow: 0.45, rays: 1, exposure: 1.15,
+  motes: { count: 260, colour: 0xffe2b0, bright: 2, size: 0.012, wind: 0.25, fall: 0.02, shine: 1 }, birds: { count: 14, colour: 0x1c1b1a, high: 34, size: 0.75 }, // see gfx/life.js
 };
 const QUALITY = {
   high: { ratio: 1.5, shadow: 2048, range: 62 },
@@ -24,11 +27,11 @@ export function createEnvironment(ctx) {
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: ctx.gfx?.sky || null }, tint: { value: tint }, murk: smoke },
+    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: null }, columns: { value: 1 }, tint: { value: tint }, murk: smoke },
     defines: ctx.gfx ? { PHOTO: 1 } : {},
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: `
-      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo; uniform vec3 tint; uniform float murk;
+      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo; uniform vec3 tint; uniform float murk, columns;
       float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -57,7 +60,7 @@ export function createEnvironment(ctx) {
         for (int i=0;i<4;i++){ float k=float(i); float c0 = -.75 + k*.47 + .13*sin(k*5.);
           float w = .018 + h*.22; float x = a - c0 - h*.7 - (fbm(vec2(h*16.-k*4.,k*9.))-.5)*.14;
           smoke += exp(-x*x/(w*w)) * smoothstep(.42,.05,h) * smoothstep(-.02,.03,v.y); }
-        col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*(.55 + murk*.35));
+        col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*(.55 + murk*.35)*columns);
         col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-c*.6)*(1.-murk*.7);
         #ifdef PHOTO
         col *= 1. + (hash(gl_FragCoord.xy + v.xy * 91.) - .5) * .02; // hides steps in the smooth sky
@@ -85,12 +88,22 @@ export function createEnvironment(ctx) {
   const right = new THREE.Vector3(), up = new THREE.Vector3();
   let mood = null, reflections = null;
 
+  const api = { rays: 1 }, life = ctx.gfx?.life();
+
   // Draws the sky again and sets every light. Does nothing when the light is already right.
   function setMood(own) {
     if (mood && mood.own === own) return;
     mood = { ...MORNING, ...own, own };
     sunDir.fromArray(mood.sun).normalize();
     haze.set(mood.haze); tint.setRGB(...mood.tint); smoke.value = mood.smoke;
+    skyMat.uniforms.columns.value = mood.columns;
+    if (ctx.gfx) {
+      skyMat.uniforms.photo.value = ctx.gfx.sky(mood.photo);
+      ctx.gfx.setAir(mood, sunDir);
+      life.set(mood, sunDir);
+      expose();
+      api.rays = mood.rays;
+    }
     right.set(0, 1, 0).cross(sunDir).normalize();
     up.crossVectors(sunDir, right).normalize();
     eye.update(renderer, skyScene);
@@ -109,6 +122,8 @@ export function createEnvironment(ctx) {
   let q = QUALITY.high;
   let scale = 1;
 
+  // Low quality has no film grading, which would leave the picture pale, so it is drawn a little darker.
+  function expose() { if (ctx.gfx) renderer.toneMappingExposure = mood.exposure * (ctx.settings.quality === 'low' ? 0.86 : 1); }
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio) * scale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -118,6 +133,7 @@ export function createEnvironment(ctx) {
   function apply() {
     q = QUALITY[ctx.settings.quality] || QUALITY.high;
     scale = 1;
+    expose();
     const c = sun.shadow.camera;
     c.left = c.bottom = -q.range;
     c.right = c.top = q.range;
@@ -141,7 +157,10 @@ export function createEnvironment(ctx) {
     if (slow > 4 && scale > 0.55) { scale -= 0.15; slow = 0; resize(); }
   }
 
-  function update() {
+  let clock = 0;
+  function update(dt = 0) {
+    ctx.gfx?.airTime(clock += dt);
+    life?.update(dt);
     const cam = ctx.camera;
     cam.getWorldDirection(focus);
     focus.y = 0;
@@ -154,5 +173,5 @@ export function createEnvironment(ctx) {
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sunDir, 130);
   }
-  return { update, watch, setMood, sun, sunDir };
+  return Object.assign(api, { update, watch, setMood, sun, sunDir });
 }

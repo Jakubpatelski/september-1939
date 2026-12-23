@@ -78,16 +78,15 @@ export function createPost(ctx, env) {
       gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
     }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
   const final = pass(`${VIEW}
-    uniform sampler2D tMap, tAo, tBloom, tRays, tGun; uniform float uGun; uniform vec3 uSunView, uSun; uniform float uFog, uTime; uniform vec2 uTexel;
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun; uniform float uGun; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
       vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
       c = max(c + clamp((c - near * .25) * .22, -.06, .06), 0.);
       float open = texture2D(tAo, vUv).r, l = dot(c, vec3(.3, .6, .1));
       c *= mix(vec3(1.), mix(vec3(open), vec3(1.), .25 * smoothstep(.3, 1.2, l)), step(-uNearFar.y * .98, p.z));
-      float s = max(dot(v, uSunView), 0.), far = 1. - exp(-pow(-p.z * uFog, 2.));
-      c += vec3(1., .74, .46) * (pow(s, 6.) * .3 + pow(s, 40.) * .35) * min(far, .8) * step(-uNearFar.y * .98, p.z);
-      c += vec3(1., .82, .58) * texture2D(tRays, vUv).r * pow(s, 5.) * .32;
+      float s = max(dot(v, uSunView), 0.);
+      c += uSunTone * texture2D(tRays, vUv).r * pow(s, 5.) * .32;
       vec4 gun = texture2D(tGun, vUv) * uGun;
       c = c * (1. - min(gun.a, 1.)) + gun.rgb;
       c += texture2D(tBloom, vUv).rgb * .16;
@@ -103,7 +102,7 @@ export function createPost(ctx, env) {
       gl_FragColor.rgb += n * .022;
     }`, {
     tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, uGun: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
-    uFog: { value: 0 }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
+    uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
   }, { toneMapped: true });
 
   let level = null, targets = null;
@@ -202,7 +201,7 @@ export function createPost(ctx, env) {
     }
     const f = final.uniforms;
     f.tMap.value = t.main.texture; f.tAo.value = t.aoBlur.texture; f.tBloom.value = last.texture; f.tRays.value = t.rays.texture;
-    f.uFog.value = scene.fog?.density || 0; f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
+    f.uSunTone.value.copy(env.sun.color).multiplyScalar(env.rays ?? 1); f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
     draw(final, null);
     renderer.info.autoReset = auto;
   }

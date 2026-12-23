@@ -159,7 +159,7 @@ export function createPlayer(ctx) {
       landDip = Math.min(0.22, -fall * 0.02);
       if (fall < -11) player.takeDamage((-fall - 11) * 9, { from: null });
     }
-    const edge = 99;
+    const edge = ctx.map?.bounds?.max ?? 99;
     player.position.x = Math.max(-edge, Math.min(edge, player.position.x));
     player.position.z = Math.max(-edge, Math.min(edge, player.position.z));
 

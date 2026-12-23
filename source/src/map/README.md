@@ -1,12 +1,18 @@
 # map: the battlefields
 Each battlefield is one data file in `layouts/` with the same names. `layout.js` exports the one in use as live bindings; `ctx.map.use(id)` builds (once) and switches, and replaces `ctx.map`. Optional names for a layout: LAND (ground shape and cover), DRESS (own scenery), BLOCKS, WATER, NORTH, SCENE. `ctx.map` also has `id`, `north` [x, z] and `scene`.
-Westerplatte: objectives `outpost` (Prom, z 38), `guardhouse` (z -6), `barracks` (z -50); +X is north, the beach; -X is the canal. Barbed wire stops walking but not bullets.
+Sizes: `HALF` is per battle (Mokra and Westerplatte 150, Warsaw 100). `ctx.map.bounds` gives the limits; do not write 100 anywhere.
+Westerplatte (land 210 x 300 m): objectives `outpost` (Prom, z 86), `guardhouse` (z 42), `magazines` (20, -2), `guardhouse5` (-21, -46), `barracks` (z -90). +X is north, the beach; -X is the canal. Germans come through four breaches in the wall at z 124. Barbed wire stops walking but not bullets.
+
+Names a layout can use:
+- `LAND.height(x, z)` and `LAND.cover(...)`, which returns `[dirt, field, burnt, sand, forestFloor]`. Ground under a building must be flat and at its floor: y 0, or the building's `y`.
+- `STREAM`, `PLANTS` [{kind, r, density}] (reed, fern, bush, grain), `SIGNPOST`, `WATER` (one flat sheet; keep other land above it). A building with `store: true` holds crates instead of hay.
+- `SPAWNS` is where a battle begins; `PHASE_SPAWNS[id]` is used while that place is fought over. Spread the points in x, because flank attacks use the outer ones. `SCENE.hideSpawns: true` makes enemies arrive out of the player's sight.
 
 # Mokra, 1 September 1939
-A compressed 200 x 200 m version of the village. Germans attack from the woods at +Z over stubble fields; Poles hold a trench, the village and the railway embankment.
+A compressed 300 x 300 m version. Germans attack from the woods at +Z over a mill hill and a stream; Poles hold a trench, the village and the railway embankment.
 
 `ctx.map` has everything in CONTRACT.md, plus:
-- `objectives`, front to rear: `outpost` (z 38), `village` (z -6), `railway` (z -52, on a 2 m embankment).
+- `objectives`, front to rear: `mill` (-30, 96), `bridge` (24, 54), `outpost` (z 4), `village` (z -40), `railway` (z -86, on a 2 m embankment).
 - `spawnsFor(objectiveId)` -> `{poland, germany}`: 10 or more points per side for that phase.
 - `coverPoints[i]` also has `kind` ('low' | 'trench' | 'window' | 'corner'), `faces` ('germany' | 'poland' | null: whose fire it stops) and `facing` (Vector3 towards the threat). The points are at least 0.5 m from the object.
 - `raycast(...)` materials: brick, plaster, wood, stone, metal, hay, sandbag, dirt, grass.

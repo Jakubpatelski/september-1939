@@ -154,7 +154,7 @@ export function createHud(ctx, art) {
   canvas.width = canvas.height = SIZE * dpr;
   const g = canvas.getContext('2d');
   function buildBase() {
-    const half = 110, px = 5, step = 4, n = (half * 2) / step + 1;
+    const edge = ctx.map?.bounds, half = Math.ceil((Math.max(-(edge?.min ?? -99), edge?.max ?? 99) + 11) / 4) * 4, px = 5, step = 4, n = (half * 2) / step + 1;
     const c = document.createElement('canvas'); c.width = c.height = half * 2 * px;
     const d = c.getContext('2d');
     d.fillStyle = MAP.paper; d.fillRect(0, 0, c.width, c.height);
@@ -169,6 +169,11 @@ export function createHud(ctx, art) {
       for (let l = lo + gap / 2; l < hi; l += gap) d.stroke(contourPath(h, n, n, l, step * px, step * px));
       d.globalAlpha = 1;
     }
+    const { water, roads = [] } = ctx.map?.plan || {};
+    const line = (pts, color, wide) => { d.beginPath(); for (const [x, z] of pts) d.lineTo((x + half) * px, (z + half) * px); d.strokeStyle = color; d.lineWidth = wide * px; d.stroke(); };
+    d.lineJoin = d.lineCap = 'round';
+    if (water?.pts) line(water.pts, MAP.water, water.w * 2);
+    for (const r of roads) if (r.pts) line(r.pts, MAP.road, r.w * 2);
     // Buildings solid, lower cover as a light tone.
     for (const b of ctx.map?.colliders || []) {
       const w = b.max.x - b.min.x, l = b.max.z - b.min.z, tall = b.max.y - b.min.y;
@@ -263,7 +268,7 @@ export function createHud(ctx, art) {
       v3.applyMatrix4(ctx.camera.projectionMatrix);
       let x = behind ? -v3.x : v3.x, y = behind ? -1 : v3.y;
       if (behind) x = x < 0 ? -1 : 1;
-      x = Math.max(70, Math.min(W - 70, (x * 0.5 + 0.5) * W));
+      x = Math.max(105, Math.min(W - 105, (x * 0.5 + 0.5) * W));
       const small = W <= 1100 || H <= 600;
       y = Math.max(small ? 178 : 90, Math.min(H - (small ? 170 : 270), (0.5 - y * 0.5) * H));
       m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
@@ -338,7 +343,7 @@ export function createHud(ctx, art) {
       });
       orders.replaceChildren(...rows.map((r) => r.row));
       orders.hidden = !rows.some((r) => r.row.className === 'lead');
-      rows.filter((r) => r.row.className === 'lead').slice(1).forEach((r) => { r.row.className = ''; });
+      rows.filter((r) => r.row.className === 'lead').slice(1).forEach((r, i) => { r.row.className = i < 2 ? '' : 'done'; }); // three at most; the pause screen lists them all
     }
     list.forEach((o, i) => { rows[i].fill.style.width = `${Math.max(0, Math.min(1, o.progress > 1 ? o.progress / 100 : o.progress || 0)) * 100}%`; });
     time.hidden = !Number.isFinite(cur?.timeLeft); if (!time.hidden) {

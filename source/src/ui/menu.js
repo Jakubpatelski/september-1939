@@ -30,7 +30,18 @@ export function createMenu(ctx, kit) {
   const sideRow = group('Side', 'm-sides', side('poland'), side('germany'));
   const title = el('h2'), lead = el('p', 'm-lead'), soldiers = group('Soldier', 'm-kits');
   const levels = group('Difficulty', 'm-levels', ...Object.entries(TEXT.levels).map(([id, name]) => card('m-level', 'ui-level', 'difficulty', id, el('span', '', name))));
-  const go = button('ui-go', TEXT.start, onStart);
+  // Only the Polish side can hold out without end.
+  const modes = group('Length', 'm-levels m-modes', ...Object.entries(TEXT.modes).map(([id, name]) => card('m-level', 'ui-mode', 'mode', id, el('span', '', name)))), modeCards = [...modes.children];
+  const holding = () => pick.side === 'poland' && pick.mode === 'holdout';
+  const saved = () => (holding() ? null : ctx.missions?.saved?.(pick.battle, pick.side, pick.difficulty));
+  const go = button('ui-go', TEXT.start, () => begin()), fresh = button('m-link', TEXT.over, () => begin(true));
+  modes.append(fresh);
+  // The big button goes on from the last checkpoint when there is one.
+  function begin(over = false) {
+    ctx.missions?.setMode?.(holding() ? 'holdout' : 'battle');
+    if (!over && saved()) ctx.missions.resume(pick.battle, pick.side, pick.difficulty);
+    onStart();
+  }
 
   const page = el('div', 'm-page-body'), sheet = el('div', 'm-page', page, button('ui-go', TEXT.close, () => close()));
   sheet.setAttribute('role', 'dialog'); sheet.hidden = true;
@@ -45,15 +56,16 @@ export function createMenu(ctx, kit) {
   }
   const link = (label, fn) => { const b = button('m-link', label, () => fn(b)); return b; };
   const film = link(TEXT.intro, () => ctx.events.emit('intro:play', {})); film.hidden = true;
-  const links = el('nav', 'm-links', link(TEXT.briefing, (b) => open(briefingPage(), b)), link(TEXT.controls, (b) => open(keysPage, b)), link(TEXT.settings, (b) => open(settingsPage, b)), film);
+  const films = link(TEXT.films, () => ctx.events.emit('films:open', {})); films.hidden = true;
+  const links = el('nav', 'm-links', link(TEXT.briefing, (b) => open(briefingPage(), b)), link(TEXT.controls, (b) => open(keysPage, b)), link(TEXT.settings, (b) => open(settingsPage, b)), film, films);
 
   const root = el('div', 'ui-screen ui-menu',
     el('div', 'm-left', el('header', 'm-title', el('h1', '', TEXT.title), el('p', 'm-credit', TEXT.credit)), battleRow, sideRow),
-    el('div', 'm-slip', title, lead, soldiers, levels, go), links, sheet);
+    el('div', 'm-slip', title, lead, soldiers, levels, modes, go), links, sheet);
   // No <form>: sandboxed previews block form submission. Enter on a choice still starts the battle.
   root.onkeydown = (e) => {
     if (e.key === 'Escape' && !sheet.hidden) { close(); e.stopPropagation(); }
-    if (e.key === 'Enter' && !e.repeat && e.target.type === 'radio' && sheet.hidden) { e.preventDefault(); onStart(); }
+    if (e.key === 'Enter' && !e.repeat && e.target.type === 'radio' && sheet.hidden) { e.preventDefault(); begin(); }
   };
 
   let shownSide = '', shownMap = '';
@@ -61,7 +73,10 @@ export function createMenu(ctx, kit) {
     const b = briefing(), now = battle();
     root.querySelectorAll('.m-left input,.m-levels input').forEach((i) => { i.checked = Object.values(pick).includes(i.value); });
     for (const id of ['poland', 'germany']) orders[id].textContent = now?.sides?.[id] || '';
-    title.textContent = b?.title || ''; lead.textContent = b?.orders?.[0] || '';
+    const best = holding() && ctx.missions?.record?.(pick.battle, pick.difficulty), step = saved();
+    title.textContent = b?.title || ''; lead.textContent = holding() ? `${TEXT.holdout}${best ? ` ${TEXT.record}: ${best.text}.` : ''}` : b?.orders?.[0] || '';
+    modeCards.forEach((c) => { c.hidden = pick.side !== 'poland' || !ctx.missions?.setMode; }); fresh.hidden = !step; modes.hidden = [...modes.children].every((c) => c.hidden);
+    go.textContent = step ? `${TEXT.resumeFrom}: ${step.label}` : TEXT.start;
     if (shownSide !== pick.side) {
       shownSide = pick.side;
       soldiers.replaceChildren(...kits().map((k) => {
@@ -77,6 +92,6 @@ export function createMenu(ctx, kit) {
     root, refresh, focusStart: () => go.focus({ preventScroll: true }),
     choose(id) { pick.side = id; refresh(); },
     closeSlip() { sheet.hidden = true; },
-    update() { if (film.hidden === !!ctx.intro) film.hidden = !ctx.intro; },
+    update() { film.hidden = !ctx.intro; films.hidden = !ctx.films; },
   };
 }

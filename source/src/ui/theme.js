@@ -22,12 +22,13 @@ export const FONTS = {
 
 export const TEXT = {
   title: 'II World War', credit: 'Voices: elevenlabs.io', // the free voice plan requires the credit beside the title
-  start: 'Start battle',
+  start: 'Start battle', resumeFrom: 'Continue', over: 'Start over', // after a checkpoint
+  modes: { battle: 'Battle', holdout: 'Hold out' }, holdout: 'Attacks without end. Hold for as long as you can.', record: 'Your record',
   sides: { poland: 'Poland', germany: 'Germany' },
   levels: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
-  briefing: 'Briefing', controls: 'Controls', settings: 'Settings', intro: 'Watch the intro', close: 'Close',
+  briefing: 'Briefing', controls: 'Controls', settings: 'Settings', intro: 'Watch the intro', films: 'History films', story: 'The true story', close: 'Close',
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
-  won: 'Battle won', lost: 'Battle lost', again: 'Play again', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
+  won: 'Battle won', lost: 'Battle lost', again: 'Play again', retry: 'Try again', restartAll: 'Start over', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
   dead: 'You were killed',
   skip: 'Skip (Space or click)', // on the scene after a battle
   take: 'Pick up',

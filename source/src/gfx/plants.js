@@ -1,0 +1,131 @@
+// Grass, weeds, ferns, bushes, standing grain, reeds and dune grass. Planted square by square as the player comes near.
+import * as THREE from 'three';
+import { rng, fbm, smooth } from '../map/util.js';
+
+// Where each plant sits in the picture sheet (in cells of 512, from the top left), and its natural width and height in metres.
+const SHEET = [4, 3];
+const LOOKS = {
+  grass: { at: [0, 0, 2, 1], w: 0.95, h: 0.38 }, wild: { at: [2, 0, 2, 1], w: 0.95, h: 0.46 }, grain: { at: [0, 1, 2, 1], w: 1.15, h: 1.02 }, nettle: { at: [2, 1, 1, 1], w: 0.85, h: 0.75 },
+  seed: { at: [3, 1, 1, 1], w: 0.5, h: 0.34 }, fern: { at: [0, 2, 2, 1], w: 1.5, h: 0.8 }, reed: { at: [2, 2, 1, 1], w: 1.45, h: 2.35 }, bush: { at: [3, 2, 1, 1], w: 1.7, h: 1.6 },
+};
+for (const l of Object.values(LOOKS)) l.uv = [l.at[0] / SHEET[0], 1 - (l.at[1] + l.at[3]) / SHEET[1], l.at[2] / SHEET[0], l.at[3] / SHEET[1]];
+// size: metres of one square. far: how far they are drawn. share: how many are kept.
+const LAYERS = {
+  small: { size: 13, far: { high: 46, medium: 34, low: 20 }, share: { high: 1, medium: 0.7, low: 0.45 } },
+  tall: { size: 25, far: { high: 130, medium: 100, low: 65 }, share: { high: 1, medium: 0.8, low: 0.55 } },
+};
+const inside = (r, x, z) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
+
+function material(gfx, U) {
+  const m = new THREE.MeshStandardMaterial({ map: gfx.texture('plants', { repeat: false }), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95, alphaToCoverage: true });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSpot; uniform float uTime, uFar; uniform vec3 uEye; varying float vTall;')
+      .replace('#include <uv_vertex>', 'vMapUv = aSpot.xy + uv * aSpot.zw; vTall = uv.y;')
+      .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize(normalMatrix * vec3(0., 1., 0.));')
+      .replace('#include <begin_vertex>', `vec3 at = instanceMatrix[3].xyz; float away = distance(at.xz, uEye.xz), dice = fract(sin(dot(at.xz, vec2(12.99, 78.23))) * 43758.5);
+        vec3 transformed = position * smoothstep(uFar, uFar * .72, away + dice * uFar * .2);`)
+      .replace('#include <project_vertex>', `
+        vec4 place = instanceMatrix * vec4(transformed, 1.); float high = place.y - at.y;
+        float wave = sin(uTime * 1.1 + at.x * .22 + at.z * .16 + sin(at.z * .11 + uTime * .3) * 1.5), shiver = sin(uTime * 3.7 + at.x * 2.1 + at.z * 1.3);
+        place.xz += vec2(.9, .45) * high * (wave * .13 + .06 + shiver * .035) / (1. + high * .5);
+        vec2 off = place.xz - uEye.xz; float push = smoothstep(1., .15, length(off)) * smoothstep(2.2, .8, high); place.xz += normalize(off + .001) * push * high * .5; place.y -= push * high * .4;
+        vec4 mvPosition = viewMatrix * place; gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = place;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTall;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .12;
+        diffuseColor.rgb *= mix(.68, 1.15, smoothstep(0., .4, vTall));`)
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.1, .6) * directionalLights[0].color * pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.), 3.) * .16 * vTall;`);
+  };
+  m.customProgramCacheKey = () => 'gfx-plants';
+  return m;
+}
+
+/** land: { half, ground(x, z), cover(x, z), clear(x, z), open(x, z), plants, city }. Returns { group, update(camera, quality, all) }. */
+export function createPlants(ctx, gfx, land, time) {
+  const group = new THREE.Group(); group.name = 'map-plants';
+  const quads = [], uv = [], index = []; // two crossed cards
+  for (const a of [0.3, 1.9]) { const c = Math.cos(a) * 0.5, s = Math.sin(a) * 0.5, k = quads.length / 3; quads.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s); uv.push(0, 0, 1, 0, 1, 1, 0, 1); index.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  const base = { position: new THREE.Float32BufferAttribute(quads, 3), uv: new THREE.Float32BufferAttribute(uv, 2), normal: new THREE.Float32BufferAttribute(quads.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3) };
+  const eye = { value: new THREE.Vector3() }, o = new THREE.Object3D(), { half, ground, plants = [] } = land;
+  const layers = Object.entries(LAYERS).map(([name, l]) => ({ ...l, name, uFar: { value: 40 }, tiles: new Map() }));
+  for (const l of layers) l.mat = material(gfx, { uTime: time, uEye: eye, uFar: l.uFar });
+
+  // What grows at a spot: [look, size, red, green, blue], or null for bare ground.
+  function small(R, x, z, [dirt, field, burnt, fourth = 0, needles = 0]) {
+    const paved = land.city ? fourth : 0, sand = land.city ? 0 : fourth, q = R();
+    if (R() < dirt * 1.35 + burnt * 0.9 + paved * 1.4) return null;
+    const lush = fbm(x / 9 + 3, z / 9, 0, 2), dry = fbm(x / 14 + 70, z / 14 + 20, 0, 2), k = 0.8 + q * 0.4;
+    if (field > 0.5) return R() < 0.5 ? null : ['wild', 0.4 + q * 0.25, 1.6 * k, 1.32 * k, 0.9 * k];
+    if (R() < sand) return R() < 0.72 + 0.6 * (0.5 - lush) ? null : ['wild', 0.8 + q * 0.7, 1.35 * k, 1.35 * k, 1.0 * k];
+    if (R() < needles) return R() < 0.8 ? null : lush > 0.52 && q > 0.3 ? ['fern', 0.55 + q * 0.5, k * 0.95, k * 0.86, k * 0.5] : ['grass', 0.5 + q * 0.4, k * 1.05, k * 0.98, k * 0.8];
+    if (dirt > 0.12) return ['wild', 0.35 + q * 0.4, 1.15 * k, 1.2 * k, 0.85 * k]; // thin tufts along the lanes
+    if (lush > 0.62 && R() < 0.12) return ['nettle', 0.5 + q * 0.6, k * 1.05, k, k * 0.9];
+    if (R() < 0.1) return ['seed', 0.8 + q * 0.6, k * 1.25, k * 1.1, k * 0.9];
+    const s = 0.55 + lush * 0.75 + q * 0.25;
+    if (R() < smooth(0.42, 0.68, dry)) return ['wild', s, 1.25 * k, 1.18 * k, 0.86 * k];
+    return ['grass', s, (0.95 + dry * 0.55) * k, 1.05 * k, 0.85 * k];
+  }
+  function tall(R, x, z, kind) {
+    const q = R(), k = 0.85 + q * 0.3, patch = fbm(x / 5, z / 5, 0, 2);
+    if (kind === 'grain') return ['grain', 0.9 + patch * 0.25, k * 0.92, k * 0.87, k * 0.82];
+    if (kind === 'reed') return R() < smooth(0.75, 0.35, patch) * 0.8 ? null : ['reed', 0.65 + q * 0.5, k, k, k];
+    if (kind === 'dune') return R() < smooth(0.62, 0.4, patch) ? null : ['wild', 1.1 + q * 0.8, k * 1.45, k * 1.42, k * 1.05]; // marram on the sand
+    if (kind === 'fern') return R() < smooth(0.7, 0.35, patch) ? null : ['fern', 0.8 + q * 0.6, k, k * 0.9, k * 0.52];
+    return ['bush', 0.55 + q * 0.75, k, k, k];
+  }
+  const PER = { grain: 5, reed: 2.4, dune: 5, fern: 1.4, bush: 0.12 }; // plants per square metre at full density
+
+  function plant(layer, tx, tz) {
+    const S = layer.size, x0 = tx * S, z0 = tz * S, R = rng((tx + 500) * 7919 + (tz + 500) * 104729 + (layer.name === 'tall' ? 5 : 0)), found = [];
+    if (x0 >= half || z0 >= half || x0 + S <= -half || z0 + S <= -half) return null;
+    if (layer.name === 'small') {
+      // The cover changes slowly, so it is read on a half-metre grid.
+      const n = S * 2 + 1, grid = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) grid.push(land.cover(x0 + i / 2, z0 + j / 2));
+      for (let i = 0; i < S * S * 10; i++) {
+        const u = R() * S, v = R() * S, x = x0 + u, z = z0 + v, c = grid[Math.round(v * 2) * n + Math.round(u * 2)], p = small(R, x, z, c);
+        if (p && !plants.some((a) => a.kind === 'grain' && inside(a.r, x, z)) && land.clear(x, z)) found.push(x, z, p);
+      }
+    } else for (const a of plants) {
+      const x1 = Math.max(x0, a.r[0]), z1 = Math.max(z0, a.r[1]), w = Math.min(x0 + S, a.r[2]) - x1, d = Math.min(z0 + S, a.r[3]) - z1; if (w <= 0 || d <= 0) continue;
+      for (let i = Math.round(w * d * PER[a.kind] * (a.density ?? 1)); i > 0; i--) {
+        const x = x1 + R() * w, z = z1 + R() * d, p = tall(R, x, z, a.kind);
+        if (!p || !(a.kind === 'reed' || a.kind === 'dune' ? land.open : land.clear)(x, z)) continue;
+        if (a.kind === 'grain' && land.cover(x, z)[0] > 0.4) continue;
+        if (a.kind === 'bush') for (let k = 0; k < 3; k++) found.push(x + (R() - 0.5) * 0.7, z + (R() - 0.5) * 0.7, p); // a few together
+        found.push(x, z, p);
+      }
+    }
+    const n = found.length / 3; if (!n) return null;
+    const g = new THREE.BufferGeometry(); for (const k in base) g.setAttribute(k, base[k]); g.setIndex(index);
+    const spot = new Float32Array(n * 4), mesh = new THREE.InstancedMesh(g, layer.mat, n), colours = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = found[i * 3], z = found[i * 3 + 1], [kind, s, r, gr, b] = found[i * 3 + 2], l = LOOKS[kind], w = l.w * (0.8 + R() * 0.4) * (0.6 + s * 0.4);
+      o.position.set(x, ground(x, z) - 0.03, z); o.rotation.set(0, R() * 6.28, 0); o.scale.set(w, l.h * s * (0.85 + R() * 0.3), w); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); spot.set(l.uv, i * 4); colours.set([r, gr, b], i * 3);
+    }
+    g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(spot, 4)); mesh.instanceColor = new THREE.InstancedBufferAttribute(colours, 3);
+    mesh.receiveShadow = true; mesh.name = layer.name === 'small' ? 'map-grass' : 'map-plants'; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 1; mesh.userData.full = n; mesh.visible = false; group.add(mesh);
+    return mesh;
+  }
+
+  // Plants at most a square or two per call, unless `all` is set, which is for the start of a battle.
+  function update(camera, quality = 'high', all = false) {
+    camera.getWorldPosition(eye.value); const { x, z } = eye.value;
+    for (const l of layers) {
+      if (l.name === 'tall' && !plants.length) continue;
+      const S = l.size, far = l.far[quality] || l.far.high, share = l.share[quality] || 1, n = Math.ceil(far / S), cx = Math.floor(x / S), cz = Math.floor(z / S), missing = []; l.uFar.value = far;
+      const away = (tx, tz) => Math.hypot(Math.max(tx * S - x, 0, x - tx * S - S), Math.max(tz * S - z, 0, z - tz * S - S));
+      for (const [key, t] of l.tiles) {
+        const d = away(t.tx, t.tz); if (d > far * 2 + 30) { if (t.mesh) { group.remove(t.mesh); t.mesh.dispose(); t.mesh.geometry.dispose(); } l.tiles.delete(key); continue; }
+        if (t.mesh) { t.mesh.visible = d < far; t.mesh.count = Math.ceil(t.mesh.userData.full * share * (d > far * 0.5 ? 0.55 : d > far * 0.3 ? 0.8 : 1)); }
+      }
+      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const tx = cx + i, tz = cz + j, d = away(tx, tz); if (d < far && !l.tiles.has(tx * 1000 + tz)) missing.push([d, tx, tz]); }
+      missing.sort((a, b) => a[0] - b[0]); if (!all) missing.length = Math.min(missing.length, 1);
+      for (const [d, tx, tz] of missing) { const mesh = plant(l, tx, tz); if (mesh) { mesh.visible = true; mesh.count = Math.ceil(mesh.userData.full * share * (d > far * 0.5 ? 0.55 : 1)); } l.tiles.set(tx * 1000 + tz, { tx, tz, mesh }); }
+    }
+  }
+  return { group, update };
+}

@@ -35,8 +35,8 @@ export function findStage(ctx) {
   }
   const beside = (p) => map.colliders.filter((b) => b.max.y > p.y + 0.6 && b.min.y < p.y + 2.2 && b.min.x < p.x + 9 && b.max.x > p.x - 9 && b.min.z < p.z + 9 && b.max.z > p.z - 9);
 
-  const zones = ctx.missions?.current?.zones || [], spots = [];
-  const add = (x, z, cost, y = map.groundHeight(x, z)) => { if (Math.abs(x) < 88 && Math.abs(z) < 88) spots.push({ p: new THREE.Vector3(x, y, z), cost }); };
+  const zones = ctx.missions?.current?.zones || [], spots = [], edge = (map.bounds?.max ?? 99) - 11;
+  const add = (x, z, cost, y = map.groundHeight(x, z)) => { if (Math.abs(x) < edge && Math.abs(z) < edge) spots.push({ p: new THREE.Vector3(x, y, z), cost }); };
   for (const v of map.endingSpots || []) add(v.x, v.z, player.position.distanceTo(v) * 0.002 - 0.5);
   const around = (c, from) => { for (let r = 0; r <= 24; r += 3) for (let i = 0, n = r ? Math.ceil(r * 1.6) : 1; i < n; i++) { const a = (i / n) * Math.PI * 2 + r; add(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, from + r * 0.012); } };
   around(player.position, 0);

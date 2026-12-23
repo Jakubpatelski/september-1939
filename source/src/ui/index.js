@@ -19,7 +19,7 @@ export function create(ctx) {
   const known = (list, v, other) => (Object.hasOwn(list, v ?? '') ? v : other);
   const pick = {
     side: known(TEXT.sides, saved.side, 'poland'), difficulty: known(TEXT.levels, saved.difficulty, 'normal'),
-    kit: saved.kit || 'rifleman', battle: saved.battle || 'mokra',
+    kit: saved.kit || 'rifleman', battle: saved.battle || 'mokra', mode: known(TEXT.modes, saved.mode, 'battle'),
   };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ ...pick, settings: ctx.settings })); } catch { /* fine */ } };
   if (ctx.settings && saved.settings) {
@@ -82,19 +82,21 @@ export function create(ctx) {
   const verdict = el('h2', 'ui-title'), reason = el('p', 'ui-sub'), finale = el('section', 'ui-finale'), tally = el('dl', 'ui-tally'), past = el('p', 'ui-history');
   const again = button('ui-act', TEXT.again, () => ctx.events.emit('game:restart', {}));
   // The big button: on to another battle after a win, otherwise the same one again.
-  let target = null;
+  let target = null, retry = false;
   const onward = button('ui-go', TEXT.again, () => {
+    if (retry) ctx.missions.resume(battle, ctx.side, ctx.difficulty);
     if (!target) return ctx.events.emit('game:restart', {});
     // Same side, soldier and difficulty. A new battlefield takes a moment to build, so say so first.
     Object.assign(pick, { battle: target.id, side: ctx.side, difficulty: ctx.difficulty });
     onward.textContent = TEXT.loading; onward.disabled = true;
     setTimeout(onStart, 60);
   });
+  const story = button('ui-act', TEXT.story, () => ctx.events.emit('films:open', { battle }));
   // The text scrolls inside the card, so the buttons are always in view.
   const read = el('div', 'ui-read', finale, tally, past);
   const end = el('div', 'ui-screen ui-end', el('div', 'ui-sheet',
     el('header', '', verdict, reason), read,
-    el('footer', '', onward, el('div', 'ui-acts', again, button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {}))))));
+    el('footer', '', onward, el('div', 'ui-acts', again, button('ui-act', TEXT.change, () => ctx.events.emit('game:quit', {})), story))));
 
   root.append(hud.root, menu.root, pause, end);
 
@@ -117,9 +119,9 @@ export function create(ctx) {
     if (name === 'ended') setTimeout(() => { if (shown === 'ended') onward.focus({ preventScroll: true }); }, 900);
     if (name === 'playing') document.activeElement?.blur?.();
   }
-  function finish({ won, reason: why, history, next = null, finale: last = null, first = null, civilians = null } = {}) {
-    target = next || first; onward.disabled = false; again.hidden = !target;
-    onward.textContent = next ? `${TEXT.next}: ${next.name}` : first ? `${TEXT.first} ${first.name}` : TEXT.again;
+  function finish({ won, reason: why, history, next = null, finale: last = null, first = null, civilians = null, checkpoint = null } = {}) {
+    target = next || first; retry = !!checkpoint; onward.disabled = false; again.hidden = !target && !retry; story.hidden = !ctx.films?.forBattle?.(battle); again.textContent = retry ? TEXT.restartAll : TEXT.again;
+    onward.textContent = retry ? `${TEXT.retry}: ${checkpoint.label}` : next ? `${TEXT.next}: ${next.name}` : first ? `${TEXT.first} ${first.name}` : TEXT.again;
     finale.hidden = !last; finale.replaceChildren(...(last ? [el('b', '', last.title), el('p', '', last.text)] : []));
     past.textContent = history || ctx.missions?.history || '';
     const s = hud.stats;

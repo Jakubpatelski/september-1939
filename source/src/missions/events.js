@@ -20,12 +20,15 @@ export function createEvents(ctx) {
   const bystanders = (ctx.bystanders ||= []); // can be hit, but the soldiers do not aim at them
   let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = []; const garage = [], arrivals = [];
 
+  const edge = () => (ctx.map?.bounds?.max ?? 99) - 4;
+  const tanks = []; // where tanks have been knocked out: the next one stops behind them
+
   // A place for a shell or bomb: near the front, away from the player and from the player's own side.
   function target(spread) {
     const p = ctx.player, friends = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === ctx.side);
     let best = null, most = -1;
     for (let i = 0; i < 10; i++) {
-      const x = rand(-spread, spread), z = front.position.z + rand(-26, 34);
+      const x = Math.max(-edge(), Math.min(edge(), front.position.x + rand(-spread, spread))), z = front.position.z + rand(-26, 34);
       let gap = p?.position ? Math.hypot(p.position.x - x, p.position.z - z) - 4 : 50;
       for (const a of friends) gap = Math.min(gap, Math.hypot(a.position.x - x, a.position.z - z));
       if (gap > most) { most = gap; best = [x, z]; }
@@ -56,7 +59,7 @@ export function createEvents(ctx) {
 
     // Guns far behind the German lines: only the shells arrive.
     barrage({ seconds = 12, rate = 1 }) {
-      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, 260);
+      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, (ctx.map.bounds?.max ?? 99) + 160);
       return (dt) => {
         left -= dt; wait -= dt;
         if (left > 0 && wait <= 0) {
@@ -68,11 +71,33 @@ export function createEvents(ctx) {
       };
     },
 
-    // A Panzer II drives up the street and fires at the barricade until a field gun, or a pair of grenades, stops it.
-    tank({ stop }) {
+    // Artillery of the player's own side, called by telephone: it falls on the enemy, away from the player and friends.
+    strike({ side, shells: count = 9 }) {
+      const enemy = side === 'poland' ? 'germany' : 'poland', far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 120) * (side === 'poland' ? -1 : 1)), shells = [];
+      let left = count, wait = 1.2;
+      function aim() {
+        const men = (ctx.ai?.actors || []).filter((a) => a.alive), foes = men.filter((a) => a.side === enemy).sort(() => Math.random() - 0.5), own = [ctx.player, ...men.filter((a) => a.side === side)];
+        for (const f of foes) {
+          const x = f.position.x + rand(-3.5, 3.5), z = f.position.z + rand(-3.5, 3.5);
+          if (own.every((a) => !a?.position || Math.hypot(a.position.x - x, a.position.z - z) > 11)) return ctx.map.raycast?.(new THREE.Vector3(x, 45, z), new THREE.Vector3(0, -1, 0), 80)?.point || new THREE.Vector3(x, ctx.map.groundHeight(x, z), z);
+        }
+        return null;
+      }
+      return (dt) => {
+        wait -= dt;
+        if (left > 0 && wait <= 0) { left--; wait = rand(0.5, 1); far.x = rand(-40, 40); ctx.fx?.play?.('cannon', far, { gain: 0.5 }); shells.push(1.1); }
+        for (let i = shells.length - 1; i >= 0; i--) if ((shells[i] -= dt) <= 0) { shells.splice(i, 1); const at = aim(); if (at) blast(at, 7, 85); }
+        return left > 0 || shells.length > 0;
+      };
+    },
+
+    // A Panzer II drives up the road and fires at the Polish line until a gun, or a pair of grenades, stops it.
+    // It halts in front of the place that is being fought over, or behind a tank that already burns on the road.
+    tank({ stop, texts = {}, onEnd } = {}) {
       const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false;
       const turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
-      const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0;
+      const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0, end = way0.length;
+      for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if (q.z <= front.position.z + 14 || tanks.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
       const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(x, z + d)); return y; };
       const start = way0.at(0); model.position.set(start.x, height(start.x, start.z), start.z); model.rotation.y = start.yaw; ctx.scene.add(model);
       let speed = 7, wait = 2, burst = 0, held = 0, wreck = 0, free = null, fire = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
@@ -82,17 +107,17 @@ export function createEvents(ctx) {
       };
       const place = () => { const p = model.position; self.hitBox.min.set(p.x - w / 2, p.y, p.z - l / 2); self.hitBox.max.set(p.x + w / 2, p.y + h, p.z + l / 2); };
       function destroy(byPlayer) {
-        self.alive = false; wreck = 14; sound?.stop?.(0.4); sound = null; model.userData.setDestroyed(true);
+        self.alive = false; tanks.push(model.position); onEnd?.(byPlayer); wreck = 14; sound?.stop?.(0.4); sound = null; model.userData.setDestroyed(true);
         at.copy(model.position).setY(model.position.y + 1.2); blast(at, 5, 70); fire = ctx.fx?.emitter?.('fire', at.clone().setY(at.y + 0.4), { size: 1.5 });
         place(); free = ctx.map.addObstacle?.(self.hitBox.clone());
         const ours = ctx.side === 'poland';
-        ctx.events?.emit('mission:message', { title: byPlayer ? 'You stopped the tank' : 'The tank has been hit', text: ours ? 'It is burning in front of the barricade.' : 'A Polish field gun covers the street. Go on without it.', tone: ours ? 'good' : 'warning' });
+        ctx.events?.emit('mission:message', { title: byPlayer ? 'You stopped the tank' : 'The tank has been hit', text: ours ? texts.good || 'It is burning on the road.' : texts.bad || 'A Polish gun covers the road. Go on without it.', tone: ours ? 'good' : 'warning' });
       }
       bystanders.push(self); place();
       cleanup.push(() => { sound?.stop?.(0.2); fire?.stop?.(); free?.(); model.userData.setDestroyed(false); model.removeFromParent(); const i = bystanders.indexOf(self); if (i >= 0) bystanders.splice(i, 1); });
       return (dt) => {
         if (!self.alive) return (wreck -= dt) > 0;
-        const p = model.position, left = way0.length - gone;
+        const p = model.position, left = end - gone;
         speed += (Math.min(left > 45 ? 8 : 5, Math.max(0, left * 0.6)) - speed) * Math.min(1, dt * 2); gone += speed * dt;
         const now = way0.at(gone); p.x = now.x; p.z = now.z; model.rotation.y = now.yaw; p.y += (height(p.x, p.z) - p.y) * Math.min(1, dt * 4); place();
         // Nobody can stand inside it.
@@ -107,7 +132,7 @@ export function createEvents(ctx) {
         }
         if (turret) { const yaw = left < 45 ? Math.atan2(p.x - aim.x, p.z - aim.z) : 0; turret.rotation.y += (Math.max(-1.2, Math.min(1.2, yaw)) - turret.rotation.y) * Math.min(1, dt * 2.5); }
         // Once it stands in front of the barricade, the field gun has a clear shot.
-        if (left < 1.5 && (held += dt) > 17) { ctx.fx?.play?.('cannon', new THREE.Vector3(-3, 1.2, -10)); destroy(false); }
+        if (left < 1.5 && (held += dt) > 17) { ctx.fx?.play?.('cannon', new THREE.Vector3(model.position.x - 5, 1.2, front.position.z - 17)); destroy(false); }
         return true;
       };
     },
@@ -215,7 +240,7 @@ export function createEvents(ctx) {
     },
     // Fires that burn from the start of the battle.
     light() { for (const [x, y, z, size] of ctx.map?.scene?.fires || []) ctx.fx?.emitter?.('fire', new THREE.Vector3(x, y, z), { size }); },
-    stop() { queue = []; live = []; cleanup.forEach((f) => f()); cleanup = []; },
+    stop() { queue = []; live = []; tanks.length = 0; cleanup.forEach((f) => f()); cleanup = []; },
   };
 }
 

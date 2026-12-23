@@ -2,18 +2,29 @@
 import { HALF, ROADS, EMBANKMENT as E, TRENCHES, TRENCH_SLOPE as TS, CRATERS, BUILDINGS, LAND } from './layout.js';
 import { clamp, smooth, fbm, segDist } from './util.js';
 
-const EDGE = 175;
+const MARGIN = 75; // ground beyond the edge of the map
+// What lies close to a place, sorted once into squares of 8 m, because the ground asks for it hundreds of thousands of times.
+const SQUARE = 8;
+let owner = null, squares = null;
+function nearby(x, z) {
+  if (owner !== ROADS) { owner = ROADS; squares = new Map(); } // another battlefield
+  const i = Math.floor(x / SQUARE), j = Math.floor(z / SQUARE), k = i * 4096 + j; let s = squares.get(k); if (s) return s;
+  const x0 = i * SQUARE, z0 = j * SQUARE, x1 = x0 + SQUARE, z1 = z0 + SQUARE, touches = (r, gap) => r[0] - gap < x1 && r[2] + gap > x0 && r[1] - gap < z1 && r[3] + gap > z0, reach = SQUARE * 0.71 + 4;
+  squares.set(k, s = {
+    roads: ROADS.flatMap(({ w, pts }) => pts.slice(1).map((b, n) => [...pts[n], ...b, w])).filter(([a, b, c, d, w]) => segDist(x0 + SQUARE / 2, z0 + SQUARE / 2, a, b, c, d) - w < reach),
+    trenches: TRENCHES.filter((t) => touches(t.r, 2)), buildings: BUILDINGS.filter((b) => touches(b.r, 4)), craters: CRATERS.filter(([a, b, r]) => touches([a, b, a, b], r * 2.3)),
+  });
+  return s;
+}
+// Metres to the edge of the nearest road, or a very large number when none is within 4 m.
 export const roadDist = (x, z) => {
   let best = 1e9;
-  for (const r of ROADS) for (let i = 1; i < r.pts.length; i++) {
-    const a = r.pts[i - 1], b = r.pts[i];
-    best = Math.min(best, segDist(x, z, a[0], a[1], b[0], b[1]) - r.w);
-  }
+  for (const r of nearby(x, z).roads) best = Math.min(best, segDist(x, z, r[0], r[1], r[2], r[3]) - r[4]);
   return best;
 };
 export function trenchDepth(x, z) {
   let d = 0;
-  for (const { r, d: depth } of TRENCHES) {
+  for (const { r, d: depth } of nearby(x, z).trenches) {
     const inside = Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
     if (inside > 0) d = Math.max(d, Math.min(inside / TS, 1) * depth);
   }
@@ -21,31 +32,24 @@ export function trenchDepth(x, z) {
 }
 function craters(x, z) {
   let y = 0;
-  for (const [cx, cz, cr, cd] of CRATERS) {
+  for (const [cx, cz, cr, cd] of nearby(x, z).craters) {
     const q = Math.hypot(x - cx, z - cz) / cr;
     if (q < 1.6) y += q < 1 ? -cd * (1 - q * q) + 0.16 * q * q : 0.16 * (1.6 - q) / 0.6;
   }
   return y;
 }
 function shape(x, z) {
-  if (LAND) return LAND.height(x, z) + craters(x, z) - trenchDepth(x, z);
-  // Rolling fields in front, a low swell that hides the attackers' start, rougher ground in the rear woods.
-  const field = smooth(46, 56, z), rear = smooth(-69, -78, z);
-  let y = (field + rear) * (fbm(x / 17 + 40, z / 17 + 40) - 0.5) * 1.5;
-  y += 2.1 * Math.exp(-(((z - 75) / 5) ** 2)) * (0.72 + 0.28 * Math.sin(x / 11));
-  // Sunken lane: a covered way up the middle for the attackers.
-  if (z > 44 && z < 84) y -= 1.1 * smooth(1.2, -0.9, roadDist(x, z)) * smooth(46, 51, z) * smooth(83, 77, z);
-  // Railway embankment, with a gentler ramp where the road crosses.
-  const toe = E.toe + 4 * (1 - smooth(3, 7, Math.abs(x)));
-  y += E.height * clamp((toe - Math.abs(z - E.z)) / (toe - E.crest), 0, 1);
-  y += craters(x, z) - trenchDepth(x, z);
-  const out = Math.max(Math.abs(x), Math.abs(z)) - HALF;
-  if (out > 0) y += out * 0.07 + (fbm(x / 23, z / 23) - 0.5) * Math.min(out * 0.1, 3);
-  return y;
+  let y = LAND.height(x, z);
+  if (E) { // railway embankment, with a gentler ramp where the road crosses
+    const toe = E.toe + 4 * (1 - smooth(3, 7, Math.abs(x - (E.cross || 0))));
+    y += E.height * clamp((toe - Math.abs(z - E.z)) / (toe - E.crest), 0, 1);
+  }
+  return y + craters(x, z) - trenchDepth(x, z);
 }
 
 export class Terrain {
   constructor() {
+    const EDGE = this.edge = HALF + MARGIN;
     const lines = (axis) => {
       const s = new Set();
       for (let v = -HALF; v <= HALF; v += 1.25) s.add(v);
@@ -69,6 +73,7 @@ export class Terrain {
     this.height = this.height.bind(this);
   }
   height(x, z) {
+    const EDGE = this.edge;
     x = clamp(x, -EDGE, EDGE - 0.01); z = clamp(z, -EDGE, EDGE - 0.01);
     const { xs, zs, h, nx } = this;
     let i = this.tx[((x + EDGE) * 4) | 0], j = this.tz[((z + EDGE) * 4) | 0];
@@ -100,22 +105,19 @@ export class Terrain {
 // Ground cover weights 0..1: bare dirt, stubble field, scorched.
 export function cover(x, z) {
   const n = fbm(x / 5 + 9, z / 5 + 9, 0, 3), n2 = fbm(x / 1.6, z / 1.6, 0, 2);
+  const near = nearby(x, z);
   let dirt = smooth(0.9, -0.7, roadDist(x, z) + (n2 - 0.5) * 1.8);
-  for (const { r, barn } of BUILDINGS) {
+  for (const { r, barn } of near.buildings) {
     const d = Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - z, 0, z - r[3]));
     if (d < 4) dirt = Math.max(dirt, smooth(barn ? 4 : 2.4, 0, d + (n2 - 0.5) * 2) * 0.9);
   }
-  for (const { r } of TRENCHES) {
+  for (const { r } of near.trenches) {
     const d = Math.max(r[0] - x, x - r[2], r[1] - z, z - r[3]);
     if (d < 2) dirt = Math.max(dirt, smooth(1.7, 0.1, d + (n2 - 0.5) * 1.4));
   }
   const rail = E ? Math.abs(z - E.z) : 99; if (rail < 3.2) dirt = Math.max(dirt, smooth(3.2, 2, rail + n2 * 0.6));
   dirt = Math.max(dirt, smooth(0.62, 0.78, n) * 0.6);
   let burnt = 0;
-  for (const [cx, cz, cr] of CRATERS) { const q = Math.hypot(x - cx, z - cz) / cr + (n2 - 0.5) * 0.6; if (q < 1.9) { burnt = Math.max(burnt, smooth(1.7, 0.4, q)); dirt = Math.max(dirt, smooth(1.5, 0.9, q)); } }
-  if (LAND) return LAND.cover(x, z, dirt, burnt, n2);
-  const ruin = Math.hypot(Math.max(34 - x, 0, x - 46), Math.max(-36 - z, 0, z + 29)); burnt = Math.max(burnt, smooth(4, 0, ruin + n2 * 2) * 0.8);
-  const front = smooth(44.5, 46, z) * smooth(82, 80, z) * smooth(92, 90, Math.abs(x));
-  const side = smooth(63, 65, Math.abs(x)) * smooth(88, 86, Math.abs(x)) * smooth(-46, -44, z) * smooth(36, 34, z);
-  return [dirt, Math.max(front, side), burnt];
+  for (const [cx, cz, cr] of near.craters) { const q = Math.hypot(x - cx, z - cz) / cr + (n2 - 0.5) * 0.6; if (q < 1.9) { burnt = Math.max(burnt, smooth(1.7, 0.4, q)); dirt = Math.max(dirt, smooth(1.5, 0.9, q)); } }
+  return LAND.cover(x, z, dirt, burnt, n2);
 }

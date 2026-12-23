@@ -54,7 +54,7 @@ export const CSS = FONT_CSS + units(`
 .m-kit img{display:block;width:100%;height:5.6u;object-fit:contain} .m-kit .ring{left:-1.1u;top:-1u;width:calc(100% + 2.2u);height:calc(100% + 2u)}
 .m-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4u;margin:1.8u 0}
 .m-level .m-in{padding:.5u;min-height:max(4.4u,34px);display:grid;place-items:center} .m-level .ring{left:-.4u;top:-.4u;width:calc(100% + .8u);height:calc(100% + .8u)} .m-level .tick{width:1.6u;height:1.6u;right:.5u;top:50%;transform:translateY(-50%)}
-.m-level :checked~.m-in{font-weight:600}
+.m-level :checked~.m-in{font-weight:600} .ui .m-modes .m-link{padding:0;text-align:center}
 .m-slip .ui-go{width:100%}
 .m-links{position:absolute;right:5u;bottom:2.4u;display:flex;gap:.6u;background:var(--card);box-shadow:var(--shade)}
 .ui .m-link{padding:0 1.5u;min-height:max(4.4u,34px);font-weight:600;white-space:nowrap} .ui .m-link:hover{background:var(--chosen);text-decoration:underline;text-underline-offset:.4u}
@@ -142,11 +142,11 @@ export const CSS = FONT_CSS + units(`
   .m-left{left:2.4u;top:2u;bottom:2u;width:43u} .m-left h1{font-size:4.8u} .m-battles{margin-top:1.4u;gap:1.2u} .m-battle .m-in{padding:.6u 3.5u .7u .9u} .m-battle span{display:none}
   .m-sides{padding-top:2.4u} .m-side b{font-size:5.6u} .m-side .m-in{padding:.9u 1.6u 1.2u}
   .m-slip{right:2.4u;top:1.8u;width:49u;padding:1.6u 2u 1.8u;transform:none} .ui .m-lead{display:none} .m-kits{margin-top:1.2u;gap:1.2u} .m-kit .m-in{height:9.6u;padding:.6u 1u .7u} .m-kit img{height:4.8u}
-  .m-levels{margin:1.4u 0;gap:1.2u} .m-links{right:2.4u;bottom:1.6u}
+  .m-levels{margin:1.4u 0;gap:1.2u} .m-links{right:2.4u;bottom:1.6u;max-width:49u;flex-wrap:wrap}
   .ui-sheet{left:2.4u} .ui-title{font-size:4.6u}
   .ui-orders{left:1.6u;top:1.4u;max-width:31vw} .ui-clock{top:1.4u;flex-direction:column;align-items:center;gap:.1u;padding:.5u 1.2u .6u}
   .ui-feed{right:1.6u;top:1.4u} .ui-feed p:nth-last-child(n+3){display:none} .ui-feed p{gap:.7u;font-size:13px} .ui-feed img{width:5.4u} .ui-feed small{display:none}
-  .ui-note{top:14u;max-width:54vw}
+  .ui-note{top:15.2u;max-width:54vw}
   .ui-status{left:1.6u;bottom:1.6u} .ui-status canvas{width:15u;height:15u}
   .ui-arms{right:1.6u;bottom:1.6u}
   .ui-take img{display:none}

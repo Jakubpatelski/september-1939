@@ -95,7 +95,7 @@ export function createPickups(ctx, ballistics, makeModel) {
     marker.instanceMatrix.needsUpdate = halo.instanceMatrix.needsUpdate = true;
   }
 
-  function clear() { while (guns.length) removeGun(0); packs.length = 0; layPacks(); }
+  function clear() { while (guns.length) removeGun(0); packs.length = 0; layPacks(); update(0); } // update takes the markers away too
   const near = (a, b, reach) => Math.hypot(a.x - b.x, a.z - b.z) < reach && Math.abs(a.y - b.y) < 1.4;
   return {
     guns, packs, dropGun, removeGun, removePack, fromBody, update, clear,
