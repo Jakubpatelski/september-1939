@@ -219,7 +219,7 @@ export function createBallistics(ctx) {
       if (!a.hitBox && !clear(from, chest) && !clear(from, chest.clone().setY(a.position.y + (a.crouching ? 1.05 : 1.6)))) continue;
       const k = 1 - Math.max(0, dist - radius * 0.3) / (radius * 0.7);
       const scale = a.armored ? 0.35 : 1;
-      a.takeDamage?.(damage * k * scale, { from: shooter, point: chest, headshot: false, weaponId, explosion: true });
+      a.takeDamage?.(damage * k * scale, { from: shooter, at: from, point: chest, headshot: false, weaponId, explosion: true });
       if (shooter === ctx.player && a !== shooter) {
         ctx.events.emit('weapon:hit', { point: chest, normal: UP.clone(), material: a.armored ? 'metal' : 'flesh', target: a, shooter, weaponId, headshot: false, killed: !a.alive, distance: dist, explosion: true });
       }

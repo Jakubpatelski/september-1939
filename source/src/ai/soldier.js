@@ -24,7 +24,7 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
     // movement
     goal: null, path: null, waypoint: 0, pace: 'run', stuck: 0, stuckCount: 0, lastX: position.x, lastZ: position.z,
     yaw: opts.yaw ?? (side === 'poland' ? Math.PI : 0), lookYaw: null, scan: Math.random() * 6, step: null,
-    deadFor: 0, anim: '', animHold: 0,
+    deadFor: 0, anim: '', animHold: 0, flinchIn: 0,
   };
   s.ammo = s.handling.mag;
   s.position.y = world.ground(position.x, position.z);
@@ -47,13 +47,18 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
     s.suppression = clamp(s.suppression + 0.4, 0, 1);
     s.onHurt?.(from);
     ctx.events?.emit('actor:damaged', { actor: s, amount, from });
-    if (s.health > 0) return;
+    if (s.health > 0) { // he staggers and loses his aim for a moment, but not again and again under automatic fire
+      if (s.flinchIn > 0) return;
+      s.flinchIn = 0.8; s.shotIn = Math.max(s.shotIn, 0.35); s.targetTime = 0;
+      const at = info.at || from?.position; if (at) model.flinch?.(s.position.x - at.x, s.position.z - at.z, clamp(amount / 60, 0.4, 1));
+      return;
+    }
     s.alive = false;
     s.velocity.set(0, 0, 0);
     s.target = null; s.goal = null; s.path = null;
     s.play('die');
     world.release(s);
-    ctx.events?.emit('actor:killed', { actor: s, by: from, headshot: !!info.headshot });
+    ctx.events?.emit('actor:killed', { actor: s, by: from, headshot: !!info.headshot, weaponId: info.weaponId });
   };
   return s;
 }
@@ -123,6 +128,7 @@ export function moveSoldier(s, dt, world, neighbours) {
   s.yaw += clamp(diff, -7 * dt, 7 * dt);
   s.yawError = Math.abs(diff);
 
+  s.flinchIn = Math.max(0, s.flinchIn - dt);
   s.animHold = Math.max(0, s.animHold - dt);
   s.play(s.moving && !s.crouching ? 'run' : s.crouching ? 'crouch' : 'idle');
   s.object3D.position.copy(p);

@@ -1,6 +1,10 @@
 // Scripted scenes for a battle: naval gunfire, artillery, dive bombers, the burning train and tanks.
 // They need ctx.map.scene (see layouts/westerplatte.js and warsaw.js); without it they do nothing.
+import { createCaptured } from './captured.js';
 const rand = (a, b) => a + Math.random() * (b - a);
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the shorter way from one heading to another
+// How a tank fights the player: miss = metres beside them once it has found the range, loose = spread of its machine gun, gap = length of its pauses.
+const LEVEL = { easy: { miss: 2.2, loose: 0.075, gap: 1.5 }, normal: { miss: 1.5, loose: 0.05, gap: 1.1 }, hard: { miss: 0.9, loose: 0.036, gap: 0.9 } };
 
 // A road for a vehicle: straight legs between points, with the corners rounded off. at(s) gives the place and heading after s metres.
 export function route(points, radius = 7) {
@@ -92,47 +96,86 @@ export function createEvents(ctx) {
     },
 
     // A Panzer II drives up the road and fires at the Polish line until a gun, or a pair of grenades, stops it.
+    // It fires its gun and machine gun at any Pole it can see, the player included, but its first shots at the player go wide.
+    // Its shooting is heard like any other, so the Polish soldiers learn where it is and throw grenades at it.
     // It halts in front of the place that is being fought over, or behind a tank that already burns on the road.
-    tank({ stop, texts = {}, onEnd } = {}) {
+    tank({ stop, texts = {}, onEnd, onSpawn, onCrew, onEmpty } = {}) {
       const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false;
       const turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
       const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0, end = way0.length;
-      for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if (q.z <= front.position.z + 14 || tanks.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
+      for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if (q.z <= front.position.z + 14 || tanks.concat(bystanders.filter((b) => b.id === 'captured').map((b) => b.position)).some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
       const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ctx.map.groundHeight(x, z + d)); return y; };
       const start = way0.at(0); model.position.set(start.x, height(start.x, start.z), start.z); model.rotation.y = start.yaw; ctx.scene.add(model);
-      let speed = 7, wait = 2, burst = 0, held = 0, wreck = 0, free = null, fire = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
+      let speed = 7, wait = 2, burst = 0, held = 0, look = 0, foe = null, sure = 0, rake = 0, rakeWait = 3, facing = start.yaw, wreck = 0, free = null, fire = null, prize = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
       const self = {
         id: 'tank', name: 'German tank', side: 'germany', armored: true, alive: true, health: 85, position: model.position, hitBox: new THREE.Box3(),
-        takeDamage(amount, info = {}) { if (!self.alive || !info.explosion || (info.from && info.from.side === 'germany')) return; if ((self.health -= amount) <= 0) destroy(info.from === ctx.player); },
+        takeDamage(amount, info = {}) { if (!self.alive || !info.explosion || (info.from && info.from.side === 'germany')) return; if ((self.health -= amount) <= 0) abandon(info.from === ctx.player); },
       };
-      const place = () => { const p = model.position; self.hitBox.min.set(p.x - w / 2, p.y, p.z - l / 2); self.hitBox.max.set(p.x + w / 2, p.y + h, p.z + l / 2); };
-      function destroy(byPlayer) {
-        self.alive = false; tanks.push(model.position); onEnd?.(byPlayer); wreck = 14; sound?.stop?.(0.4); sound = null; model.userData.setDestroyed(true);
+      const place = () => { const p = model.position, t = Math.abs(Math.sin(model.rotation.y)), hx = (w + (l - w) * t) / 2, hz = (l + (w - l) * t) / 2; self.hitBox.min.set(p.x - hx, p.y, p.z - hz); self.hitBox.max.set(p.x + hx, p.y + h, p.z + hz); };
+      // The nearest Pole in view from the turret. The player is only chosen when nobody else is about as near.
+      const top = new THREE.Vector3(), to = new THREE.Vector3(), level = LEVEL[ctx.difficulty] || LEVEL.normal;
+      const chest = (a) => a.position.y + (a.crouching ? 0.75 : 1.2);
+      function sees(a) { top.copy(model.position).setY(model.position.y + h); to.set(a.position.x, chest(a), a.position.z).sub(top); const d = to.length(); if (d > 75 || d < 4) return false; const hit = ctx.map.raycast(top, to.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
+      function choose() {
+        const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'poland'), q = ctx.player; if (q?.alive && q.side === 'poland') men.push(q);
+        const near = men.map((a) => [a.position.distanceTo(model.position) + (a === q ? 14 : 0) - (a === foe ? 10 : 0), a]).sort((a, b) => a[0] - b[0]).slice(0, 7), next = near.find(([, a]) => sees(a))?.[1] || null;
+        if (next !== foe) { foe = next; sure = 0; }
+      }
+      // Two grenades: the crew climbs out and runs, and the tank is there for the taking.
+      function abandon(byPlayer) {
+        self.alive = false; sound?.stop?.(0.4); sound = null; onEnd?.(byPlayer);
+        const smoke = ctx.fx?.emitter?.('smoke', at.copy(model.position).setY(model.position.y + h).clone(), { size: 0.7 }), token = { alive: true };
+        prize = createCaptured(ctx, { model, hitBox: self.hitBox, place, miss: level.miss, onLeft() { smoke?.stop?.(); token.alive = false; }, onWreck() { smoke?.stop?.(); token.alive = false; prize.leave(); drop(prize.self); prize = null; burn(); } });
+        bystanders.push(prize.self); drop(self);
+        const ours = ctx.side === 'poland', yaw = model.rotation.y; onCrew?.([-1, 1].map((s) => new THREE.Vector3(model.position.x + Math.cos(yaw) * s * (w / 2 + 0.8), 0, model.position.z - Math.sin(yaw) * s * (w / 2 + 0.8)))); onEmpty?.(prize.self, token);
+        ctx.events?.emit('mission:message', { title: byPlayer ? 'You drove out the tank crew' : 'The tank crew is running', text: ours ? 'The tank is empty. Go up to it and press E to take it.' : 'The Poles may take the empty tank. A few grenades destroy it.', tone: ours ? 'good' : 'warning' });
+      }
+      const drop = (a) => { const i = bystanders.indexOf(a); if (i >= 0) bystanders.splice(i, 1); };
+      function burn() {
+        tanks.push(model.position); wreck = 14; model.userData.setDestroyed(true);
         at.copy(model.position).setY(model.position.y + 1.2); blast(at, 5, 70); fire = ctx.fx?.emitter?.('fire', at.clone().setY(at.y + 0.4), { size: 1.5 });
         place(); free = ctx.map.addObstacle?.(self.hitBox.clone());
+      }
+      function destroy(byPlayer) {
+        self.alive = false; onEnd?.(byPlayer); sound?.stop?.(0.4); sound = null; burn();
         const ours = ctx.side === 'poland';
         ctx.events?.emit('mission:message', { title: byPlayer ? 'You stopped the tank' : 'The tank has been hit', text: ours ? texts.good || 'It is burning on the road.' : texts.bad || 'A Polish gun covers the road. Go on without it.', tone: ours ? 'good' : 'warning' });
       }
-      bystanders.push(self); place();
-      cleanup.push(() => { sound?.stop?.(0.2); fire?.stop?.(); free?.(); model.userData.setDestroyed(false); model.removeFromParent(); const i = bystanders.indexOf(self); if (i >= 0) bystanders.splice(i, 1); });
+      bystanders.push(self); place(); onSpawn?.(self);
+      cleanup.push(() => { if (prize) { prize.leave(); drop(prize.self); prize = null; } sound?.stop?.(0.2); fire?.stop?.(); free?.(); model.userData.setDestroyed(false); model.removeFromParent(); const i = bystanders.indexOf(self); if (i >= 0) bystanders.splice(i, 1); });
       return (dt) => {
+        if (prize) { prize.update(dt); return true; }
         if (!self.alive) return (wreck -= dt) > 0;
         const p = model.position, left = end - gone;
         speed += (Math.min(left > 45 ? 8 : 5, Math.max(0, left * 0.6)) - speed) * Math.min(1, dt * 2); gone += speed * dt;
         const now = way0.at(gone); p.x = now.x; p.z = now.z; model.rotation.y = now.yaw; p.y += (height(p.x, p.z) - p.y) * Math.min(1, dt * 4); place();
         // Nobody can stand inside it.
-        const q = ctx.player; if (q?.alive && Math.abs(q.position.x - p.x) < w / 2 + 0.4 && Math.abs(q.position.z - p.z) < l / 2 + 0.4 && q.position.y < p.y + 1.5) { const s = Math.sign(q.position.x - p.x) || 1; q.position.x = p.x + s * (w / 2 + 0.45); }
-        if (left < 45 && (wait -= dt) <= 0) {
-          if (!burst) { aim.copy(target(16)); aim.z = Math.min(aim.z, p.z - 12); aim.y = ctx.map.groundHeight(aim.x, aim.z) + 0.8; burst = 4; wait = 1; }
+        const q = ctx.player, k = self.hitBox; if (q?.alive && q.position.x > k.min.x - 0.4 && q.position.x < k.max.x + 0.4 && q.position.z > k.min.z - 0.4 && q.position.z < k.max.z + 0.4 && q.position.y < p.y + 1.5) { const s = Math.sign(q.position.x - p.x) || 1; q.position.x = s > 0 ? k.max.x + 0.45 : k.min.x - 0.45; }
+        if ((look -= dt) <= 0) { look = 0.4; choose(); }
+        const aligned = Math.abs(turn(turret ? turret.rotation.y + model.rotation.y : 0, facing)) < 0.12;
+        if ((foe || left < 45) && (wait -= dt) <= 0) {
+          if (!burst) {
+            if (foe) { const off = (foe === ctx.player ? [5.5, 3, 1.8][sure] ?? level.miss : 1.4) * (Math.random() < 0.5 ? -1 : 1), a = Math.random() * 3.14; sure++; aim.set(foe.position.x + Math.cos(a) * off, chest(foe) - 0.3, foe.position.z + Math.sin(a) * off); }
+            else { aim.copy(target(16)); aim.z = Math.min(aim.z, p.z - 12); aim.y = ctx.map.groundHeight(aim.x, aim.z) + 0.8; }
+            burst = 4; wait = 1;
+          } else if (!aligned) wait = 0.15;
           else {
-            burst--; wait = burst ? 0.22 : rand(2.5, 4); muzzle.getWorldPosition(at); way.copy(aim).sub(at).normalize(); way.x += rand(-0.02, 0.02); way.y += rand(-0.012, 0.012); way.normalize();
+            burst--; wait = burst ? 0.22 : rand(2.5, 4) * level.gap; muzzle.getWorldPosition(at); way.copy(aim).sub(at).normalize(); way.x += rand(-0.02, 0.02); way.y += rand(-0.012, 0.012); way.normalize();
             const hit = ctx.map.raycast(at, way, 200); ctx.fx?.visuals?.muzzle?.(at, way, { size: 2.2 }); ctx.fx?.play?.('cannon', at, { gain: 0.45, rate: 1.7 });
-            if (hit) { ctx.fx?.visuals?.tracer?.(at.clone(), hit.point, { bright: true }); ctx.weapons?.explode?.(hit.point, { radius: 2.6, damage: 60, shooter: self }); }
+            if (hit) { ctx.fx?.visuals?.tracer?.(at.clone(), hit.point, { bright: true }); ctx.weapons?.explode?.(hit.point, { radius: 2.6, damage: 55, shooter: self, weaponId: 'tank_gun' }); }
           }
         }
-        if (turret) { const yaw = left < 45 ? Math.atan2(p.x - aim.x, p.z - aim.z) : 0; turret.rotation.y += (Math.max(-1.2, Math.min(1.2, yaw)) - turret.rotation.y) * Math.min(1, dt * 2.5); }
+        // The machine gun beside the gun, in short bursts between its shots.
+        if (foe && !burst && (rakeWait -= dt) <= 0 && aligned) {
+          if (!rake) rake = 5 + Math.floor(Math.random() * 5);
+          muzzle.getWorldPosition(at); way.set(foe.position.x, chest(foe), foe.position.z).sub(at).normalize(); const loose = foe === ctx.player ? level.loose : 0.03;
+          way.x += rand(-loose, loose); way.y += rand(-loose, loose) * 0.6; way.z += rand(-loose, loose); ctx.weapons?.fire?.(self, 'mg34', at.clone(), way.normalize());
+          rakeWait = --rake ? 0.085 : rand(1.6, 3) * level.gap;
+        }
+        facing = foe || left < 45 ? Math.atan2(p.x - (burst || !foe ? aim : foe.position).x, p.z - (burst || !foe ? aim : foe.position).z) : model.rotation.y;
+        if (turret) { const d = turn(turret.rotation.y + model.rotation.y, facing); turret.rotation.y += Math.max(-1.3 * dt, Math.min(1.3 * dt, d)); }
         // Once it stands in front of the barricade, the field gun has a clear shot.
-        if (left < 1.5 && (held += dt) > 17) { ctx.fx?.play?.('cannon', new THREE.Vector3(model.position.x - 5, 1.2, front.position.z - 17)); destroy(false); }
+        if (left < 1.5 && (held += dt) > (ctx.side === 'poland' ? 45 : 35)) { ctx.fx?.play?.('cannon', new THREE.Vector3(model.position.x - 5, 1.2, front.position.z - 17)); destroy(false); }
         return true;
       };
     },

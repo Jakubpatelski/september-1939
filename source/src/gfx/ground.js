@@ -1,6 +1,8 @@
 // Fields and woods: grass, sandy road, churned earth, stubble, scorched earth, sand and pine needles, blended by the map's
 // cover masks. Lanes get wheel ruts, a grassy strip in the middle, and puddles where the battle's weather is wet.
 // Cities have their own version with cobbles and rubble.
+import { roughLight } from './rough.js';
+
 const LAYERS = ['grass', 'road', 'soil', 'stubble', 'burnt', 'sand', 'needles'];
 let layers = null;
 
@@ -23,6 +25,7 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
   layers ||= { colour: stack(THREE, image, '', true), bumps: stack(THREE, image, 'N', false) };
   const m = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('grass'), normalMap: texture('grassN', { srgb: false }) }); // the two pictures only switch on three's own code
   m.onBeforeCompile = (s) => {
+    roughLight(s, 'material.roughness < .9'); // puddles and polished stones mirror the sky
     Object.assign(s.uniforms, { tMask: { value: mask }, tExtra: { value: extra }, tColour: { value: layers.colour }, tBumps: { value: layers.bumps }, uWet: { value: wet } });
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
@@ -75,6 +78,7 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
 function cityMaterial(THREE, texture, mask, half, wet) {
   const m = new THREE.MeshStandardMaterial({ map: texture('grass'), normalMap: texture('grassN', { srgb: false }), roughness: 1 });
   m.onBeforeCompile = (s) => {
+    roughLight(s, 'material.roughness < .9'); // puddles and polished stones mirror the sky
     Object.assign(s.uniforms, {
       tMask: { value: mask }, tDirt: { value: texture('dirt') }, tField: { value: texture('rubble') }, tBurnt: { value: texture('burnt') }, tDirtN: { value: texture('dirtN', { srgb: false }) }, uWet: { value: wet },
       tCob: { value: texture('cobble') }, tCobN: { value: texture('cobbleN', { srgb: false }) }, tCobR: { value: texture('cobbleR', { srgb: false }) }, tRubN: { value: texture('rubbleN', { srgb: false }) },

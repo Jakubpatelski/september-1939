@@ -2,7 +2,8 @@ import { MAP, contourPath } from './staffmap.js';
 import { TEXT } from './theme.js';
 
 const NAMES = { kar98k: 'Karabiner 98k', mp38: 'MP 38', mg34: 'MG 34', p08: 'Pistole 08', stielhandgranate: 'Stielhandgranate',
-  wz29: 'Karabinek wz. 29', mors: 'Mors wz. 39', wz28: 'Browning wz. 28', vis35: 'Vis wz. 35', wz33: 'Granat wz. 33' };
+  wz29: 'Karabinek wz. 29', mors: 'Mors wz. 39', wz28: 'Browning wz. 28', vis35: 'Vis wz. 35', wz33: 'Granat wz. 33', melee: 'Rifle butt', tank_gun: 'Tank gun', tank: 'Run over' };
+const TIPS = 'ww-tips';
 const GRENADES = new Set(['stielhandgranate', 'wz33']);
 const GRENADE = 'viewBox="0 0 16 24"><path d="M6 1h7l2 7-2 1-2-5H10v3H6z" fill="currentColor"/><rect x="1.5" y="8" width="12" height="15" rx="5" fill="currentColor"/>';
 const SIZE = 190, RANGE = 60; // minimap: css pixels across, metres from centre to edge
@@ -17,7 +18,7 @@ const text = (node, value) => { value = String(value); if (node.__t !== value) {
 export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function createHud(ctx, art) {
-  const now = () => performance.now() / 1000;
+  let time0 = 0; const now = () => time0; // stands still during a pause
   const weaponName = (id) => ctx.weapons?.DEFS?.[id]?.name || NAMES[id] || id;
   const isMe = (a) => !!a && (a === ctx.player || (a.id != null && a.id === ctx.player?.id));
   const isOwn = (a) => a?.side === ctx.side;
@@ -71,7 +72,7 @@ export function createHud(ctx, art) {
   function announce(message, { sub = '', tone = 'info', seconds = 4 } = {}) {
     text(noteText, message); text(noteSub, sub); note.dataset.tone = tone; note.style.opacity = 1; noteUntil = now() + seconds;
   }
-  function strike(kind) { hitLife = kind ? 0.34 : 0.2; hit.classList.toggle('kill', !!kind); }
+  function strike(kind, head) { hitLife = kind ? 0.34 : 0.2; hit.classList.toggle('kill', !!kind); hit.classList.toggle('head', !!head); }
   const nameOf = (a) => isMe(a) ? 'You' : a?.name || (a?.side === 'poland' ? 'Polish soldier' : a?.side === 'germany' ? 'German soldier' : 'Unknown');
   const playing = () => !root.hidden;
 
@@ -81,30 +82,31 @@ export function createHud(ctx, art) {
     seen.set(shooter, now());
     if (isMe(shooter)) { spread = Math.min(1, spread + 0.45); if (!GRENADES.has(weaponId)) stats.shots++; }
   });
-  on('weapon:hit', ({ shooter, target, killed, explosion }) => {
+  on('weapon:melee', () => learnt('melee'));
+  on('weapon:hit', ({ shooter, target, killed, explosion, headshot, melee }) => {
     if (!isMe(shooter) || !target || isMe(target) || target.side === 'civilian') return; // no hit mark for hurting a civilian
-    if (!explosion) stats.hits++;
+    if (!explosion && !melee) stats.hits++;
     seen.set(target, now());
-    if (killed || hitLife <= 0.2) strike(killed);
+    if (killed || hitLife <= 0.2) strike(killed, headshot);
   });
-  on('actor:damaged', ({ actor, amount, from }) => {
+  on('actor:damaged', ({ actor, amount, from, at: blast }) => {
     if (!isMe(actor)) return;
     {
       hurtFlash = Math.min(1, hurtFlash + 0.25 + (amount || 0) / 100);
-      const at = from?.position || (from?.isVector3 ? from : null);
+      const at = blast || from?.position || (from?.isVector3 ? from : null); // for an explosion, where it went off
       if (at) {
         const f = froms.reduce((a, b) => (b.life < a.life ? b : a));
         f.life = 1.4; f.at = at.clone ? at.clone() : { ...at };
       }
     }
   });
-  on('actor:killed', ({ actor, by, headshot }) => {
+  on('actor:killed', ({ actor, by, headshot, weaponId }) => {
     const mine = isMe(by) && !isMe(actor);
     const civilian = actor?.side === 'civilian';
     if (mine && !isOwn(actor) && !civilian) { stats.kills++; if (headshot) stats.headshots++; }
-    const weapon = lastWeapon.get(by);
+    const weapon = weaponId || lastWeapon.get(by);
     const who = (a) => el('span', isOwn(a) || isMe(a) ? 'own' : a?.side === 'civilian' ? '' : 'foe', nameOf(a));
-    const src = weapon && by && art.gun(weapon);
+    const src = ctx.weapons?.DEFS?.[weapon] && by && art.gun(weapon);
     const how = src ? Object.assign(el('img'), { src, alt: weaponName(weapon) }) : el('small', '', by ? (weapon ? weaponName(weapon) : 'killed') : 'died');
     const row = el('p', mine || isMe(actor) ? 'me' : '', ...(by ? [who(by), how, who(actor)] : [who(actor), how]), headshot ? el('small', '', 'Headshot') : null);
     row.until = now() + 6; feed.append(row);
@@ -177,7 +179,7 @@ export function createHud(ctx, art) {
     // Buildings solid, lower cover as a light tone.
     for (const b of ctx.map?.colliders || []) {
       const w = b.max.x - b.min.x, l = b.max.z - b.min.z, tall = b.max.y - b.min.y;
-      if (w > 90 || l > 90 || tall < 0.5) continue;
+      if (b.added || w > 90 || l > 90 || tall < 0.5) continue;
       d.fillStyle = tall > 2.2 ? MAP.ink : 'rgba(31,38,34,.45)';
       d.fillRect((b.min.x + half) * px, (b.min.z + half) * px, Math.max(4, w * px), Math.max(4, l * px));
     }
@@ -187,8 +189,10 @@ export function createHud(ctx, art) {
     const p = ctx.player?.position; if (!p) return;
     const count = ctx.map?.colliders?.length || 0;
     const spots = ctx.map?.colliders;
+    // Trucks and tanks that stop are obstacles too, but not worth drawing the whole map again.
+    if (base && base.spots === spots && count !== base.count && spots.filter((b) => !b.added).length === base.fixed) base.count = count;
     if (!base || base.map !== ctx.map || base.spots !== spots || (count !== base.count && baseTries < 6)) {
-      base = Object.assign(buildBase(), { map: ctx.map, spots, count }); baseTries++;
+      base = Object.assign(buildBase(), { map: ctx.map, spots, count, fixed: spots?.filter((b) => !b.added).length || 0 }); baseTries++;
     }
     const yaw = heading(), t = now(), mid = SIZE / 2;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -223,7 +227,7 @@ export function createHud(ctx, art) {
       g.globalAlpha = friend ? 1 : Math.min(1, (2.5 - age) * 1.5);
       g.fillStyle = friend ? MAP.own : MAP.enemy;
       // Friends are squares and enemies are diamonds, so colour is not the only cue.
-      g.save(); g.translate(x, y); if (!friend) g.rotate(Math.PI / 4); g.fillRect(-3.5, -3.5, 7, 7); g.restore();
+      g.save(); g.translate(x, y); if (!friend) g.rotate(Math.PI / 4); g.fillRect(-3.5, -3.5, 7, 7); if (a.missionRole === 'squad') { g.strokeStyle = MAP.ink; g.lineWidth = 1.5; g.strokeRect(-4.5, -4.5, 9, 9); } g.restore();
       g.globalAlpha = 1;
     }
     g.fillStyle = MAP.ink; g.strokeStyle = MAP.paper; g.lineWidth = 2;
@@ -245,11 +249,12 @@ export function createHud(ctx, art) {
   function liveGoals() {
     const list = ctx.missions?.current?.objectives, places = ctx.map?.objectives || [];
     if (!list?.length) return places;
-    const out = [];
+    const out = [], led = list.some((o) => !o.optional && o.id !== 'last-held' && o.active && !o.done && o.position);
     for (const o of list) {
       if (o.done || o.failed || o.active === false) continue;
+      if (led && o.id === 'last-held') continue; // one main marker at a time: where the fight is
       const spot = o.position ? o : places.find((q) => q.id === (o.placeId ?? o.id));
-      if (spot?.position) out.push({ id: o.id, name: zoneAt(spot.position)?.name || spot.name || o.name || '', position: spot.position });
+      if (spot?.position) out.push({ id: o.id, name: o.optional ? o.name || '' : zoneAt(spot.position)?.name || spot.name || o.name || '', position: spot.position, optional: o.optional });
     }
     return out;
   }
@@ -275,7 +280,13 @@ export function createHud(ctx, art) {
       const near = Math.hypot(x - W / 2, y - H / 2) < 90;
       m.style.opacity = ctx.weapons?.playerState?.scoped ? 0 : ctx.weapons?.playerState?.aiming && near ? 0.25 : near ? 0.6 : 1;
       const p = ctx.player?.position;
-      text(m.lastChild, `${o.name} ${p ? Math.round(Math.hypot(o.position.x - p.x, o.position.z - p.z)) + ' m' : ''}`.trim());
+      // While a place changes hands, its marker says so and shows how far it has gone.
+      const zone = o.optional ? null : zoneAt(o.position), done = zone?.progress || 0, shown = done > (m.busy ? 0.02 : 0.1);
+      m.busy = shown; const mine = shown && zone.owner === ctx.side, away = p ? Math.hypot(o.position.x - p.x, o.position.z - p.z) : 0;
+      m.classList.toggle('losing', mine); m.classList.toggle('side', !!o.optional);
+      m.firstChild.style.setProperty('--part', `${Math.round(done * 100)}%`); m.firstChild.classList.toggle('part', shown);
+      const word = mine ? TEXT.goal.losing : shown ? TEXT.goal.taking : zone && zone.owner === ctx.side && away < (zone.radius || 0) ? TEXT.goal.here : '';
+      text(m.lastChild, `${o.name}${word ? `: ${word}` : p ? ` ${Math.round(away)} m` : ''}`.trim());
     }
     for (const m of goals.children) m.hidden = !live.has(m);
   }
@@ -290,7 +301,7 @@ export function createHud(ctx, art) {
   }
 
   function drawArms() {
-    const s = ctx.weapons?.playerState;
+    const s = ctx.player?.vehicle?.hud || ctx.weapons?.playerState;
     arms.hidden = !s; hint.hidden = true;
     const loot = s && ctx.player?.alive ? s.pickup : null;
     take.hidden = !loot;
@@ -302,11 +313,12 @@ export function createHud(ctx, art) {
     if (s.id !== shownGun) { shownGun = s.id; text(gun, weaponName(s.id)); gunUntil = now() + 2; }
     gun.hidden = now() > gunUntil;
     text(ammo, (grenade ? s.grenades : s.ammo) ?? ''); text(reserve, grenade ? '' : s.reserve ?? '');
-    text(bombs, s.grenades ?? 0); bombRow.hidden = grenade; bombRow.classList.toggle('none', !s.grenades);
+    text(bombs, s.grenades ?? 0); bombRow.hidden = grenade || !!ctx.player?.vehicle; bombRow.classList.toggle('none', !s.grenades);
     const low = !grenade && s.ammo <= size * 0.25;
     ammo.classList.toggle('low', low);
     const message = !ctx.player?.alive || loot ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
-    hint.hidden = !message; text(hint, message);
+    const tip = message || loot ? '' : coach();
+    hint.hidden = !message && !tip; hint.classList.toggle('tip', !!tip); text(hint, message || tip);
     const cone = s.spread != null && ctx.camera
       ? (Math.tan(s.spread) / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (root.clientHeight / 2)
       : 5 + spread * 20 + (ctx.player?.moving ? 7 : 0);
@@ -315,6 +327,24 @@ export function createHud(ctx, art) {
     const [a, b, c, d] = cross.children;
     a.style.top = `${-open - 9}px`; b.style.top = `${open}px`; c.style.left = `${-open - 9}px`; d.style.left = `${open}px`;
   }
+
+  // In the first battle, one short tip at a time, each until it has been done or was up for long enough. Never again after that.
+  let known = {}; try { known = JSON.parse(localStorage.getItem(TIPS)) || {}; } catch { /* storage can be blocked */ }
+  const tips = TEXT.tips.filter(([id]) => !known[id]); let tipFor = 0, tipYaw = null, turned = 0;
+  function learnt(id) {
+    if (known[id]) return;
+    known[id] = 1; const i = tips.findIndex((t) => t[0] === id); if (i === 0) tipFor = -0.5; if (i >= 0) tips.splice(i, 1);
+    try { localStorage.setItem(TIPS, JSON.stringify(known)); } catch { /* fine */ }
+  }
+  function watchTips(dt) {
+    if (!tips.length || ctx.state !== 'playing' || !ctx.player?.alive || ctx.intro?.active) return;
+    const p = ctx.player, s = ctx.weapons?.playerState, id = tips[0][0]; tipFor += dt;
+    if (tipYaw !== null) turned += Math.abs(Math.atan2(Math.sin(p.yaw - tipYaw), Math.cos(p.yaw - tipYaw))); tipYaw = p.yaw;
+    if (id !== 'turn') turned = 0;
+    if (tipFor < 1.5) return; // long enough to read it even when it is being done already
+    if ((id === 'move' && p.moving) || (id === 'turn' && turned > 0.8) || (id === 'aim' && s?.aiming) || (id === 'fire' && ctx.input?.isDown?.('fire')) || (id === 'crouch' && p.crouching) || (id === 'sprint' && p.sprinting) || tipFor > 14) { learnt(id); turned = 0; }
+  }
+  const coach = () => (tips.length && tipFor > 0 && ctx.player?.alive ? tips[0][1] : '');
 
   // Points at the nearest live grenade that could hurt the player.
   function drawGrenade(yaw) {
@@ -362,12 +392,14 @@ export function createHud(ctx, art) {
 
   let mapTick = 0;
   function update(dt) {
+    if (ctx.state !== 'paused') time0 += dt;
     if (root.hidden) return;
+    watchTips(dt);
     const t = now(), p = ctx.player;
     stats.seconds += dt;
     spread = Math.max(0, spread - dt * 3.2);
     hitLife = Math.max(0, hitLife - dt); hit.style.opacity = Math.min(1, hitLife * 8);
-    const hp = Math.max(0, Math.min(100, p?.health ?? 100));
+    const hp = p?.vehicle ? p.vehicle.share * 100 : Math.max(0, Math.min(100, p?.health ?? 100)); // inside a tank, the state of the tank
     text(hpText, Math.ceil(hp)); hpFill.style.transform = `scaleX(${hp / 100})`; hpRow.classList.toggle('low', hp <= 35);
     hurtFlash = Math.max(0, hurtFlash - dt * 1.3);
     hurt.style.opacity = Math.min(1, Math.max(hurtFlash * 0.8, hp < 45 ? (45 - hp) / 45 : 0)).toFixed(3);

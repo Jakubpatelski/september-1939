@@ -14,19 +14,19 @@ const LOW_DETAIL = 26, SLOW_ANIM = 55; // metres from the camera
 const smooth = x => x * x * (3 - 2 * x);
 
 // A small blue arrow that floats over men on the player's own side.
-function friendMark() {
+function friendMark([r, g, b] = [45, 125, 235]) {
   const n = 64, d = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const u = Math.abs((x + 0.5) / n * 2 - 1), v = (y + 0.5) / n * 2 - 1, e = Math.min(0.62 - v, (v + 0.75 - u * 1.55) * 0.54), i = (y * n + x) * 4; // distance inside a triangle pointing down
     const fill = Math.min(1, Math.max(0, (e - 0.10) * 18)), a = Math.min(1, Math.max(0, e * 18));
-    d[i] = 245 + (45 - 245) * fill; d[i + 1] = 245 + (125 - 245) * fill; d[i + 2] = 240 + (235 - 240) * fill; d[i + 3] = 255 * a;
+    d[i] = 245 + (r - 245) * fill; d[i + 1] = 245 + (g - 245) * fill; d[i + 2] = 240 + (b - 240) * fill; d[i + 3] = 255 * a;
   }
   const t = new THREE.DataTexture(d, n, n); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   return new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, sizeAttenuation: false });
 }
 
 export function create(ctx) {
-  const markMat = friendMark();
+  const markMat = friendMark(), squadMat = friendMark([40, 165, 75]); // green over the player's own squad
   const body = makeMaterial(), gun = makeMaterial(), shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), live = new Set(), vehicles = new Set();
   let count = 0, clock = 0;
   const cam = new THREE.Vector3(), tmp = new THREE.Vector3(), wpos = new THREE.Vector3(), wq = new THREE.Quaternion();
@@ -82,6 +82,11 @@ export function create(ctx) {
       act(name = '') { if (name === act || (name && !ACTS.includes(name))) return api; from.set(cur); blend = 0; blendLen = 0.35; act = name; actT = 0; return api; },
       // Already lying: way 0 on the back, 1 on the face, 2 half on the side, 3 curled up. Always the same fall for the same r (0 to 1).
       lie(way = 0, r = 0.5) { api.play('die'); Object.assign(S, { dieT: 9, dieV: way, dieR: r, dieX: 0, dieZ: 0 }); blend = 1; fresh = true; return api; },
+      // Hit, but still standing: a push along (x, z) in the world that the springs of the pose then swing out.
+      flinch(x, z, k = 1) {
+        if (stance === 'die') return api; const l = Math.hypot(x, z) || 1, v = spring.v; object3D.getWorldQuaternion(wq).invert(); tmp.set(x / l, 0, z / l).applyQuaternion(wq);
+        v[F.srx] -= tmp.z * -3.4 * k; v[F.srz] -= tmp.x * 3.4 * k; v[F.sry] += (tmp.x || 0.3) * 2.6 * k; v[F.hrx] -= 2.6 * k; v[F.py] -= 0.7 * k; v[F.gy] -= 1.1 * k; v[F.grx] -= 2.4 * k; return api;
+      },
       hands(way) { wantHands = way; return api; }, // civilians only: down, chest, head or up
     };
 
@@ -95,7 +100,7 @@ export function create(ctx) {
       // follow the actor that ai attached: his weapon, and up or down towards his target
       const actor = object3D.userData.actor;
       if (actor) { if (actor.alive === false && stance !== 'die') api.play('die'); if (actor.weaponId && actor.weaponId !== wanted) { wanted = actor.weaponId; api.setWeapon(wanted); } const q = actor.target?.position; if (q && !manual) pitch = Math.max(-1, Math.min(1, Math.atan2(q.y - wpos.y, Math.hypot(q.x - wpos.x, q.z - wpos.z)))); }
-      mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : 2.04, 0);
+      mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.material = actor.missionRole === 'squad' ? squadMat : markMat; if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : 2.04, 0);
       const dist = cam.distanceTo(wpos), lo = dist > LOW_DETAIL * (ctx.settings?.quality === 'low' ? 0.5 : 1); meshes[0].visible = !lo; meshes[1].material = lo ? body : shadowOnly;
       S.t += dt; shotT += dt; if (stance === 'die') S.dieT += dt; if (reloadT >= 0) { reloadT += dt; if (reloadT > (RELOAD[api.weaponId] || 2.4)) reloadT = -1; }
       aimHold = Math.max(0, aimHold - dt); const want = stance !== 'die' && (forceAim || aimHold > 0) ? 1 : 0; aim += (want - aim) * (1 - Math.exp(-dt * (want ? 16 : 6))); if (aim < 0.002) aim = 0;

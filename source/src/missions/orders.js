@@ -93,8 +93,13 @@ export function createOrders(ctx, m) {
       m.say('Enemy officer', 'He is leading them. Stop him and their attack will weaken.', 'info');
       return add('officer', 'Optional: stop the enemy officer', 'Officer', man.position.clone(), { men: [man], seen: 0 });
     },
+    // A tank that is fighting: here only so that the player can find it. Knocking it out is its own reward.
+    take(at, tank, token) { return add('take', 'Optional: take the empty tank', 'Empty tank', tank.position, { men: [token] }); },
+    tank(at, self) { return add('tank', 'Optional: stop the tank with two grenades', 'Tank', self.position, { men: [self] }); },
     nest(place) {
-      const at = spot(place, 13, 24, 1, m.enemy); if (!at) return null;
+      let at = null;
+      for (let i = 0; i < 8 && !at; i++) { const p = spot(m.ahead || place, 13, 24, 1, m.enemy); if (p && m.hidden(p)) at = p; } // never where the player can see it appear
+      if (!at) return null;
       const men = m.nest(at); if (!men.length) return null;
       m.say('Machine-gun post', 'It covers the way forward. Go round it or use grenades.', 'warning');
       return add('nest', 'Optional: silence the machine gun', 'Machine gun', at, { men });
@@ -106,6 +111,7 @@ export function createOrders(ctx, m) {
     phone() { m.strike(); m.say('Artillery is on its way', 'Keep away from the enemy for a moment.', 'good'); },
     wounded(o) { m.join(o.position); m.say('He is back on his feet', 'Two more men have come up with him.', 'good'); },
     officer() { m.weaken(); m.say('Their officer is down', 'Part of their attack is falling apart.', 'good'); },
+    tank() {}, take() {},
     nest() { m.weaken(); m.say('The machine gun is silent', 'The way forward is open.', 'good'); },
   };
 
@@ -120,7 +126,7 @@ export function createOrders(ctx, m) {
   return {
     get list() { return list; },
     has: (kind) => list.some((o) => o.active && (!kind || o.kind === kind)),
-    give(kind, place) { if (list.some((o) => o.active && o.kind === kind)) return null; return KINDS[kind](place); },
+    give(kind, place, ...extra) { if (list.some((o) => o.active && o.kind === kind)) return null; return KINDS[kind](place, ...extra); },
     // One of these, but not the same as last time.
     pick(kinds, place) {
       const fresh = kinds.filter((k) => k !== last), pool = fresh.length ? fresh : kinds, kind = pool[Math.floor(Math.random() * pool.length)];

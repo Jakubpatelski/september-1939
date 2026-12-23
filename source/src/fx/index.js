@@ -11,9 +11,10 @@ export async function create(ctx) {
   const { THREE, events } = ctx;
   const audio = createAudio(ctx), visuals = createVisuals(ctx);
   const shouts = createShouts(ctx, audio);
-  const later = [], walkers = new Map(), rounds = new Map();
+  const later = [];
+  let walkers = new WeakMap(), rounds = new WeakMap();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
-  let now = 0, nextDistant = 2, nextBeat = 0, nextRicochet = 0, front = null;
+  let now = 0, nextDistant = 2, nextBeat = 0, nextRicochet = 0, nextTick = 0, front = null;
 
   // Runs on game time, so a pause holds it.
   const after = (seconds, fn) => later.push({ at: now + seconds, fn });
@@ -49,13 +50,18 @@ export async function create(ctx) {
     if (name) from(shooter, name);
   });
   events.on('weapon:whiz', ({ position }) => audio.play('whizz', position));
-  events.on('weapon:hit', ({ point, normal, material, target }) => {
+  events.on('weapon:hit', ({ point, normal, material, target, shooter, killed, headshot }) => {
+    // A sound without direction tells the player that the shot has landed, however far away.
+    if (target && isPlayer(shooter) && !isPlayer(target) && target.side !== 'civilian' && !target.armored && (killed || now >= nextTick)) {
+      nextTick = now + 0.07; if (headshot) audio.play('hit_head'); if (killed) audio.play('hit_kill'); else if (!headshot) audio.play('hit_tick');
+    }
     const surface = surfaceOf(material);
     visuals.impact(surface, point, normal, { decal: !target });
     audio.play(SOUNDS['impact_' + surface] ? 'impact_' + surface : 'impact_dirt', point);
     if ((surface === 'stone' || surface === 'metal') && now > nextRicochet && Math.random() < 0.3) { audio.play('ricochet', point); nextRicochet = now + 0.35; }
   });
 
+  events.on('weapon:melee', ({ shooter }) => from(shooter, 'throw'));
   events.on('weapon:ammo', () => audio.play('ammo_pickup'));
   events.on('weapon:pickup', () => audio.play('gun_pickup'));
 
@@ -88,7 +94,8 @@ export async function create(ctx) {
   audio.setVolume(ctx.settings?.volume ?? 0.8);
 
   // Footsteps come from how far each person has moved, so nobody has to send an event.
-  function walk(actor) {
+  function walk(actor, dt) {
+    if (actor.vehicle) return;
     const p = actor.position;
     let w = walkers.get(actor);
     if (!w) walkers.set(actor, (w = { x: p.x, y: p.y, z: p.z, travelled: 0, speed: 0 }));
@@ -99,8 +106,8 @@ export async function create(ctx) {
     const mine = isPlayer(actor);
     if (w.air && mine) step(actor, 1.3);
     w.air = false;
-    w.travelled += d; w.speed += (d - w.speed) * 0.2;
-    const running = w.speed > 0.085 || actor.sprinting;
+    w.travelled += d; w.speed += (d / Math.max(dt, 0.001) - w.speed) * 0.2;
+    const running = w.speed > 4.9 || actor.sprinting; // metres a second
     if (w.travelled < (running ? 1.25 : actor.crouching ? 0.75 : 0.95)) return;
     w.travelled = 0;
     if (!mine && audio.listener.distanceToSquared(p) > 900) return;
@@ -158,8 +165,8 @@ export async function create(ctx) {
       for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= now) later.splice(i, 1)[0].fn();
       if (ctx.state === 'playing') {
         if (!front) startAmbience();
-        if (ctx.player?.position) walk(ctx.player);
-        for (const s of ctx.ai?.actors || []) walk(s);
+        if (ctx.player?.position) walk(ctx.player, dt);
+        for (const s of ctx.ai?.actors || []) walk(s, dt);
         if (now > nextDistant) distantBattle();
         const hp = ctx.player?.alive ? ctx.player.health : 100;
         if (hp < 35 && now > nextBeat) { audio.play('heartbeat', undefined, { gain: 1.2 - hp / 50 }); nextBeat = now + 0.65 + hp / 90; }
@@ -173,7 +180,7 @@ export async function create(ctx) {
     },
 
     reset() {
-      later.length = 0; walkers.clear(); rounds.clear();
+      later.length = 0; walkers = new WeakMap(); rounds = new WeakMap(); nextTick = 0;
       front = null; plane = null; nextDistant = now + 2; nextBeat = nextRicochet = 0;
       shouts.reset(); audio.reset(); visuals.reset();
     },

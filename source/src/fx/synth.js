@@ -267,6 +267,23 @@ export function earRing() {
 }
 
 export const uiClick = (seed) => mechanism(seed, 0.12, [[0, 'clack', 1500, 1]], 0.4);
+// What the player hears when a shot lands: dry and short, so that it cuts through the battle.
+export function hitTick(seed) {
+  const r = rng(seed), out = make(0.09);
+  mix(out, decay(filter(noise(0.06, r), 'band', 2300, 1.1), 0.011), 2.2); mix(out, thump(0.08, 420, 210, 0.01, 0.014), 0.5);
+  return finish(out, 1.3, 0.7);
+}
+export function headTick(seed) { // the clink of a helmet
+  const r = rng(seed), out = make(0.32);
+  for (let i = 0; i < out.length; i++) { const t = i / SR; out[i] = (Math.sin(TAU * 2140 * t) + 0.6 * Math.sin(TAU * 3390 * t) + 0.35 * Math.sin(TAU * 5210 * t)) * Math.exp(-t / 0.055) * 0.5; }
+  mix(out, decay(filter(noise(0.05, r), 'band', 3200, 0.9), 0.008), 2);
+  return finish(out, 1.2, 0.7);
+}
+export function killThud(seed) {
+  const r = rng(seed), out = make(0.3);
+  mix(out, thump(0.26, 170, 66, 0.025, 0.07), 1.1); mix(out, decay(filter(noise(0.08, r), 'band', 1300, 0.8), 0.018), 1.5);
+  return finish(out, 1.4, 0.8);
+}
 export function objective() {
   // Two low drum strokes; reads as "ground taken" without a videogame jingle.
   const r = rng(77), out = make(1.3);

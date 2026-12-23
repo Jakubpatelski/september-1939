@@ -20,3 +20,4 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `paint` and `cloth` keep the colour they are given and take only the wear of a scan (`WORN`).
 - `life.js`: pollen, ash and birds. Set per battle by `motes` and `birds` in MOOD; `null` turns one off.
 - PLANTS kinds: grain, reed, dune (marram on sand), fern, bush.
+- `rough.js`: cheaper sky light for grass, leaves and dry ground. The ground and plants are drawn after solid things (renderOrder), so that hidden parts cost nothing.

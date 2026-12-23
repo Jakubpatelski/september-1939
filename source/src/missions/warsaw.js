@@ -3,6 +3,7 @@
 const PLACE = 'Ochota district, Warsaw';
 const DATE = '8 and 9 September 1939';
 
+const COMING = ['A tank is coming', 'Two grenades will stop it. Stay out of its sight.', 'warning'];
 const TANK = { good: 'It is burning in front of the barricade.', bad: 'A Polish field gun covers the street. Go on without it.' };
 
 export const WARSAW = {
@@ -54,22 +55,22 @@ export const WARSAW = {
   // line, flank and the rest are explained in mokra.js.
   waves: [
     { clock: '8 September, 17:00', title: 'First attack', text: 'Tanks are coming up Grójecka Street. Trucks are unloading infantry behind them.', lull: 16,
-      before: [[4, 'barrage', { seconds: 9 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']], [9, 'tank', { texts: TANK }]] },
+      before: [[4, 'barrage', { seconds: 9 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']], [9, 'tank', { texts: TANK }, COMING]] },
     { clock: '9 September, 07:30', title: 'Second attack', text: 'They are back with more infantry. Hold the barricade.',
       before: [[7, 'barrage', { seconds: 14, rate: 1.4 }, ['9 September, 07:00. Shelling', 'The guns are clearing a way for the next attack. Take cover.', 'warning']]] },
     { clock: '9 September, 07:45', title: 'Attack through the yards', text: 'They are working round through the tenements.', flank: 'left',
       before: [[7, 'bombers', { seconds: 16 }, ['Dive bombers over the city', 'Get off the street and into a house.', 'warning']]] },
     { clock: '9 September, 08:30', title: 'Attack on the crossing', text: 'They are over the first barricade and pushing up both sides of the street.', line: 0.5, fallback: 'The first barricade has been broken through.',
-      before: [[26, 'tank', { texts: TANK }]] },
+      before: [[26, 'tank', { texts: TANK }, COMING]] },
     { clock: '9 September, 09:30', title: 'The last German attack', text: 'Everything they have is coming. Hold on.', line: 0.5,
-      before: [[7, 'barrage', { seconds: 15, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [20, 'tank', { texts: TANK }]] },
+      before: [[7, 'barrage', { seconds: 15, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [20, 'tank', { texts: TANK }, COMING]] },
     { clock: '9 September, 16:20', title: 'Counterattack', goal: 'Counterattack: win back the barricade', text: 'Fresh companies are attacking along Opaczewska. Take the barricade back.', line: 0.5, retake: 1, lull: 26 },
   ],
   // Scenes that "hold out" can use.
   shelling: [
     [6, 'barrage', { seconds: 14, rate: 1.4 }, ['Shells are falling on Ochota', 'Get behind a wall or into a house.', 'warning']],
     [6, 'bombers', { seconds: 15 }, ['Dive bombers over the city', 'Get off the street and into a house.', 'warning']],
-    [6, 'tank', { texts: TANK }, ['A tank is coming', 'Two grenades will stop it.', 'warning']],
+    [6, 'tank', { texts: TANK }, COMING],
   ],
 
   reasons: {

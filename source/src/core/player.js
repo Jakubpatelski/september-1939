@@ -30,21 +30,22 @@ export function createPlayer(ctx) {
       return { origin: camera.getWorldPosition(new THREE.Vector3()), dir: camera.getWorldDirection(new THREE.Vector3()) };
     },
     takeDamage(amount, info = {}) {
-      if (!player.alive || ctx.state !== 'playing' || protect > 0 || !(amount > 0)) return;
+      if (!player.alive || player.vehicle || ctx.state !== 'playing' || protect > 0 || !(amount > 0)) return; // in a tank, the tank takes it
       const dealt = amount * (DAMAGE_SCALE[ctx.difficulty] ?? 0.75);
       player.health = Math.max(0, player.health - dealt);
       sinceHit = 0;
       player.shake(Math.min(0.5, dealt / 80));
-      events.emit('actor:damaged', { actor: player, amount: dealt, from: info.from, point: info.point });
+      events.emit('actor:damaged', { actor: player, amount: dealt, from: info.from, point: info.point, at: info.at });
       if (player.health <= 0) {
         player.alive = false;
         deadFor = 0;
         showViewModel(false);
-        events.emit('actor:killed', { actor: player, by: info.from, headshot: !!info.headshot });
+        events.emit('actor:killed', { actor: player, by: info.from, headshot: !!info.headshot, weaponId: info.weaponId });
       }
     },
 
     spawn(at) {
+      player.vehicle = null; player.board = false;
       const point = at || pickSpawn();
       player.position.copy(point);
       player.position.y = ctx.physics.supportAt(point.x, point.y + 0.5, point.z, player.radius, 0.5);
@@ -116,7 +117,7 @@ export function createPlayer(ctx) {
 
   function control(dt) {
     const { input } = ctx;
-    const aiming = !!ctx.weapons?.playerState?.aiming;
+    const aiming = player.vehicle ? input.isDown('aim') : !!ctx.weapons?.playerState?.aiming;
 
     const look = input.takeLook(dt);
     const s = 0.0021 * (ctx.settings.sensitivity || 1) * (camera.fov / BASE_FOV) * (ctx.weapons?.playerState?.lookScale ?? 1);
@@ -131,8 +132,16 @@ export function createPlayer(ctx) {
     recoil.yaw *= 1 - take;
     player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch));
 
+    if (player.vehicle) { // see missions/captured.js
+      player.vehicle.drive(dt);
+      sinceHit += dt; if (sinceHit > 6) player.health = Math.min(100, player.health + 18 * dt);
+      camera.fov = damp(camera.fov, player.vehicle && aiming ? 38 : BASE_FOV, 14, dt); bobAmount = lean = 0; smoothY = player.position.y;
+      return;
+    }
+
     if (input.wasPressed('crouch')) player.crouching = !player.crouching;
-    if (player.crouching && (input.wasPressed('jump') || input.wasPressed('sprint'))) player.crouching = false;
+    const rising = player.crouching && input.wasPressed('jump'); // the first press only stands up
+    if (rising || (player.crouching && input.wasPressed('sprint'))) player.crouching = false;
     const { x, y, z } = player.position;
     if (!player.crouching && player.height < STAND.height && ctx.physics.blocked(x, y, z, player.radius, STAND.height, 0.45)) player.crouching = true;
     player.height = player.crouching ? CROUCH.height : STAND.height;
@@ -149,7 +158,7 @@ export function createPlayer(ctx) {
     const grip = player.onGround ? 12 : 2;
     player.velocity.x = damp(player.velocity.x, tx, grip, dt);
     player.velocity.z = damp(player.velocity.z, tz, grip, dt);
-    if (player.onGround && input.wasPressed('jump')) { player.velocity.y = 5.6; player.onGround = false; }
+    if (player.onGround && !rising && input.wasPressed('jump')) { player.velocity.y = 5.6; player.onGround = false; }
 
     const fall = player.velocity.y;
     const wasAir = !player.onGround;
@@ -187,12 +196,13 @@ export function createPlayer(ctx) {
     const k = shake * shake;
     const n = (f, o) => Math.sin(time * f + o) * Math.sin(time * f * 0.63 + o * 2.1);
     camera.position.set(p.x + Math.cos(player.yaw) * bx, smoothY + eyeHeight + by - landDip, p.z - Math.sin(player.yaw) * bx);
+    if (player.vehicle) player.vehicle.camera(camera.position);
     euler.set(player.pitch + n(41, 0) * k * 0.05, player.yaw + n(37, 2) * k * 0.05,
       lean + n(33, 4) * k * 0.06 + (player.alive ? 0 : Math.min(1, deadFor * 2) * 0.9));
     camera.quaternion.setFromEuler(euler);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    player.eye.set(p.x, p.y + (player.alive ? eyeHeight : 0.3), p.z);
+    if (player.vehicle) player.eye.copy(camera.position); else player.eye.set(p.x, p.y + (player.alive ? eyeHeight : 0.3), p.z);
     object3D.position.copy(p);
     object3D.rotation.y = player.yaw;
   }

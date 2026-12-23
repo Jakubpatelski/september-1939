@@ -4,7 +4,7 @@ const KEYS = {
   KeyA: 'left', KeyD: 'right', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',
   ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch',
   KeyR: 'reload', Digit1: 'slot1', Digit2: 'slot2', KeyG: 'grenade',
-  KeyE: 'use', KeyF: 'fire', KeyQ: 'aimToggle', KeyP: 'pause', Escape: 'pause',
+  KeyE: 'use', KeyV: 'melee', KeyT: 'squad', KeyF: 'fire', KeyQ: 'aimToggle', KeyP: 'pause', Escape: 'pause',
 };
 const MOUSE = { 0: 'fire', 2: 'aim' };
 
@@ -38,7 +38,11 @@ export function createInput(ctx, canvas, { noLock = false } = {}) {
     if (!e.repeat) press(action);
   });
   addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) down.delete(a); });
-  addEventListener('blur', () => { down.clear(); edgeX = edgeY = 0; });
+  addEventListener('blur', () => {
+    down.clear(); edgeX = edgeY = 0;
+    // With a captured mouse, losing the capture pauses. Without one, pause once the window has really lost the focus.
+    setTimeout(() => { if (free && !locked && playing() && !document.hasFocus()) ctx.events.emit('game:pause'); }, 200);
+  });
 
   addEventListener('mousedown', (e) => {
     if (!playing()) return;
@@ -112,7 +116,7 @@ export function createInput(ctx, canvas, { noLock = false } = {}) {
     }
   });
 
-  ctx.events.on('player:respawn', () => { zoomed = false; });
+  ctx.events.on('player:respawn', () => { zoomed = false; look.x = look.y = 0; }); // the mouse may have moved while dead
 
   return {
     isDown: (a) => playing() && (down.has(a) || (a === 'aim' && zoomed)),

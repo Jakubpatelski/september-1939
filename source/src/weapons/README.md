@@ -17,3 +17,6 @@
 - Recoil settles back to the aim point between shots, minus whatever the player already pulled down.
 - Pickups (pickups.js): each dead soldier leaves his gun (white marker, E takes it) and an ammo pouch (gold marker, taken by walking over it, fits any gun, sometimes holds a grenade).
   `playerState.pickup` is {key, id, name, rounds} or null. Events: weapon:ammo {weaponId, rounds, grenades}, weapon:pickup {weaponId}.
+- Rifle butt (`melee` action, key V): `weapon:melee` {shooter} when it starts, `weapon:hit` with `melee: true` and weaponId 'melee' when it lands. Numbers in `MELEE` in player.js.
+- Aim snap: zooming in close beside an enemy turns the sights onto him (`SNAP` in player.js). Off with aim help, never with a telescopic sight; turning away stops it.
+- `takeDamage` info has `at` for explosions: where it went off. `actor:killed` carries `weaponId`.

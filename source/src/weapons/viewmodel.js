@@ -264,6 +264,12 @@ export function createViewModel(ctx, makeModel) {
     const sp = smooth(st.sprint);
     pos.x -= 0.05 * sp; pos.y -= 0.05 * sp; pos.z += 0.04 * sp;
     rot.x -= 0.28 * sp; rot.y += (type === 'pistol' ? 0.25 : 0.72) * sp; rot.z += 0.18 * sp;
+    // a blow: the gun swings round so that the butt goes forward, then comes back
+    if (st.melee != null) {
+      const back = kf(st.melee, [[0, 0], [0.1, 1], [0.2, 0]]), hit = kf(st.melee, [[0.08, 0], [0.27, 1], [0.42, 1], [1, 0]]);
+      pos.x += 0.03 * back - 0.1 * hit; pos.y += 0.05 * hit; pos.z += 0.07 * back - 0.2 * hit;
+      if (type === 'pistol') rot.x += 0.35 * back - 0.7 * hit; else { rot.y += 1.25 * hit - 0.15 * back; rot.z += 0.35 * hit; rot.x += 0.3 * hit; }
+    }
     // put away / bring up
     const lo = smooth(st.lower);
     pos.y -= 0.34 * lo; rot.x -= 0.75 * lo; rot.z += 0.2 * lo;

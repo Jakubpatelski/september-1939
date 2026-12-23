@@ -2,6 +2,7 @@
 // far ones as pictures of the same trees that turn towards the camera.
 import * as THREE from 'three';
 import { rng } from '../map/util.js';
+import { roughLight } from './rough.js';
 
 // cells: which twig cards in the sheet. crown: where the branches start, as a share of the height. reach: branch length at the widest.
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
@@ -80,7 +81,7 @@ const WIND = `float gust = sin(uTime * .7 + at.x * .06 + at.z * .05) * .6 + sin(
 
 function patch(mat, U, part) {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); if (part === 'leaf') roughLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uNear; uniform vec3 uEye; varying float vAway;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 at = instanceMatrix[3].xyz; vAway = distance(at.xz, uEye.xz); ${WIND}
@@ -107,7 +108,7 @@ const PLACE = 'vec4 mvPosition = viewMatrix * vec4(at + transformed, 1.); gl_Pos
 function farMaterial(sheet, U) {
   const m = new THREE.MeshStandardMaterial({ map: sheet, alphaTest: 0.42, roughness: 1, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); roughLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell, aFlip; attribute vec2 aBox; uniform vec3 uEye; varying float vAway; varying vec2 vSpot; varying vec3 vSide;')
       .replace('#include <uv_vertex>', ATLAS).replace('#include <begin_vertex>', `${TURN} vAway = distance(at.xz, uEye.xz); vSpot = vec2(uv.x * 2. - 1., uv.y * 2. - 1.); vSide = normalize(mat3(viewMatrix) * side);`)
       .replace('#include <project_vertex>', PLACE).replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(at + transformed, 1.);');

@@ -90,7 +90,7 @@ function build(ctx) {
     plan: { buildings: BUILDINGS.map((b) => ({ id: b.id, rect: b.r })), roads: ROADS, trenches: TRENCHES.map((t) => t.r), railwayZ: EMBANKMENT?.z, water: STREAM, trees: trees.map((t) => [t.x, t.z]) },
     // For things that arrive later, such as tanks. Returns a function that takes the obstacle away again.
     addObstacle(box, material = 'metal') {
-      box.material = material; colliders.push(box); nav.patch(box, true); ctx.physics?.refresh?.();
+      box.material = material; box.added = true; colliders.push(box); nav.patch(box, true); ctx.physics?.refresh?.();
       return () => { const i = colliders.indexOf(box); if (i >= 0) { colliders.splice(i, 1); nav.patch(box, false); ctx.physics?.refresh?.(); } };
     },
     update(dt) {
@@ -147,7 +147,7 @@ function groundMesh(THREE, terrain, tex, gfx) {
         c *= mix(1., .32, w.b) * (.72 + .75 * big);
         diffuseColor.rgb *= c;`);
   };
-  const mesh = new THREE.Mesh(terrain.geometry(THREE), m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = 'map-ground'; return mesh;
+  const mesh = new THREE.Mesh(terrain.geometry(THREE), m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = 'map-ground'; mesh.renderOrder = 0.5; return mesh; // after everything that stands on it, so that hidden ground costs nothing
 }
 
 function sandbags(THREE, list, tex, gfx) {

@@ -96,6 +96,7 @@ export const CSS = FONT_CSS + units(`
 .ui-cross i:nth-child(3),.ui-cross i:nth-child(4){height:2px;width:9px;top:-1px}
 .ui-hit{left:50%;top:50%;width:44px;height:44px;margin:-22px;opacity:0;overflow:visible}
 .ui-hit path{stroke:#fff;stroke-width:2.6;fill:none;filter:drop-shadow(0 0 1px #000)}
+.ui-hit.head path{stroke:#ffd76a;stroke-width:3.4}
 .ui-hit.kill path{stroke:#ff6a5c;stroke-width:4.5}
 .ui-hurt{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(120,14,8,.8) 115%)}
 .ui-from{left:50%;top:50%;width:0;height:0;opacity:0}
@@ -135,6 +136,9 @@ export const CSS = FONT_CSS + units(`
 .ui-goal{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
 .ui-goal i{position:absolute;left:-.9u;top:-.9u;width:1.8u;height:1.8u;background:var(--card);border:.4u solid var(--own);border-radius:50%}
 .ui-goal span{position:absolute;left:0;top:0;transform:translate(-50%,1.6u);white-space:nowrap;background:var(--card);font-weight:600;font-size:max(1.5u,12.5px);line-height:1;padding:.4u .8u}
+.ui-goal i.part{background:conic-gradient(var(--own) var(--part),var(--card) 0)}
+.ui-goal.losing i{border-color:var(--enemy)} .ui-goal.losing i.part{background:conic-gradient(var(--enemy) var(--part),var(--card) 0);transform:scale(1.35)} .ui-goal.losing span{background:var(--enemy);color:#fff}
+.ui-goal.side i{border-radius:0;transform:scale(.75) rotate(45deg)} .ui-goal.side span{transform:translate(-50%,calc(-100% - 1.6u))} .ui-hint.tip{background:var(--card);color:var(--ink)}
 .ui-dead{inset:0;display:grid;place-content:center;justify-items:center;text-align:center;background:rgba(31,38,34,.5)}
 .ui-dead h2{font-size:5.4u;line-height:1;background:var(--card);padding:1.6u 2.6u 1.4u} .ui-dead p{background:var(--card);width:100%;padding:0 2u .8u} .ui-dead p:empty{display:none}
 

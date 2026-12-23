@@ -30,7 +30,8 @@ export function create(ctx) {
   const save = createSave();
   const orders = createOrders(ctx, {
     get side() { return m.side; }, get enemy() { return other(m.side); },
-    say, leader, nest, strike, join, weaken,
+    say, leader, nest, strike, join, weaken, hidden,
+    get ahead() { return (m.zones[m.front] || m.zones.at(-1)).position; },
   });
 
   // ---------- setup ----------
@@ -72,7 +73,7 @@ export function create(ctx) {
       tickets: from?.tickets ?? cfg.tickets,
       ended: false,
       objectives: [],
-      wave: -1, waveSpawned: 0, waveKilled: 0, lull: 0, retake: false, fallback: null,
+      fleeing: [], squad: { men: [], hold: false, wait: 3, told: false }, wave: -1, waveSpawned: 0, waveKilled: 0, truckLoss: 0, lull: 0, retake: false, fallback: null,
       reserve: defend ? 0 : cfg.reserve,
       counter: null,
       civilians: { all: from?.civilians?.all || 0, you: from?.civilians?.you || 0 },
@@ -111,6 +112,7 @@ export function create(ctx) {
     else say(endless ? `Hold out: ${battle.name}` : b.title, endless ? 'The attacks do not stop. Hold for as long as you can.' : `${b.place}. ${b.date}.`, 'info');
     scripted.light();
     if (!from) prelude(defend ? m.waves[0].before : battle.opening);
+    else if (defend) prelude(m.waves[from.step].before, C.RESUME_LULL / C.LULL); // the same scenes, in the shorter pause
     if (from) ctx.player?.spawn?.();
     else if (battle.startForward) { const p = ctx.map?.scene?.start?.[side]; ctx.player?.spawn?.(p && onGround(...p)); } // now that the zones exist, this picks a point near the front
     m.objectives.forEach(emitObjective);
@@ -152,8 +154,11 @@ export function create(ctx) {
   // ---------- messages ----------
 
   // Scripted scenes: a list of [seconds from now, kind, options, message?].
-  function prelude(list) {
-    for (const [delay, kind, options, message] of list || []) scripted.add(delay, kind, options, message && (() => say(...message)));
+  function prelude(list, pace = 1) {
+    const onCrew = (spots) => { for (const p of spots) { const a = m && spawnOne('germany', onGround(p.x, p.z), 'crew', 'p08'); if (a) sendBack(a); } };
+    const onEmpty = (tank, token) => { if (m?.side === 'poland') orders.give('take', tank.position, tank, token); };
+    const onSpawn = (self) => { if (m?.defend) orders.give('tank', self.position, self); };
+    for (const [delay, kind, options, message] of list || []) scripted.add(delay * pace, kind, kind === 'tank' ? { ...options, onSpawn, onCrew, onEmpty } : options, message && (() => say(...message)));
   }
 
   function say(title, text, tone) { ctx.events.emit('mission:message', { title, text, tone }); }
@@ -215,7 +220,7 @@ export function create(ctx) {
     if (m.ended) return;
     m.ended = true;
     orders.clear();
-    if (won) save.setStep(m.battle.id, m.side, m.difficulty, null);
+    if (won) { save.setStep(m.battle.id, m.side, m.difficulty, null); save.setWon(m.battle.id, m.side); }
     const retry = !won && key !== 'civilians' && m.checkpoint ? { checkpoint: { label: m.checkpoint.label } } : {};
     ctx.events.emit('game:end', { won, cause: key, reason: m.endless && key !== 'civilians' ? heldOut() : m.battle.reasons[key], ...retry, history: m.battle.history, ...(ctx.map?.civilians ? { civilians: m.civilians } : {}), ...(won ? onward() : {}) });
   }
@@ -265,6 +270,9 @@ export function create(ctx) {
     return pool[Math.floor(Math.random() * pool.length)].clone();
   }
 
+  // Far enough from the player for an enemy to appear, and out of their sight.
+  function hidden(p) { return !ctx.player?.position || (p.distanceTo(ctx.player.position) > C.SAFE_SPAWN_DISTANCE && !inSight(p)); }
+
   // Can the player see a man standing there? Checked at the head, the chest and the knees, whichever way they look.
   function inSight(p) {
     const eye = ctx.player.position.clone(); eye.y += 1.65;
@@ -283,6 +291,7 @@ export function create(ctx) {
     const booked = here.reduce((n, t) => n + t.seats, 0); if (m.defend && booked >= left) return;
     const lost = (men, byPlayer) => {
       if (m.defend && m.lull <= 0) { const n = Math.min(men, m.cfg.waves[m.wave].size - m.waveSpawned); m.waveSpawned += n; m.waveKilled += n; }
+      else if (m.defend) m.truckLoss += men; // they were meant for the next attack
       say(byPlayer ? 'You destroyed a truck' : 'A truck has been hit', m.defend ? (men ? 'Its men did not get out.' : 'It had already unloaded.') : 'Reinforcements will have to take another street.', m.defend ? 'good' : 'warning');
     };
     scripted.now('truck', { road: free[Math.floor(Math.random() * free.length)], near: m.front > 0, seats: Math.min(6, m.defend ? left - booked : 5), onLost: lost });
@@ -302,12 +311,14 @@ export function create(ctx) {
 
   // Starting defenders are already in cover around their zone.
   function garrison(side, zone, count) {
+    const enemy = side !== m.side && m.clock > 1; // in the middle of the battle nobody appears in front of the player
     const cover = (ctx.map?.coverPoints || [])
       .filter((p) => Math.hypot(p.x - zone.position.x, p.z - zone.position.z) < zone.radius * 2)
+      .filter((p) => !enemy || hidden(p))
       .sort(() => Math.random() - 0.5);
     for (let i = 0; i < count; i++) {
       const p = cover[i];
-      spawnOne(side, p ? p.clone() : inZone(zone, 0.8));
+      spawnOne(side, p ? p.clone() : enemy ? spawnPoint(side) : inZone(zone, 0.8));
     }
   }
 
@@ -333,7 +344,44 @@ export function create(ctx) {
     if (!m.defend) { m.reserve = Math.max(0, m.reserve - 5); m.timeLeft += 20; return; }
     const w = m.cfg.waves[m.wave], n = Math.min(Math.round(w.size * 0.2), w.size - m.waveSpawned);
     m.waveSpawned += n; m.waveKilled += n;
+    if (!m.retake) m.waveKilled += rout(3); // some of those already here lose heart
   }
+
+  // Beaten Germans run back to where they came from and are gone once nobody sees them. Returns how many.
+  function rout(most = Infinity) {
+    const men = m.units.germany.filter((a) => a.alive).sort(() => Math.random() - 0.5).slice(0, most);
+    men.forEach(sendBack);
+    return men.length;
+  }
+  function sendBack(a) {
+    const back = ctx.map?.spawns?.germany || [];
+    a.missionRole = 'retreat'; m.fleeing.push({ a, t: 0 }); m.units.germany = m.units.germany.filter((b) => b !== a);
+    ctx.ai?.setOrder?.(a, { type: 'retreat', position: back.length ? back[Math.floor(Math.random() * back.length)].clone() : onGround(a.position.x, 85) });
+  }
+  function updateFleeing(dt) {
+    m.fleeing = m.fleeing.filter((f) => {
+      if (!f.a.alive) return false;
+      f.t += dt; if ((f.look = (f.look ?? 3) - dt) > 0) return true;
+      f.look = 0.5; if (inSight(f.a.position) && f.t < 40) return true;
+      ctx.ai?.remove?.(f.a); return false;
+    });
+  }
+
+  // The player's own few men. They keep near the player, or stay where they were told to. The nearest man replaces a fallen one.
+  function updateSquad(dt) {
+    const q = m.squad, p = ctx.player, before = q.men.length;
+    q.men = q.men.filter((a) => a.alive); if (q.men.length < before) q.wait = Math.max(q.wait, C.SQUAD_WAIT);
+    if (ctx.input?.wasPressed?.('squad') && q.men.length) {
+      q.hold = !q.hold; q.men.forEach(command);
+      say(q.hold ? 'Squad: hold here' : 'Squad: follow me', 'Press T to change it.', 'info');
+    }
+    if ((q.wait -= dt) > 0 || q.men.length >= C.SQUAD || !p?.alive) return;
+    q.wait = 1;
+    const near = m.units[m.side].filter((a) => a.alive && a.missionRole === 'line' && a.position.distanceTo(p.position) < 85).sort((a, b) => a.position.distanceTo(p.position) - b.position.distanceTo(p.position));
+    for (const a of near.slice(0, q.told ? 1 : C.SQUAD - q.men.length)) { a.missionRole = 'squad'; a.missionOrder = null; q.men.push(a); command(a); }
+    if (!q.told && q.men.length) { q.told = true; say('Your squad', `${q.men.length === 1 ? 'One man follows' : `${q.men.length} men follow`} you. Press T to make them hold a place.`, 'info'); }
+  }
+  function command(a) { ctx.ai?.setOrder?.(a, m.squad.hold ? { type: 'defend', position: ctx.player.position.clone(), radius: 6 } : { type: 'follow', position: ctx.player.position }); }
 
   function inZone(zone, share) {
     const angle = Math.random() * Math.PI * 2;
@@ -343,7 +391,7 @@ export function create(ctx) {
 
   // Decide where a soldier belongs, and only send an order when that changes.
   function order(actor) {
-    if (actor.missionRole === 'nest') return; // these stay at their gun
+    if (['nest', 'retreat', 'squad', 'crew'].includes(actor.missionRole)) return; // these stay at their gun
     const last = m.zones.length - 1;
     let type, index;
     if (actor.side === 'germany') {
@@ -411,7 +459,7 @@ export function create(ctx) {
     if (m.defend) {
       say(`Lost: ${zone.name}`, `Fall back to: ${m.zones[m.front].name}.`, 'bad');
     } else {
-      const first = !find(`take-${zone.id}`).done;
+      const first = !zone.relieved; zone.relieved = true; // fresh men and time come once for each place
       complete(find(`take-${zone.id}`));
       if (first) { m.timeLeft = Math.min(m.timeLeft, 90) + m.cfg.time; m.tickets += m.cfg.relief; }
       m.reserve = m.cfg.reserve;
@@ -478,6 +526,8 @@ export function create(ctx) {
     m.waveSpawned = 0;
     m.waveKilled = 0;
     m.lull = 0;
+    if (!m.waves[m.wave].retake) m.waveSpawned = m.waveKilled = Math.min(m.truckLoss, Math.max(0, m.cfg.waves[m.wave].size - 3));
+    m.truckLoss = 0;
     m.nextOrder = 14;
     const w = m.waves[m.wave], side = w.flank ? ` They are coming round on the ${w.flank}.` : '';
     m.retake = !!w.retake && m.front > 0;
@@ -505,6 +555,7 @@ export function create(ctx) {
     const n = m.wave + 1, relief = typeof m.cfg.relief === 'function' ? m.cfg.relief(m.wave) : m.cfg.relief;
     if (m.endless) { m.cfg.allies = C.ENDLESS.allies(n); plan(n); m.objectives.splice(n, 0, goalOf(m.waves[n], n)); emitObjective(m.objectives[n]); }
     const next = m.waves[n], moved = setLine(n);
+    if (!moved && m.front <= m.floor) rout(); // whoever is left gives up, unless they still hold ground here
     m.tickets += relief;
     m.lull = (next.lull || C.LULL) + (moved ? 8 : 0);
     m.timeLeft = m.lull;
@@ -551,7 +602,7 @@ export function create(ctx) {
       const hold = find(`hold-${c.zone.id}`);
       setProgress(hold, 1 - c.left / c.time);
       // The village is only secure once nobody is still contesting it.
-      if (c.left <= 0 && !c.zone.contested) {
+      if (c.left <= 0 && !c.zone.contested && !c.zone.progress) {
         m.counter = null;
         complete(hold);
         phase('stopped', c.zone);
@@ -596,7 +647,7 @@ export function create(ctx) {
       m.dead.add(actor);
     }
     const side = isPlayer ? m.side : actor.side;
-    if (side !== m.side) { if (m.defend) m.waveKilled++; return; }
+    if (side !== m.side) { if (m.defend && !['retreat', 'crew'].includes(actor.missionRole)) m.waveKilled++; return; } // those who ran are already counted
     m.tickets = Math.max(0, m.tickets - 1);
     if (m.tickets === 10) { say('Reserves are low', 'Ten reinforcements left.', 'warning'); phase('reserves'); }
     if (m.tickets === 0) end(false, m.defend ? 'polandSpent' : 'germanySpent');
@@ -619,6 +670,8 @@ export function create(ctx) {
       orders.update(dt);
       if (m.defend) updateDefend(dt); else updateInvade(dt);
       if (m.ended) return;
+      if (m.fleeing.length) updateFleeing(dt);
+      updateSquad(dt);
       if ((m.orderTimer -= dt) <= 0) {
         m.orderTimer = 2;
         for (const s of ['poland', 'germany']) m.units[s] = m.units[s].filter((a) => a.alive);
@@ -636,6 +689,7 @@ export function create(ctx) {
     record: (id, difficulty) => { const r = save.record(id, difficulty); return r && { ...r, text: `${clock(r.seconds)}, ${attacks(r.attacks)}` }; },
     // A battle that was left or lost half-way: { label }, or null. resume() makes the next game:start begin there.
     saved: (id, side, difficulty) => save.step(id, side, difficulty),
+    won: (id, side) => save.won(id, side),
     resume(id, side, difficulty) { mode = 'battle'; again = save.step(id, side, difficulty); return !!again; },
 
     briefingsFor: (id) => battleOf(id).briefings,

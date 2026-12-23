@@ -1,6 +1,6 @@
 // Computer-controlled soldiers for both sides.
 //   ai.spawn(side, position, { weaponId, order, health, grenades, yaw }) -> Actor
-//   ai.setOrder(actor, { type: 'attack' | 'defend' | 'follow', position, radius? })   follow keeps near the player
+//   ai.setOrder(actor, { type: 'attack' | 'defend' | 'follow' | 'retreat', position, radius? })   follow keeps near the player, retreat runs without fighting
 //   ai.actors, ai.clear(), ai.count(side)
 // Without an order, Poland defends and Germany attacks the nearest objective still in play.
 import { ATTACK_RADIUS, CORPSES, HANDLING, SIDES, SKILL, dist2D } from './config.js';
@@ -91,6 +91,7 @@ export function create(ctx) {
   function remove(s) {
     world.release(s);
     s.object3D?.parent?.remove(s.object3D);
+    s.object3D?.userData.model?.dispose?.(); // frees the texture of his bones
     const i = actors.indexOf(s);
     if (i >= 0) actors.splice(i, 1);
   }
@@ -138,7 +139,7 @@ export function create(ctx) {
   ctx.events?.on('weapon:fired', brain.hearShot);
 
   return {
-    actors, spawn, setOrder, clear, update, reset: clear,
+    actors, spawn, setOrder, remove, clear, update, reset: clear,
     count: side => actors.reduce((n, a) => n + (a.alive && a.side === side ? 1 : 0), 0),
   };
 }

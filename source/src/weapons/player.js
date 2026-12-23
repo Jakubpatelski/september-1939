@@ -2,6 +2,8 @@
 import { DEFS, KITS } from './defs.js';
 
 const LOWER = 0.22, BOLT_DELAY = 0.12, PIN = 0.45, THROW = 0.5, RELEASE = 0.12;
+const MELEE = { time: 0.62, lands: 0.16, reach: 2.2, damage: 150 }; // a blow with the rifle butt
+const SNAP = { time: 0.16, cone: 0.075, reach: 90 }; // zooming in turns onto an enemy this close to the sights (radians, metres)
 const STEADY = 0.6; // how far into the aim the gun is on target
 const move = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
@@ -17,8 +19,9 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   let raise = 0, swapTo = null, cooldown = 0, boltT = null, boltDone = true;
   let reload = null, ads = 0, sprint = 0, bloom = 0, buffered = 0, nade = null, sinceShot = 9;
   let backPitch = 0, backYaw = 0, duePitch = 0, dueYaw = 0, lastPitch = null, lastYaw = 0;
-  let helpIn = 0;
-  let ready = false, autoReload = false;
+  let helpIn = 0, ownYaw = 0, ownPitch = 0;
+  let ready = false, autoReload = false, melee = null, snap = null, wasAiming = false;
+  ctx.events.on('game:resume', () => { if (nade && !nade.thrown) nade.again = true; });
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
 
   const gun = () => slots[slot];
@@ -30,7 +33,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     const k = KITS[side].find((x) => x.id === kit) || KITS[side][0];
     slots = { primary: fresh(k.weapons[0]), secondary: fresh(k.weapons[1]) };
     state.grenadeId = k.weapons[2]; state.grenades = DEFS[k.weapons[2]].count;
-    slot = 'primary'; swapTo = null; reload = null; nade = null; boltT = null; boltDone = true;
+    slot = 'primary'; swapTo = null; reload = null; nade = null; melee = snap = null; boltT = null; boltDone = true;
     cooldown = ads = sprint = bloom = buffered = 0; sinceShot = 9;
     backPitch = backYaw = duePitch = dueYaw = 0; lastPitch = null; state.lookScale = 1;
     raise = 1; ready = true;
@@ -50,7 +53,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   // ---- reload, as a list of timed steps
   function startReload() {
     const g = gun(), d = def();
-    if (reload || nade || swapTo || g.ammo >= d.mag || g.reserve <= 0 || (d.bolt && !boltDone)) return;
+    if (reload || nade || melee || swapTo || g.ammo >= d.mag || g.reserve <= 0 || (d.bolt && !boltDone)) return;
     const need = Math.min(d.mag - g.ammo, g.reserve), empty = g.ammo === 0, steps = [];
     const take = (n) => { n = Math.min(n, g.reserve, d.mag - g.ammo); g.ammo += n; g.reserve -= n; };
     const say = (stage) => emit('weapon:reload', { shooter: ctx.player, weaponId: g.id, stage });
@@ -85,7 +88,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   }
 
   function switchTo(s) {
-    if (nade || swapTo || s === slot || !slots[s]) return;
+    if (nade || melee || swapTo || s === slot || !slots[s]) return;
     reload = null; swapTo = s;
   }
 
@@ -127,7 +130,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     duePitch -= upNow; dueYaw -= sideNow;
     if (lastPitch !== null) {
       const own = p.pitch - lastPitch - upNow, turn = Math.atan2(Math.sin(p.yaw - lastYaw), Math.cos(p.yaw - lastYaw)) - sideNow;
-      backPitch = settle(backPitch, own); backYaw = settle(backYaw, turn);
+      backPitch = settle(backPitch, own); backYaw = settle(backYaw, turn); ownPitch = own; ownYaw = turn;
     }
     lastPitch = p.pitch; lastYaw = p.yaw;
   }
@@ -162,6 +165,56 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     state.lookScale = scale;
   }
 
+  // Zooming in close beside an enemy brings the sights onto him, quickly but not at once. Turning away calls it off.
+  function startSnap() {
+    snap = null;
+    if (!helping() || def().scope) return;
+    const aim = ctx.player.getAim?.(); if (!aim) return;
+    const near = ballistics.nearest(side, aim.origin, aim.dir, SNAP.reach, (t) => t * SNAP.cone);
+    if (near) snap = { actor: near.actor, lift: near.point.y - near.actor.position.y, left: SNAP.time, away: 0 };
+  }
+  const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  function tickSnap(dt) {
+    if (!snap) return;
+    const p = ctx.player, a = snap.actor;
+    if (!a.alive || !state.aiming || snap.left <= 0 || sinceShot < 0.1) { snap = null; return; }
+    const eye = p.getAim().origin, x = a.position.x - eye.x, y = a.position.y + snap.lift - eye.y, z = a.position.z - eye.z;
+    const dy = turnTo(p.yaw, Math.atan2(-x, -z)), dp = Math.atan2(y, Math.hypot(x, z)) - p.pitch;
+    if (ownYaw * dy + ownPitch * dp < 0 && (snap.away += Math.hypot(ownYaw, ownPitch)) > 0.03) { snap = null; return; }
+    const k = Math.min(1, dt / snap.left); snap.left -= dt;
+    p.yaw += dy * k; p.pitch += dp * k;
+    lastYaw = p.yaw; lastPitch = p.pitch; // not the player's own turning
+  }
+
+  // ---- a blow at arm's length
+  function tickMelee(dt) {
+    if (!melee) {
+      if (!ctx.input.wasPressed('melee') || nade || swapTo) return;
+      reload = null; snap = null; melee = { t: 0, done: false };
+      emit('weapon:melee', { shooter: ctx.player });
+    }
+    melee.t += dt;
+    if (!melee.done && melee.t >= MELEE.lands) { melee.done = true; strike(); }
+    if (melee.t >= MELEE.time) melee = null;
+  }
+  function strike() {
+    const p = ctx.player, { origin, dir } = p.getAim(), flat = Math.hypot(dir.x, dir.z) || 1;
+    let best = null, nearest = MELEE.reach;
+    for (const a of ctx.ai?.actors || []) {
+      if (!a.alive || a.side === p.side || a.armored) continue;
+      const x = a.position.x - p.position.x, z = a.position.z - p.position.z, d = Math.hypot(x, z);
+      if (d > nearest || Math.abs(a.position.y - p.position.y) > 1.3) continue;
+      if (d > 0.6 && (x * dir.x + z * dir.z) / (d * flat) < 0.6) continue; // in front, about 50 degrees either way
+      const at = a.position.clone().setY(a.position.y + (a.crouching ? 0.7 : 1.3)), way = at.clone().sub(origin), len = way.length();
+      if (ballistics.wall(origin, way.divideScalar(len), len - 0.2)) continue;
+      best = { a, at, way }; nearest = d;
+    }
+    if (!best) return;
+    best.a.takeDamage(MELEE.damage, { from: p, point: best.at, headshot: false, weaponId: 'melee' });
+    emit('weapon:hit', { point: best.at, normal: best.way.negate(), material: 'flesh', target: best.a, shooter: p, weaponId: 'melee', headshot: false, killed: !best.a.alive, distance: nearest, melee: true });
+    p.shake?.(0.12);
+  }
+
   // ---- grenades
   function release() {
     const p = ctx.player, aim = p.getAim ? p.getAim() : { origin: ctx.camera.getWorldPosition(new THREE.Vector3()), dir: ctx.camera.getWorldDirection(new THREE.Vector3()) };
@@ -177,13 +230,15 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   function tickGrenade(dt) {
     const { input } = ctx;
     if (!nade) {
-      if (input.wasPressed('grenade') && state.grenades > 0 && !swapTo) {
+      if (input.wasPressed('grenade') && state.grenades > 0 && !swapTo && !melee) {
         reload = null; state.grenades--;
         nade = { phase: 'pin', t: 0, fuse: DEFS[state.grenadeId].fuse, thrown: false };
         view.showGrenade(state.grenadeId);
       }
       return;
     }
+    // After a pause the key is no longer held. Wait until it is pressed again, instead of throwing at once.
+    if (nade.again && !nade.thrown) { if (input.wasPressed('grenade')) nade.again = false; else return; }
     nade.t += dt;
     if (nade.phase === 'pin' && nade.t >= PIN) { nade.phase = 'hold'; nade.t = 0; emit('grenade:pin', { shooter: ctx.player, weaponId: state.grenadeId }); }
     if (nade.phase !== 'pin' && !nade.thrown) nade.fuse -= dt;
@@ -224,6 +279,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   function tickPickups() {
     const p = ctx.player; state.prompt = null; state.pickup = null;
     takePacks();
+    if (p.board && !nade && !swapTo) { state.prompt = 'Get into the tank'; return; }
     let best = null, score = Infinity;
     for (let i = pickups.guns.length - 1; i >= 0; i--) {
       const d = pickups.guns[i];
@@ -239,7 +295,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
       const k = l - (l > 0.1 ? (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / l : 1);
       if (k < score) { score = k; best = d; }
     }
-    if (!best || nade || swapTo) return;
+    if (!best || nade || melee || swapTo) return;
     const { id, ammo, reserve } = best;
     state.prompt = `Pick up ${DEFS[id].name}`;
     state.pickup = { key: 'E', id, name: DEFS[id].name, rounds: ammo + reserve };
@@ -255,13 +311,13 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
   function update(dt) {
     if (!ready) setup();
     const p = ctx.player, { input } = ctx;
-    const active = !!p?.alive && ctx.state === 'playing';
+    const active = !!p?.alive && ctx.state === 'playing' && !p.vehicle;
     view.root.visible = active;
-    if (!active) { ads = 0; state.scoped = false; state.lookScale = 1; lastPitch = null; state.aiming = false; state.aimProgress = 0; state.prompt = state.pickup = null; if (nade) endGrenade(); return; }
+    if (!active) { ads = 0; state.scoped = false; state.lookScale = 1; lastPitch = null; state.aiming = false; state.aimProgress = 0; state.prompt = state.pickup = null; if (nade) endGrenade(); melee = snap = null; wasAiming = false; return; }
     tickHelp(dt); trackRecoil(dt);
     sinceShot += dt; cooldown = Math.max(cooldown - dt, -dt);
 
-    tickGrenade(dt);
+    tickGrenade(dt); tickMelee(dt);
     if (input.wasPressed('slot1')) switchTo('primary');
     if (input.wasPressed('slot2')) switchTo('secondary');
     if (input.wasPressed('reload')) startReload();
@@ -287,8 +343,10 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
 
     const wantFire = input.isDown('fire');
     if (input.wasPressed('fire')) buffered = 0.25; else buffered = Math.max(0, buffered - dt);
-    const free = !swapTo && !nade && raise < 0.12;
-    state.aiming = input.isDown('aim') && !swapTo && !nade && !reload && raise < 0.5;
+    const free = !swapTo && !nade && !melee && raise < 0.12;
+    state.aiming = input.isDown('aim') && !swapTo && !nade && !melee && !reload && raise < 0.5;
+    if (state.aiming && !wasAiming) startSnap();
+    wasAiming = state.aiming; tickSnap(dt);
     ads = move(ads, state.aiming ? 1 : 0, dt / d.adsTime);
     const running = !!p.sprinting && !state.aiming && !wantFire && !reload && !nade;
     sprint = move(sprint, running ? 1 : 0, dt / (running ? 0.22 : 0.16));
@@ -319,6 +377,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     view.update(dt, {
       ads, sprint, lower: raise, reload: rl, scoped: state.scoped,
       bolt: boltT !== null && boltT >= 0 ? Math.min(1, boltT / (60 / def().rpm - BOLT_DELAY)) : null,
+      melee: melee ? melee.t / MELEE.time : null,
       grenade: nade ? { phase: nade.phase, t: nade.t / (nade.phase === 'pin' ? PIN : THROW) } : null,
     });
   }

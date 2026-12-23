@@ -10,6 +10,8 @@ export const PLAYER_WEIGHT = 2;      // the player counts as this many soldiers 
 export const SPAWN_GAP = 1.2;        // between single reinforcements
 export const SAFE_SPAWN_DISTANCE = 30;
 export const STRAGGLERS = 2;         // an attack is beaten when this few are left
+export const SQUAD = 3;               // men who follow the player
+export const SQUAD_WAIT = 12;         // before somebody takes a fallen man's place
 export const CIVILIAN_LIMIT = 4;     // the mission is lost when the player has killed this many
 
 export const RIFLES = {

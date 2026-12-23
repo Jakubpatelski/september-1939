@@ -1,6 +1,7 @@
 // Grass, weeds, ferns, bushes, standing grain, reeds and dune grass. Planted square by square as the player comes near.
 import * as THREE from 'three';
 import { rng, fbm, smooth } from '../map/util.js';
+import { roughLight } from './rough.js';
 
 // Where each plant sits in the picture sheet (in cells of 512, from the top left), and its natural width and height in metres.
 const SHEET = [4, 3];
@@ -19,7 +20,7 @@ const inside = (r, x, z) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
 function material(gfx, U) {
   const m = new THREE.MeshStandardMaterial({ map: gfx.texture('plants', { repeat: false }), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); roughLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSpot; uniform float uTime, uFar; uniform vec3 uEye; varying float vTall;')
       .replace('#include <uv_vertex>', 'vMapUv = aSpot.xy + uv * aSpot.zw; vTall = uv.y;')
       .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize(normalMatrix * vec3(0., 1., 0.));')
@@ -107,7 +108,7 @@ export function createPlants(ctx, gfx, land, time) {
       o.position.set(x, ground(x, z) - 0.03, z); o.rotation.set(0, R() * 6.28, 0); o.scale.set(w, l.h * s * (0.85 + R() * 0.3), w); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); spot.set(l.uv, i * 4); colours.set([r, gr, b], i * 3);
     }
     g.setAttribute('aSpot', new THREE.InstancedBufferAttribute(spot, 4)); mesh.instanceColor = new THREE.InstancedBufferAttribute(colours, 3);
-    mesh.receiveShadow = true; mesh.name = layer.name === 'small' ? 'map-grass' : 'map-plants'; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 1; mesh.userData.full = n; mesh.visible = false; group.add(mesh);
+    mesh.receiveShadow = true; mesh.renderOrder = 0.4; mesh.name = layer.name === 'small' ? 'map-grass' : 'map-plants'; mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 1; mesh.userData.full = n; mesh.visible = false; group.add(mesh);
     return mesh;
   }
 

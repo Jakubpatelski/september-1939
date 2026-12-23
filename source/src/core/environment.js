@@ -149,12 +149,24 @@ export function createEnvironment(ctx) {
   ctx.events.on('settings:changed', apply);
   apply();
 
-  // Lower the resolution when a machine cannot keep up.
-  let slow = 0;
+  // Lower the resolution when a machine cannot keep up. On battery a laptop may cap the game at 30 frames a second:
+  // then fewer pixels do not help, so after two steps without a gain the old sharpness comes back.
+  let slow = 0, mean = 1 / 60, before = null, capped = false;
   function watch(frame) {
     if (document.hidden || frame > 0.5) return;
+    mean += (frame - mean) * 0.04;
+    if (capped) { if (mean > 1 / 45) return; capped = false; before = null; }
     slow = Math.max(0, slow + (frame > 1 / 38 ? frame : -frame * 1.5));
-    if (slow > 4 && scale > 0.55) { scale -= 0.15; slow = 0; resize(); }
+    if (slow <= 4) return;
+    slow = 0;
+    if (before && before.steps >= 2) {
+      if (mean > before.mean * 0.92) { scale = before.scale; before = null; capped = true; resize(); return; }
+      before = null;
+    }
+    if (scale <= 0.55) return;
+    before ||= { scale, mean, steps: 0 };
+    before.steps++;
+    scale -= 0.15; resize();
   }
 
   let clock = 0;

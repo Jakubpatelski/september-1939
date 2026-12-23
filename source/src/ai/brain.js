@@ -90,6 +90,12 @@ export function createBrain(ctx, world, team) {
 
     if (flee(s)) return;
     const order = team.orderOf(s);
+    if (order.type === 'retreat') { // beaten: no more fighting, only away from here
+      if (s.state !== 'retreat') { leaveCover(s); halt(s); s.state = 'retreat'; s.throwLeft = 0; }
+      s.target = null; s.lookYaw = null; s.crouching = false;
+      if (!s.goal && order.position) moveTo(s, order.position, 'sprint');
+      return;
+    }
     if (s.throwLeft > 0) return;
     if (s.target) contact(s, order, dt); else quiet(s, order);
   }

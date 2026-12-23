@@ -23,8 +23,9 @@ export function createMenu(ctx, kit) {
   }
   const group = (name, cls, ...cards) => { const g = el('div', cls, ...cards); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', name); return g; };
 
+  const dates = {};
   const battleRow = battles().length > 1
-    ? group('Battle', 'm-battles', ...battles().map((b) => card('m-battle', 'ui-battle', 'battle', b.id, el('b', '', b.name), el('span', '', (b.date || '').replace(/ 1939$/, ''))))) : null;
+    ? group('Battle', 'm-battles', ...battles().map((b) => card('m-battle', 'ui-battle', 'battle', b.id, el('b', '', b.name), dates[b.id] = el('span')))) : null;
   const orders = {};
   const side = (id) => card(`m-side ${id}`, 'ui-side', 'side', id, el('b', '', TEXT.sides[id]), orders[id] = el('span'));
   const sideRow = group('Side', 'm-sides', side('poland'), side('germany'));
@@ -72,6 +73,8 @@ export function createMenu(ctx, kit) {
   function refresh() {
     const b = briefing(), now = battle();
     root.querySelectorAll('.m-left input,.m-levels input').forEach((i) => { i.checked = Object.values(pick).includes(i.value); });
+    // Under each battle its date, or that it has been won with the chosen side.
+    for (const x of battles()) if (dates[x.id]) dates[x.id].textContent = ctx.missions?.won?.(x.id, pick.side) ? TEXT.wonAs[pick.side] : (x.date || '').replace(/ 1939$/, '');
     for (const id of ['poland', 'germany']) orders[id].textContent = now?.sides?.[id] || '';
     const best = holding() && ctx.missions?.record?.(pick.battle, pick.difficulty), step = saved();
     title.textContent = b?.title || ''; lead.textContent = holding() ? `${TEXT.holdout}${best ? ` ${TEXT.record}: ${best.text}.` : ''}` : b?.orders?.[0] || '';
