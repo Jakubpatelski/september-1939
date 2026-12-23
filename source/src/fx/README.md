@@ -16,3 +16,5 @@ Browsers allow sound only after the first click or key press.
 
 ## Voices
 `shouts.js` makes soldiers shout in Polish and German about real events (words in `lines.js`, recordings in `voices.js`, made by `tools/voices`). It reads soldiers' state, `mission:phase`, `scene:start` and `civilian:voice`, and emits `voice:line` { id, side, english, original, seconds, distance, position } for the subtitles, also when sound is off. One man speaks at a time; only a grenade warning cuts in.
+Swearing: `CURSES` in `lines.js` says which swear lines fit which situation, `SWEARING` in `shouts.js` how often they replace a clean line.
+`fx.say(id, side, position, { voice, index })` plays one named line at once in any game state (for end scenes; `victory` and `fallen` in `lines.js`), emits `voice:line` and returns { seconds, original, english }, or null for an unknown line. Lines without a recording still give their subtitle.

@@ -150,7 +150,7 @@ export async function create(ctx) {
     // Lasting effects; each returns a handle with stop(), and reset() stops them all.
     emitter: (type, at, opts) => visuals.emitter(type, at, opts), // 'fire' or 'smoke'
     loop: (name, target, opts) => audio.loop(name, target, opts), // 'engine', 'fire', 'plane', 'wind'
-    audio, visuals, shouts,
+    audio, visuals, shouts, say: shouts.say,
 
     update(dt) {
       now += dt;

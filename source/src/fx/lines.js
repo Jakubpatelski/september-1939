@@ -95,6 +95,15 @@ export const LINES = {
     pl: [['Czołg! Uwaga, czołg!', 'Tank! Look out, a tank!'], ['Granaty na czołg!', 'Grenades at the tank!']],
     de: [['Der Panzer kommt! Mir nach!', 'The tank is coming! Follow me!']],
   },
+  // After the battle, for the end scenes (fx.say): the winners, and standing over the fallen player
+  victory: {
+    pl: [['Zwycięstwo!', 'Victory!'], ['Udało się, chłopaki!', 'We did it, lads!'], ['Żyjemy! Kurwa, żyjemy!', 'We are alive! Fuck, we are alive!'], ['Cali jesteście?', 'Are you all in one piece?']],
+    de: [['Hurra!', 'Hurrah!'], ["Wir haben's geschafft, Jungs!", 'We made it, boys!'], ['Wir leben noch, verdammt!', 'We are still alive, damn it!'], ['Alle noch da?', 'Is everyone still here?']],
+  },
+  fallen: {
+    pl: [['Ten już nie wstanie.', 'This one is not getting up again.'], ['Koniec z nim!', 'He is done for!']],
+    de: [['Der steht nicht mehr auf.', 'He is not getting up again.'], ['Der ist erledigt!', 'He is finished!']],
+  },
 };
 
 // Frightened people sheltering in Warsaw. Polish only; nobody here is a soldier. Asked for with `civilian:voice`.
@@ -106,4 +115,14 @@ export const CIVILIANS = {
   soldier: [['Uważajcie na siebie, chłopcy!', 'Take care of yourselves, boys!'], ['Niech was Bóg prowadzi!', 'May God guide you!']],
   plead: [['Nie strzelajcie!', 'Do not shoot!'], ['Błagam, nie strzelajcie!', 'I beg you, do not shoot!']],
   death: [['Nie!', 'No!']],
+};
+
+// Swearing heard far more often than its own lines above would give. For each situation: which of those lines also fit, as [id, number].
+const RAGE = { pl: ['kill', 1], de: ['kill', 1] }, HATE = { pl: ['contact', 3], de: ['contact', 3] }, SCORN = { pl: ['hold', 2], de: ['hold', 2] };
+const DAMN = { pl: ['pinned', 1], de: ['pinned', 1] }, CHARGE = { pl: ['advance', 2], de: ['advance', 2] }, SMASH = { pl: ['advance', 3], de: ['advance', 2] };
+export const CURSES = {
+  contact: [HATE, CHARGE, RAGE], wave: [HATE, SMASH, SCORN], advance: [CHARGE, SMASH], hold: [SCORN, SMASH, HATE], counterattack: [CHARGE, SMASH],
+  pinned: [DAMN, HATE], cover: [DAMN], reload: [DAMN], wounded: [DAMN], mandown: [DAMN, HATE], lost: [DAMN], reserves: [DAMN, SCORN],
+  kill: [RAGE, SCORN, HATE], repelled: [SCORN, HATE], retaken: [SCORN],
+  taunt: [HATE, SCORN, RAGE, SMASH, CHARGE, DAMN], // nothing special going on, just the shooting
 };

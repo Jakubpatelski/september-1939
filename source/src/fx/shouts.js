@@ -1,4 +1,4 @@
-import { LINES, CIVILIANS } from './lines.js';
+import { LINES, CIVILIANS, CURSES } from './lines.js';
 import { VOICES } from './voices.js';
 
 // Soldiers shouting in Polish and German about what is really happening around them.
@@ -6,10 +6,11 @@ import { VOICES } from './voices.js';
 const LANG = { poland: 'pl', germany: 'de' }, other = (side) => (side === 'poland' ? 'germany' : 'poland');
 const CHATTER = 1, NEWS = 2, DANGER = 3;
 const GAP = 3.6, SAME_MAN = 12;
+const SWEARING = 0.6; // how often a soldier swears where a swear word fits: 0 never, 1 always
 // Metres at which words still come through the shooting.
 const reach = (rank, own) => (rank === NEWS ? 40 : own ? 32 : 26);
 // Seconds before the same side may shout about the same thing again.
-const AGAIN = { contact: 28, cover: 28, pinned: 45, grenade: 11, throwing: 30, reload: 35, wounded: 24, mandown: 24, kill: 30, advance: 30, hold: 40 };
+const AGAIN = { contact: 28, cover: 28, pinned: 45, grenade: 11, throwing: 30, reload: 35, wounded: 24, mandown: 24, kill: 14, advance: 20, hold: 25, taunt: 13 };
 
 export function createShouts(ctx, audio) {
   const last = new Map(), spoke = new WeakMap(), men = new WeakMap(), memory = new WeakMap(), contested = new Map();
@@ -34,10 +35,20 @@ export function createShouts(ctx, audio) {
   // Not every voice says every line clearly, so some takes are missing: then another man's is used.
   const takeOf = (line, voices, first) => { for (let i = 0; i < voices.length; i++) { const t = `${line}_${voices[(first + i) % voices.length]}`; if (VOICES.takes[t]) return t; } return ''; };
 
+  // The fitting swear line this side has not used for the longest time, or null to say something clean.
+  function curse(id, side) {
+    if (!CURSES[id] || (LINES[id] && Math.random() > SWEARING)) return null;
+    const lang = LANG[side], age = ([line, n]) => last.get(`curse-${line}-${n}${side}`) ?? -99 - Math.random();
+    const [line, n] = CURSES[id].map((c) => c[lang]).sort((a, b) => age(a) - age(b))[0];
+    last.set(`curse-${line}-${n}${side}`, now);
+    return { line: `${line}_${lang}_${n}`, words: LINES[line][lang][n] };
+  }
+  const isCurse = (id, lang, n) => !!CURSES[id]?.some((c) => c[lang][0] === id && c[lang][1] === n);
+
   // who: a soldier, or a side, meaning whoever of that side is closest to the player when it is time to speak.
   function ask(id, who, { rank = CHATTER, chance = 1, delay = 0, patience = rank === NEWS ? 5 : 0.7 } = {}) {
     const side = who?.side || who;
-    if (!who || ctx.state !== 'playing' || !LINES[id]?.[LANG[side]] || Math.random() > chance) return;
+    if (!who || ctx.state !== 'playing' || !(LINES[id] || CURSES[id]) || !LANG[side] || Math.random() > chance) return;
     if (now < (last.get(id + side) ?? -99) + (AGAIN[id] ?? 4) || queue.some((q) => q.id === id && q.side === side)) return;
     queue.push({ id, side, man: who.side ? who : null, rank, from: now + delay, until: now + delay + patience });
   }
@@ -48,12 +59,17 @@ export function createShouts(ctx, audio) {
     const distance = audio.listener.distanceTo(man.position);
     if (distance > reach(q.rank, q.side === ctx.side)) return true;
     if (q.rank < DANGER && now < (spoke.get(man) ?? -99) + SAME_MAN) return !!q.man;
-    const lang = LANG[q.side], choices = LINES[q.id][lang], key = `${q.id}_${lang}`;
-    const n = (last.get(key) ?? Math.floor(Math.random() * choices.length)) + 1;
-    last.set(key, n);
+    const lang = LANG[q.side], key = `${q.id}_${lang}`;
+    let said = curse(q.id, q.side);
+    if (!said) {
+      const clean = LINES[q.id][lang].map((words, n) => ({ line: `${key}_${n}`, words, n })).filter(({ n }) => !isCurse(q.id, lang, n));
+      const n = (last.get(key) ?? Math.floor(Math.random() * clean.length)) + 1;
+      last.set(key, n);
+      said = clean[n % clean.length];
+    }
     if (!men.has(man)) men.set(man, { voice: Math.floor(Math.random() * 3), rate: 0.95 + Math.random() * 0.1 });
-    const { voice, rate } = men.get(man), take = takeOf(`${key}_${n % choices.length}`, [0, 1, 2], voice);
-    const [original, english] = choices[n % choices.length], seconds = (VOICES.takes[take]?.[1] ?? 1.4) / rate;
+    const { voice, rate } = men.get(man), take = takeOf(said.line, [0, 1, 2], voice);
+    const [original, english] = said.words, seconds = (VOICES.takes[take]?.[1] ?? 1.4) / rate;
     if (current && now < current.until) current.sound?.stop(0.06);
     const position = man.position.clone().setY(man.position.y + (man.crouching ? 1.1 : 1.65));
     const buffer = takes?.get(take);
@@ -62,6 +78,18 @@ export function createShouts(ctx, audio) {
     spoke.set(man, now); last.set(q.id + q.side, now);
     ctx.events.emit('voice:line', { id: q.id, side: q.side, english, original, seconds, distance, position });
     return true;
+  }
+
+  // One named line at a place, for the scenes after a battle, whatever the game state. No queue: the caller decides who talks when.
+  // voice 0 to 2 is the man, index the line in lines.js. Returns { seconds, original, english }, or null if there is no such line.
+  function say(id, side, position, { voice = 0, index = 0 } = {}) {
+    const lang = LANG[side], words = LINES[id]?.[lang]?.[index];
+    if (!words) return null;
+    const take = takeOf(`${id}_${lang}_${index}`, [0, 1, 2], voice), buffer = takes?.get(take), [original, english] = words;
+    const seconds = VOICES.takes[take]?.[1] ?? 1.4, mouth = position.clone();
+    if (buffer) audio.shout(buffer, mouth, { rate: 1 });
+    ctx.events.emit('voice:line', { id, side, english, original, seconds, distance: audio.listener.distanceTo(mouth), position: mouth });
+    return { seconds, original, english };
   }
 
   function pump() {
@@ -84,6 +112,7 @@ export function createShouts(ctx, audio) {
       if (hard > 0.7 && was.hard <= 0.7) ask('pinned', a, { chance: 0.6 });
       else if (hard > 0.3 && was.hard <= 0.3) ask('cover', a, { chance: 0.5 });
       if (a.state === 'rush' && was.state !== 'rush') ask('advance', a, { chance: 0.4 });
+      if (sees) ask('taunt', a, { chance: 0.05 });
       memory.set(a, { sees, throwing, hard, state: a.state });
     }
     for (const g of ctx.weapons?.liveGrenades || []) {
@@ -108,7 +137,7 @@ export function createShouts(ctx, audio) {
     if (current?.man === actor && now < current.until) current.sound?.stop(0.05);
     const mine = actor === ctx.player;
     ask('mandown', nearest(actor.side, actor.position, mine ? 25 : 16, actor), { rank: mine ? NEWS : CHATTER, chance: mine ? 1 : 0.5, delay: 0.6, patience: 1.5 });
-    if (by?.isAI && by.side !== actor.side && actor.side !== 'civilian') ask('kill', by, { chance: 0.35, delay: 0.4 });
+    if (by?.isAI && by.side !== actor.side && actor.side !== 'civilian') ask('kill', by, { chance: 0.6, delay: 0.4 });
   });
 
   // News for both sides: the player's own men first, the enemy a moment later if they are in earshot.
@@ -145,7 +174,7 @@ export function createShouts(ctx, audio) {
   for (const name of ['game:pause', 'game:end', 'game:quit']) ctx.events.on(name, hush);
 
   return {
-    ask,
+    ask, say,
     get ready() { return !!takes; },
     update(dt) {
       now += dt;
