@@ -21,7 +21,7 @@ function stack(THREE, image, suffix, srgb) {
 export function groundMaterial(THREE, { texture, image }, [mask, extra], half, { city = false, wet = 0 } = {}) {
   const used = (t, channel) => { const d = t.image.data; for (let i = channel; i < d.length; i += 4) if (d[i] > 20) return true; return false; };
   if (city) return cityMaterial(THREE, texture, mask, half, wet);
-  const sand = used(mask, 3), needles = used(extra, 0); // skip the pictures this map has no use for
+  const sand = used(mask, 3), needles = used(extra, 0), fields = used(mask, 1); // skip the pictures this map has no use for
   layers ||= { colour: stack(THREE, image, '', true), bumps: stack(THREE, image, 'N', false) };
   const m = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('grass'), normalMap: texture('grassN', { srgb: false }) }); // the two pictures only switch on three's own code
   m.onBeforeCompile = (s) => {
@@ -30,16 +30,22 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2D tMask, tExtra; uniform sampler2DArray tColour, tBumps; uniform float uWet;
-        vec2 gA, gB, gSlope; float gGrass, gRoad, gSoil, gField, gBurnt, gSand, gNeedles, gPool;
+        vec2 gA, gB, gSlope; float gGrass, gRoad, gSoil, gPlough, gGreen, gRowSlope, gField, gBurnt, gSand, gNeedles, gPool;
         const mat2 TURN = mat2(.8, .6, -.6, .8);
         float gLum(vec3 c) { return dot(c, vec3(.3, .6, .1)); }
         vec3 gPic(float layer) { return texture(tColour, vec3(gA, layer)).rgb; }
         vec3 gPic2(float layer) { return mix(texture(tColour, vec3(gA, layer)).rgb, texture(tColour, vec3(gB, layer)).rgb, .45); } // two sizes, so that no pattern repeats
+        float gHash(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
         float gRut(float d) { float r = (d - .8) / .24, k = d / .34; return exp(-r * r) - .35 * exp(-k * k); }`)
       .replace('#include <map_fragment>', `
         vec2 wp = vMapUv * 3., mv = wp / ${(2 * half).toFixed(1)} + .5; gA = vMapUv; gB = TURN * vMapUv * .43 + .3;
         vec4 w = texture2D(tMask, mv), e = texture2D(tExtra, mv);
-        if (max(abs(wp.x), abs(wp.y)) > ${half.toFixed(1)}) { w = vec4(0., 0., 0., w.a); }
+        if (max(abs(wp.x), abs(wp.y)) > ${half.toFixed(1)}) {
+          w = vec4(0., 0., 0., w.a); e = vec4(0., 1., 0., 0.);
+          ${fields ? `// Beyond the battlefield: a belt of trees, then strips of fields.
+          float past = max(abs(wp.x), abs(wp.y)) - ${half.toFixed(1)}; vec2 strip = vec2((wp.x + sin(wp.y / 23.) * 1.5) / 19., floor(wp.y / 85.)); float kind = gHash(vec2(floor(strip.x), strip.y)), edge = min(fract(strip.x), 1. - fract(strip.x)) * 19.;
+          w.g = smoothstep(30., 34., past + sin(wp.x * .3) + sin(wp.y * .23)); e.b = step(.5, kind) * step(kind, .72); e.a = max(step(.72, kind), smoothstep(.9, .5, edge));` : ''}
+        }
         float slow = textureLod(tColour, vec3(wp / 41., 3.), 3.).g / .29, slow2 = textureLod(tColour, vec3(wp / 23. + .4, 2.), 3.).g / .12;
         vec3 gr = gPic2(0.) * mix(vec3(1.25, 1.02, .72), vec3(.82, .98, .9), clamp(slow2 * .8 - .3, 0., 1.));
         vec3 ro = gPic2(1.), so = gPic(2.), fi = gPic(3.), bu = gPic(4.), sa = ${sand ? 'gPic2(5.)' : 'vec3(.4)'}, ne = ${needles ? 'gPic2(6.)' : 'vec3(.1)'};
@@ -47,12 +53,16 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         float d = e.g * 4., wobble = (slow2 - 1.) * .25, lane = smoothstep(.35, .7, w.r) * smoothstep(3.8, 2.8, d), rut = gRut(d + wobble) * lane;
         vec2 stepTo = vec2(.4 / ${(2 * half).toFixed(1)}, 0.); gSlope = (vec2(gRut(texture2D(tExtra, mv + stepTo).g * 4. + wobble), gRut(texture2D(tExtra, mv + stepTo.yx).g * 4. + wobble)) * lane - rut) * .16 / .4;
         float middle = lane * smoothstep(.5, .15, d + wobble + (gLum(ro) - .2) * 1.5) * smoothstep(.75, 1.05, slow + slow2 * .3);
-        gField = smoothstep(.25, .75, w.g);
-        float row = .5 + .5 * sin(wp.x * 6.2832 / .55 + (slow - 1.) * 2.5);
+        gField = smoothstep(.25, .75, w.g) * (1. - lane);
+        // Fields: drilled rows of stubble, ploughed ridges, and strips left green with grassy balks. Rows melt together far away.
+        gPlough = smoothstep(.3, .7, e.b); gGreen = smoothstep(.3, .7, e.a + (gLum(gr) - .1) * .8);
+        float across = wp.x + (slow - 1.) * .25, near1 = 1. - smoothstep(.25, .7, fwidth(across) / .24), near2 = 1. - smoothstep(.3, .9, fwidth(across) / .46), wave1 = across * 6.2832 / .24, wave2 = across * 6.2832 / .46;
+        float row = mix(.5 + .5 * sin(wave1) * near1, .5 + .5 * sin(wave2) * near2, gPlough); gRowSlope = mix(cos(wave1) * near1 * .22, cos(wave2) * near2 * .55, gPlough);
         gBurnt = smoothstep(.15, .75, w.b); gSand = ${sand ? 'smoothstep(.3, .7, w.a + (gLum(sa) - .3) * .8)' : '0.'}; gNeedles = ${needles ? 'smoothstep(.3, .65, e.r + (gLum(ne) - gLum(gr)) * .8)' : '0.'};
         gRoad = smoothstep(.3, .62, w.r + (gLum(ro) - gLum(gr)) * .9) * (1. - middle);
         gSoil = max(smoothstep(.02, .3, w.b), smoothstep(.62, .95, slow2 * .75 + (gLum(so) - .1) * 1.5) * .55 * (1. - lane));
-        fi = mix(so * 1.15, fi * 1.12, smoothstep(.25, .8, row + (gLum(fi) - .28) * 2.2));
+        fi = mix(so * 1.35, fi * mix(vec3(1.02, .98, .88), vec3(1.2, 1.1, .92), clamp(slow2 - .4, 0., 1.)), smoothstep(-.1, .55, row * .55 + (gLum(fi) - .22) * 2.4));
+        fi = mix(fi, so * mix(vec3(.78, .74, .7), vec3(1.65, 1.5, 1.35), row) * mix(.85, 1.15, slow), gPlough); fi = mix(fi, gr, gGreen);
         vec3 c = mix(gr, ne, gNeedles); c = mix(c, fi, gField); c = mix(c, mix(ro, so, gSoil), gRoad); c = mix(c, sa * mix(.92, 1.1, clamp(slow2 - .5, 0., 1.)), gSand); c = mix(c, bu * vec3(1.5, 1.3, 1.1), gBurnt * .85);
         c *= 1. - .3 * clamp(rut, 0., 1.);
         // Rain water stands in the deepest parts of the ruts and in hollows, in separate puddles with a dark, wet rim.
@@ -65,13 +75,13 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1. - .35 * uWet * gRoad, .09, gPool);')
       .replace('#include <normal_fragment_maps>', `
         #define gBump(layer) texture(tBumps, vec3(gA, layer)).xyz
-        vec3 gn = gBump(0.); ${needles ? 'gn = mix(gn, gBump(6.), gNeedles);' : ''} gn = mix(gn, gBump(3.), gField); gn = mix(gn, mix(gBump(1.), gBump(2.), gSoil), gRoad); ${sand ? 'gn = mix(gn, gBump(5.), gSand);' : ''} gn = mix(gn, gBump(2.), gBurnt);
+        vec3 gn = gBump(0.); ${needles ? 'gn = mix(gn, gBump(6.), gNeedles);' : ''} gn = mix(gn, mix(gBump(3.), gBump(2.), gPlough), gField * (1. - gGreen)); gn = mix(gn, mix(gBump(1.), gBump(2.), gSoil), gRoad); ${sand ? 'gn = mix(gn, gBump(5.), gSand);' : ''} gn = mix(gn, gBump(2.), gBurnt);
         gn = normalize((gn * 2. - 1.) * vec3(1.3, 1.3, 1.));
-        gn.x += gField * (1. - gRoad) * cos(vMapUv.x * 3. * 6.2832 / .55) * .3;
+        gn.x += gField * (1. - gRoad) * gRowSlope * (1. - gGreen);
         gn.xy += vec2(gSlope.x, -gSlope.y); gn = mix(gn, vec3(gn.xy * .035, 1.), gPool);
         normal = normalize(tbn * normalize(gn));`);
   };
-  m.customProgramCacheKey = () => `gfx-ground-${half}-${sand}-${needles}`;
+  m.customProgramCacheKey = () => `gfx-ground-${half}-${sand}-${needles}-${fields}`;
   return m;
 }
 

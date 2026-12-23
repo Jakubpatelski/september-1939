@@ -2,7 +2,7 @@
 Everything faces **-Z** (barrels, soldiers, vehicles). To face a direction d: `object3D.rotation.y = Math.atan2(-d.x, -d.z)`. Object3D.lookAt() would turn a model backwards.
 
 ## soldier(side, opts?) -> { object3D, play(name), ... }
-- opts: `{weapon:'mp38', variant:0..2}`. Default weapon kar98k / wz29. Origin is at the feet, height about 1.78 m.
+- opts: `{weapon:'mp38', variant:0..5}` (0 plain, 1 rolled blanket, 2 leaves on the helmet, 3 cloth cap, 4 dirty, camouflage roll, 5 sergeant with field glasses). Default weapon kar98k / wz29. Origin is at the feet, height about 1.78 m.
 - `play(name)`: idle, run, crouch and die are stances. fire and reload are overlays that keep the stance, so crouch then fire stays crouched. Call fire once per shot.
 - models.update(dt) animates every soldier. Legs follow the real movement of object3D, including backwards, sideways and crouch-walking.
 - If `object3D.userData.actor` is set, the soldier carries `actor.weaponId` and tilts his gun towards `actor.target.position` by himself.
@@ -23,7 +23,7 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 `userData.size` {x,y,z} for colliders, `userData.setDestroyed(bool)`. Wheels and tracks roll by themselves when the vehicle moves.
 
 ## Look
-- `kit.js`: draped uniforms, three heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads and hands come from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
+- `kit.js`: draped uniforms, nine heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads and hands come from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
 - `pictures.js`: decodes them. Until then, or if decoding fails, surfaces stay plain.
 - `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left). Origin = what the hand holds, forearm along +Z.
 - Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
@@ -32,4 +32,9 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - `flinch(x, z, k)`: a hit from which he recovers, pushing him along (x, z) in the world. Called by ai/soldier.js.
 
 ## Soldiers far away
-- Beyond LOW_DETAIL a soldier is one simple mesh. Its head and hands are smaller versions of the real ones with the same pictures (head0_lo to head2_lo, hand_lo in kit.js), made by tools/gfx/lod.mjs with meshoptimizer.
+- Beyond LOW_DETAIL a soldier is one simple mesh. Its head keeps some of the points of the full one (headLo in kit.js: which points, and the triangles between them), its hand is hand_lo.
+
+## Heads and skin
+- `PEOPLE` in soldier.js: head shape, one of four painted faces (young, unshaven, older with moustache, woman), tint and eyes. 0 to 5 are soldiers, 6 to 8 civilians.
+- All heads share corners, weights and map with head0, so a new one costs about 25 KB. `tools/models/heads.py` shapes them from the MakeHuman base mesh (CC0) and paints the skin, `tools/models/pack-heads.mjs` puts both into kit.js.
+- Cloth and skin have no metal, so `surf.y` holds their dirt there (0 clean to 1), set by `soil()`.

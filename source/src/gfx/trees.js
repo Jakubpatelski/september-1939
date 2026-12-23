@@ -6,23 +6,24 @@ import { roughLight } from './rough.js';
 import { cheapLight } from './skylight.js';
 
 // cells: which twig cards in the sheet. crown: where the branches start, as a share of the height. reach: branch length at the widest.
+// bare: share of a branch without leaves. wild: how much branches differ in length. wander: how crooked the trunk is.
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
 const KINDS = {
-  pine: { n: 4, H: 15, r: 0.25, crown: 0.5, reach: 2.9, lift: [0.05, 0.9], fall: 0.1, branches: 30, cards: 4, size: 1.75, flat: 0.8, cells: [0, 1], bark: [0x8d8078, 0xc58a5e], leaf: [0.7, 0.78, 0.72], round: 0.55, dead: 5 },
-  birch: { n: 3, H: 11, r: 0.15, crown: 0.3, reach: 2.3, lift: [0.75, 1.15], fall: 0.75, branches: 26, cards: 5, size: 1.45, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.25, 1.15, 0.75], round: 0.8 },
-  lime: { n: 3, H: 10.5, r: 0.34, crown: 0.2, reach: 3.9, lift: [0.25, 1.35], fall: 0.45, branches: 46, cards: 9, size: 1.7, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.82, 0.84, 0.75], round: 0.55 },
-  apple: { n: 2, H: 4.6, r: 0.15, crown: 0.33, reach: 2, lift: [0.35, 1.1], fall: 0.3, branches: 20, cards: 5, size: 1.1, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [0.95, 1, 0.85], round: 0.9 },
-  poplar: { n: 2, H: 18, r: 0.34, crown: 0.12, reach: 1.7, lift: [1.15, 1.35], fall: 0, branches: 46, cards: 4, size: 1.7, flat: 0.2, cells: [6, 6], bark: [0x7c7468, 0x8f877a], leaf: [1.05, 1.05, 0.8], round: 0.35 },
+  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 25, cards: 6, size: 1.35, flat: 0.5, cells: [0, 1], bark: [0x8d8078, 0xd08a58], leaf: [1.02, 1.02, 0.95], round: 0.5, dead: 6, bare: 0.45, wild: 0.75, wander: 2.2 },
+  birch: { n: 3, H: 11, r: 0.12, crown: 0.28, reach: 2.4, lift: [0.75, 1.15], fall: 0.75, branches: 30, cards: 7, size: 1.3, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.15, 1.12, 0.9], round: 0.8, bare: 0.25, wild: 0.6, wander: 1.4 },
+  lime: { n: 3, H: 10.5, r: 0.3, crown: 0.18, reach: 4.2, lift: [0.2, 1.35], fall: 0.45, branches: 48, cards: 10, size: 1.6, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.95, 0.97, 0.9], round: 0.55, bare: 0.3, wild: 0.5, wander: 1.5 },
+  apple: { n: 2, H: 4.6, r: 0.13, crown: 0.33, reach: 2.1, lift: [0.35, 1.1], fall: 0.3, branches: 22, cards: 6, size: 1.05, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [1, 1, 0.95], round: 0.9, bare: 0.25, wild: 0.6, wander: 1.5 },
+  poplar: { n: 2, H: 18, r: 0.3, crown: 0.12, reach: 1.7, lift: [1.1, 1.35], fall: 0, branches: 50, cards: 5, size: 1.5, flat: 0.2, cells: [6, 6], bark: [0x7c7468, 0x8f877a], leaf: [1, 1, 0.9], round: 0.35, bare: 0.2, wild: 0.45, wander: 1 },
 };
 const CELL = 512, SHEET = 4;
-const NEAR = { high: 62, medium: 46, low: 30 };
+const NEAR = { high: 52, medium: 40, low: 28 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 
 function grow(k, seed) {
   const R = rng(seed * 97 + 13), wood = { p: [], n: [], u: [], c: [], i: [] }, leaf = { p: [], n: [], u: [], c: [], i: [] };
   const low = new THREE.Color(k.bark[0]), high = new THREE.Color(k.bark[1]), col = new THREE.Color();
   const H = k.H * (0.9 + R() * 0.2), a0 = R() * 6.28, lean = R() * 0.35;
-  const spine = (t) => { const b = Math.max(0, t - 0.2); return V(Math.sin(a0) * lean * b * b * 3 + Math.sin(t * 9 + seed) * 0.1 * b, H * t, Math.cos(a0) * lean * b * b * 3 + Math.cos(t * 7 + seed) * 0.1 * b); };
+  const spine = (t) => { const b = Math.max(0, t - 0.2); return V(Math.sin(a0) * lean * b * b * 3 + Math.sin(t * 9 + seed) * 0.1 * k.wander * b, H * t, Math.cos(a0) * lean * b * b * 3 + Math.cos(t * 7 + seed) * 0.1 * k.wander * b); };
   const width = (t) => k.r * ((1 - t) ** 0.8 * 0.92 + 0.08) * (1 + 0.5 * Math.exp(-t * H / 0.35));
   function tube(points, radii, sides, tone, rep) {
     const base = wood.p.length / 3, axis = V(0, 0, 0), x = V(0, 0, 0), z = V(0, 0, 0); let run = 0;
@@ -50,7 +51,7 @@ function grow(k, seed) {
       leaf.p.push(q.x, q.y, q.z);
       const out = V((q.x - mid.x) / k.reach, ((q.y - mid.y) / halfUp) * 0.8 + 0.35, (q.z - mid.z) / k.reach), deep = Math.min(1, Math.hypot(out.x, (q.y - mid.y) / halfUp, out.z));
       out.normalize().addScaledVector(over, 0.35).normalize(); leaf.n.push(out.x, out.y, out.z);
-      const tone = shade * (0.5 + 0.55 * deep * deep) * (0.9 + 0.1 * out.y); leaf.c.push(k.leaf[0] * tone, k.leaf[1] * tone, k.leaf[2] * tone);
+      const tone = shade * (0.34 + 0.72 * deep * deep) * (0.84 + 0.2 * out.y); leaf.c.push(k.leaf[0] * tone, k.leaf[1] * tone, k.leaf[2] * tone);
       leaf.u.push(u0 + (flip ? 1 - (s + 1) / 2 : (s + 1) / 2) / 4, v0 + t / 2);
     }
     leaf.i.push(base, base + 1, base + 4, base, base + 4, base + 3, base + 1, base + 2, base + 5, base + 1, base + 5, base + 4);
@@ -58,12 +59,12 @@ function grow(k, seed) {
 
   for (let b = 0; b < k.branches; b++) {
     const f = (b + R() * 0.7) / k.branches, t = k.crown + (0.97 - k.crown) * f, a = b * 2.4 + R() * 0.7 + seed;
-    const shape = Math.sin(Math.PI * Math.min(1, 0.18 + f * 0.82)) ** k.round, L = k.reach * Math.max(0.28, shape) * (0.75 + R() * 0.4), rise = k.lift[0] + (k.lift[1] - k.lift[0]) * f + (R() - 0.5) * 0.3;
+    const shape = Math.sin(Math.PI * Math.min(1, 0.18 + f * 0.82)) ** k.round, L = k.reach * Math.max(0.28, shape) * (1.12 - k.wild * R()), rise = k.lift[0] + (k.lift[1] - k.lift[0]) * f + (R() - 0.5) * 0.3;
     const pts = [spine(t)], dirs = []; let e = rise;
     for (let j = 0; j < 4; j++) { const d = V(Math.cos(e) * Math.sin(a + j * 0.08), Math.sin(e), Math.cos(e) * Math.cos(a + j * 0.08)); dirs.push(d); pts.push(pts[j].clone().addScaledVector(d, L / 4)); e += k === KINDS.pine ? 0.14 : -k.fall * 0.3; }
-    const w = Math.max(0.012, width(t) * 0.42); tube(pts, [w, w * 0.8, w * 0.6, w * 0.4, 0.008], 4, (y) => (y - 0.25) * 2.2, 1);
+    const w = Math.max(0.012, width(t) * 0.42); tube(pts, [w, w * 0.8, w * 0.6, w * 0.4, 0.008], 3, (y) => (y - 0.25) * 2.2, 1);
     for (let c = 0; c < k.cards; c++) {
-      const g = c === k.cards - 1 ? 0.92 : 0.3 + (0.62 * c) / k.cards, j = Math.min(3, Math.floor(g * 4)), at = pts[j].clone().lerp(pts[j + 1], g * 4 - j);
+      const g = c === k.cards - 1 ? 0.92 : k.bare + ((0.92 - k.bare) * c) / k.cards, j = Math.min(3, Math.floor(g * 4)), at = pts[j].clone().lerp(pts[j + 1], g * 4 - j);
       const turn = c === k.cards - 1 ? (R() - 0.5) * 0.5 : (c % 2 ? 1 : -1) * (0.5 + R() * 0.7), d = dirs[j].clone().applyAxisAngle(UP, turn); d.y += (R() - 0.35) * 0.5 - k.fall * 0.4; d.normalize();
       card(at.addScaledVector(d, -0.12 * k.size), d, (R() - 0.5) * 3.1 * (1 - k.flat), k.size * (0.8 + R() * 0.4), k.cells[(R() * 2) | 0], 0.85 + R() * 0.3);
     }
@@ -98,7 +99,7 @@ function patch(mat, U, part) {
 }
 // Sunlight through leaves, seen when looking towards the sun.
 const shine = (shader) => shader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.1, 1.15, .5) * directionalLights[0].color * pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.), 3.) * .16;`);
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.15, .6) * directionalLights[0].color * pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.), 3.) * .16;`);
 
 // Turns the card towards the camera, or towards the sun when shadows are drawn.
 const TURN = `vec3 at = instanceMatrix[3].xyz; vec3 back = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2]) + vec3(1e-5, 0., 0.)), side = vec3(back.z, 0., -back.x);
@@ -125,7 +126,7 @@ function farMaterial(sheet, U) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell, aFlip; attribute vec2 aBox;').replace('#include <uv_vertex>', ATLAS).replace('#include <begin_vertex>', TURN).replace('#include <project_vertex>', PLACE);
   };
   d.customProgramCacheKey = () => 'gfx-tree-far-depth';
-  return [m, d];
+  return [cheapLight(m), d];
 }
 
 let grown = null; // shared by all maps
@@ -147,12 +148,46 @@ function shapes(ctx, gfx) {
   }
   renderer.setRenderTarget(old.target); renderer.setClearColor(old.colour, old.alpha); renderer.autoClear = old.auto; renderer.toneMapping = old.tone;
   bark.dispose(); leaves.dispose();
-  return (grown = { all, sheet: sheet.texture, twigs });
+  return (grown = { all, sheet: sheet.texture, twigs, strip: edge(renderer, sheet.texture, all) });
 }
 
-/** list: { kind, x, y, z, s }. Returns { group, update(camera, quality) }; call update a few times a second. */
-export function createTrees(ctx, gfx, list, time) {
-  const { all, sheet, twigs } = shapes(ctx, gfx), group = new THREE.Group(); group.name = 'map-trees';
+// A strip of forest edge, put together from the pictures of the trees. The forests on the horizon are drawn with it.
+function edge(renderer, sheet, all) {
+  const W = 2048, H = 256, strip = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, W, H, 0, 0, 9), R = rng(5);
+  strip.texture.wrapS = THREE.RepeatWrapping; strip.texture.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: sheet, alphaTest: 0.4, vertexColors: true, toneMapped: false }), pines = all.filter((s) => s.kind === 'pine' || s.kind === 'birch' || s.kind === 'lime');
+  const p = [], u = [], c = [], n = 190; // from the back, which is higher and darker, to the front
+  const quad = (x, w, y0, y1, z, cell, tone) => { for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { p.push(x + (s - 0.5) * w, y0 + t * (y1 - y0), z); u.push(((cell % SHEET) + s) / SHEET, (Math.floor(cell / SHEET) + t) / SHEET); c.push(tone, tone, tone); } };
+  for (let i = 0; i < n; i++) {
+    const s = pines[(R() ** 1.6 * pines.length) | 0], x = R() * W, h = s.H * (11 + R() * 4), w = s.W * 2 * 12.5, y = -30 + (1 - i / n) * 26 - (s.kind === 'pine' ? 10 : 0); // 12.5 dots per metre
+    for (const k of [-W, 0, W]) if (Math.abs(x + k - W / 2) < W / 2 + w) quad(x + k, w, y, y + h * 0.9, -8 + (i / n) * 7, s.cell, 0.5 + (0.5 * i) / n);
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', p, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; scene.add(mesh);
+  const old = [renderer.getRenderTarget(), renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha(), renderer.toneMapping, renderer.autoClear];
+  renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.setClearColor(0x232b17, 0); renderer.setRenderTarget(strip); renderer.clear(); renderer.render(scene, cam);
+  renderer.setRenderTarget(old[0]); renderer.setClearColor(old[1], old[2]); renderer.toneMapping = old[3]; renderer.autoClear = old[4]; g.dispose(); mat.dispose();
+  return strip.texture;
+}
+
+// Forests beyond the fields, in two rows, the second on higher ground. half: half the width of the battlefield.
+function horizon(strip, half) {
+  const p = [], n = [], u = [], c = [], index = [], N = 96;
+  for (const [away, base, high, turns, tone] of [[80, -2, 19, 7, 0.8], [140, 5, 24, 7, 0.72]]) for (let i = 0; i <= N; i++) {
+    const a = (i / N) * 6.2832, r = half + away, lift = base + (Math.sin(a * 3 + away) + Math.sin(a * 7 + away * 2)) * 2.2, k = p.length / 3;
+    for (const [y, v] of [[-14, 0.02], [lift, 0.02], [lift + high, 1]]) { p.push(Math.sin(a) * r, y, Math.cos(a) * r); n.push(-Math.sin(a) * 0.6, 0.8, -Math.cos(a) * 0.6); u.push((i / N) * turns, v); c.push(tone, tone, tone); }
+    if (i < N) for (const j of [0, 1]) index.push(k + j, k + j + 1, k + j + 3, k + j + 3, k + j + 1, k + j + 4);
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); g.setIndex(index);
+  const m = new THREE.MeshStandardMaterial({ map: strip, alphaTest: 0.35, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => {
+    roughLight(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.y < .1) diffuseColor.a = 1.;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
+  }; m.customProgramCacheKey = () => 'gfx-horizon';
+  const mesh = new THREE.Mesh(g, cheapLight(m)); mesh.name = 'map-horizon'; mesh.frustumCulled = false; return mesh;
+}
+
+/** list: { kind, x, y, z, s }. Returns { group, update(camera, quality) }; call update a few times a second. forest: half the size of the map, if there is forest on the horizon. */
+export function createTrees(ctx, gfx, list, time, forest = 0) {
+  const { all, sheet, twigs, strip } = shapes(ctx, gfx), group = new THREE.Group(); group.name = 'map-trees'; if (forest) group.add(horizon(strip, forest));
   const U = { uTime: time, uNear: { value: 60 }, uEye: { value: V(0, 0, 0) } }, R = rng(41);
   const bark = patch(gfx.material('bark', { vertexColors: true }), U, 'wood'), leaves = patch(new THREE.MeshStandardMaterial({ map: twigs, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true, alphaToCoverage: true }), U, 'leaf');
   const o = new THREE.Object3D(), tint = new THREE.Color();

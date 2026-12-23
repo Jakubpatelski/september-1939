@@ -6,6 +6,13 @@ import { MESH } from './kit.js';
 // Unpack the draped uniform, heads and hands.
 const bytes = (s, T) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new T(a.buffer); };
 const part = n => { const k = MESH[n]; if (!k.count) { k.p = Float32Array.from(bytes(k.p, Int16Array), v => v / 16000); k.n = Float32Array.from(bytes(k.n, Int8Array), v => v / 127); k.u = Float32Array.from(bytes(k.u, Uint16Array), v => v / 65535); k.i = bytes(k.i, Uint16Array); k.j = bytes(k.j, Uint8Array); k.w = Float32Array.from(bytes(k.w, Uint8Array), v => v / 255); k.count = k.p.length / 3; } return k; };
+// Heads share their corners, weights and map with the first one; the light version keeps some of its points.
+for (const n in MESH) if (/^head\d$/.test(n) && n !== 'head0') MESH[n] = { ...MESH.head0, ...MESH[n] };
+function lightHead(i) {
+  const name = `head${i}_lo`; if (MESH[name]) return MESH[name];
+  const k = part('head' + i), at = bytes(MESH.headLo.s, Uint16Array), pick = (a, n) => { const r = new a.constructor(at.length * n); at.forEach((v, q) => { for (let j = 0; j < n; j++) r[q * n + j] = a[v * n + j]; }); return r; };
+  return (MESH[name] = { p: pick(k.p, 3), n: pick(k.n, 3), u: pick(k.u, 2), j: pick(k.j, 4), w: pick(k.w, 4), i: bytes(MESH.headLo.i, Uint16Array), count: at.length });
+}
 const toRight = b => b >= 5 && b <= 7 || b >= 11 && b <= 13 ? b + 3 : b;
 
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'uaL', 'faL', 'haL', 'uaR', 'faR', 'haR', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR'];
@@ -44,8 +51,8 @@ const KIT = {
     leather: mat(0x1d1a18, 0.48, 0, L), boot: mat(0x1b1816, 0.42, 0, L), pack: mat(0x5a5f58, 0.95, 0, W), metal: mat(0x8d9091, 0.4, 0.5), piping: mat(0xd9dad4, 0.7), canister: mat(0x48525a, 0.6, 0.15),
   },
   poland: {
-    tunic: mat(0x8d7b52, 0.93, 0, C), trousers: mat(0x86744c, 0.93, 0, C), collar: mat(0x8d7b52, 0.93, 0, C), helmet: mat(0x6b5a30, 0.95, 0, 0),
-    leather: mat(0x6a4123, 0.58, 0, L), boot: mat(0x4a2c1a, 0.52, 0, L), pack: mat(0x8b8262, 0.96, 0, W), metal: mat(0xa9aaa6, 0.4, 0.5), piping: mat(0x1f2c52, 0.8), canister: mat(0x8d8058, 0.95, 0, W), wrap: mat(0x8a7850, 0.96, 0, W), blanket: mat(0x7a6a48, 0.97, 0, C),
+    tunic: mat(0x857753, 0.93, 0, C), trousers: mat(0x7e704f, 0.93, 0, C), collar: mat(0x857753, 0.93, 0, C), helmet: mat(0x6b5a30, 0.95, 0, 0),
+    leather: mat(0x6a4123, 0.58, 0, L), boot: mat(0x4a2c1a, 0.52, 0, L), pack: mat(0x8b8262, 0.96, 0, W), metal: mat(0xa9aaa6, 0.4, 0.5), piping: mat(0x1f2c52, 0.8), canister: mat(0x8d8058, 0.95, 0, W), wrap: mat(0x827452, 0.96, 0, W), blanket: mat(0x7a6a48, 0.97, 0, C),
   },
 };
 
@@ -72,13 +79,15 @@ function torsoW(x, y, z) {
   return two(2, 3, sm(1.47, 1.53, y) * 0.8);
 }
 
+const crate = (lo, w, h, d, b) => lo ? new THREE.BoxGeometry(w, h, d) : box(w, h, d, b);
 function ribbon(b, path, w, t, m, off = 0.006, seg = 14, bones = torsoW) { // strap lying on the tunic, path of [angle,y]
   const cv = new THREE.CatmullRomCurve3(path.map(([a, y]) => new THREE.Vector3(a, y, 0))), pos = [], idx = [], P = [], NN = [], up = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3();
   for (let i = 0; i <= seg; i++) { const q = cv.getPoint(i / seg); P.push(new THREE.Vector3(...onTorso(q.x, q.y, off))); NN.push(surface(q.x, q.y).n); }
   for (let i = 0; i <= seg; i++) {
     const p = P[i]; up.copy(P[Math.min(seg, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize(); n.copy(NN[i]); side.crossVectors(up, n).normalize();
-    for (const [s, o] of [[-1, -t], [-1, t], [1, t], [1, -t]]) pos.push(p.x + side.x * s * w / 2 + n.x * o, p.y + side.y * s * w / 2 + n.y * o, p.z + side.z * s * w / 2 + n.z * o);
-    if (i) for (let k = 0; k < 4; k++) { const a = (i - 1) * 4 + k, d = (i - 1) * 4 + (k + 1) % 4; idx.push(a, a + 4, d, d, a + 4, d + 4); }
+    for (const [s, o] of t ? [[-1, -t], [-1, t], [1, t], [1, -t]] : [[-1, 0], [1, 0]]) pos.push(p.x + side.x * s * w / 2 + n.x * o, p.y + side.y * s * w / 2 + n.y * o, p.z + side.z * s * w / 2 + n.z * o);
+    if (i && !t) { const a = i * 2 - 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } // far away: flat
+    if (i && t) for (let k = 0; k < 4; k++) { const a = (i - 1) * 4 + k, d = (i - 1) * 4 + (k + 1) % 4; idx.push(a, a + 4, d, d, a + 4, d + 4); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   b.add(g, m, { w: bones });
@@ -93,13 +102,22 @@ function mount(b, g, m, ang, y, off, w, extra = [0, 0, 0]) {
 // Skull profile: height from the centre, half width, front depth, back depth
 const SKULL = [[0.118, 0.001, 0.001, 0.001], [0.112, 0.032, 0.036, 0.040], [0.090, 0.056, 0.066, 0.074], [0.060, 0.070, 0.082, 0.093], [0.030, 0.0745, 0.0885, 0.098], [0, 0.0735, 0.0885, 0.096], [-0.030, 0.0695, 0.088, 0.083], [-0.055, 0.0635, 0.0875, 0.064], [-0.080, 0.0545, 0.085, 0.044], [-0.100, 0.041, 0.078, 0.028], [-0.112, 0.024, 0.060, 0.015], [-0.118, 0.001, 0.02, 0.001]];
 function skull(y) { let i = 0; while (i < SKULL.length - 2 && SKULL[i + 1][0] > y) i++; const a = SKULL[i], b = SKULL[i + 1], t = Math.min(1, Math.max(0, (a[0] - y) / (a[0] - b[0]))); return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * t); }
-const TONES = [0xffffff, 0xf0ddcf, 0xfff4ec];
-function head(b, side, v, lo) {
-  b.raw(part('head' + v % 3 + (lo ? '_lo' : '')), mat(TONES[v % 3], 0.56, 0, KIND.skin));
+// The people: shape of the head, which painted face (column, row in the skin picture), colour of the skin over it, eyes.
+const PEOPLE = [
+  { head: 0, face: [0, 0], tone: 0xffffff, eyes: 0x4d6a7d }, { head: 1, face: [1, 0], tone: 0xf6ebe4, eyes: 0x4a3420 }, { head: 2, face: [0, 0], tone: 0xf3e4d8, eyes: 0x5f7360 },
+  { head: 3, face: [0, 0], tone: 0xfff3ec, eyes: 0x55748c }, { head: 4, face: [1, 0], tone: 0xffffff, eyes: 0x5a4a34 }, { head: 5, face: [0, 1], tone: 0xf8ece4, eyes: 0x56707c },
+  { head: 6, face: [0, 1], tone: 0xf6efe8, eyes: 0x5d7486 }, { head: 7, face: [1, 1], tone: 0xf2e2d8, eyes: 0x5b4a36 }, { head: 8, face: [1, 1], tone: 0xffffff, eyes: 0x4b6350 },
+];
+export const MEN = 6; // how many different soldiers there are
+function head(b, who, lo) {
+  const H = PEOPLE[who], e = MESH.eyes[H.head];
+  b.raw(lo ? lightHead(H.head) : part('head' + H.head), mat(H.tone, 0.56, 0, KIND.skin), { tile: H.face });
+  b.add(ball(0.040, lo ? 6 : 14, lo ? 4 : 8), mat(0xa88472, 0.6, 0, KIND.skin), { p: [0, e[1] - 0.106, e[2] + 0.034], s: [0.80, 0.50, 1.05], w: 4 }); // closes the throat under the chin
   for (const s of [-1, 1]) {
-    const [x, y, z] = [s * -MESH.eye[0][0], MESH.eye[0][1], MESH.eye[0][2]];
-    if (lo) { b.add(ball(0.0123, 6, 4), mat(0x2a211b, 0.3), { p: [x, y, z], w: 4 }); continue; } // far away an eye is a dark spot
-    b.add(ball(0.0121, 14, 10), mat(0xcfc6b8, 0.22), { p: [x, y, z], w: 4 }); b.add(ball(0.0060, 12, 6), mat([0x4d6a7d, 0x4a3420, 0x5f7360][v % 3], 0.12), { p: [x, y - 0.0008, z - 0.0083], s: [1, 1, 0.68], w: 4 }); b.add(ball(0.0028, 8, 5), mat(0x050505, 0.08), { p: [x, y - 0.0008, z - 0.0113], s: [1, 1, 0.5], w: 4 });
+    const [x, y, z] = [s * -e[0], e[1], e[2]];
+    if (lo) { b.add(ball(0.0123, 5, 3), mat(0x2a211b, 0.3), { p: [x, y, z], w: 4 }); continue; } // far away an eye is a dark spot
+    b.add(ball(0.0121, 14, 10), mat(0xb9ada0, 0.22), { p: [x, y, z], w: 4, tint: (px, py, pz, c) => c.multiplyScalar(1 - 0.55 * sm(0.001, 0.007, py - y) - 0.25 * sm(0.005, 0.011, Math.abs(px - x))) }); // shaded by the lid
+    b.add(ball(0.0060, 12, 6), mat(H.eyes, 0.12), { p: [x, y - 0.0008, z - 0.0083], s: [1, 1, 0.68], w: 4 }); b.add(ball(0.0028, 8, 5), mat(0x050505, 0.08), { p: [x, y - 0.0008, z - 0.0113], s: [1, 1, 0.5], w: 4 });
   }
 }
 
@@ -144,11 +162,11 @@ export function arm(b, s, K, skin, lo, side, bare) {
 function leg(b, s, K, side, lo) {
   const x = s * HX, [th, sh, ft] = s < 0 ? [11, 12, 13] : [14, 15, 16], seg = lo ? 8 : 18, ger = side === 'germany';
   const w = (_, y) => y > 0.7 ? two(th, 0, sm(0.88, 0.99, y) * 0.6) : y > 0.4 ? two(sh, th, sm(KY - 0.05, KY + 0.05, y)) : two(ft, sh, sm(0.075, 0.12, y));
-  if (!K.skirt) b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
+  if (!K.skirt) b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { above: 0.85, flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
   const zc = HZ + 0.008;
   if (K.skirt) b.add(loft([[0.62, 0.066, 0.072, x, HZ], [0.48, 0.052, 0.058, x, zc], [0.40, 0.052, 0.060, x, zc], [0.32, 0.050, 0.060, x, zc], [0.2, 0.036, 0.042, x, zc], [0.10, 0.031, 0.037, x, zc], [0.06, 0.034, 0.045, x, zc]], seg), K.stocking, { w });
   else if (side === 'civilian') b.add(loft([[0.50, 0.074, 0.082, x, zc], [0.36, 0.070, 0.080, x, zc], [0.2, 0.067, 0.078, x, zc], [0.085, 0.068, 0.082, x, zc + 0.004], [0.075, 0.060, 0.074, x, zc + 0.004]], seg), K.trousers, { w });
-  else if (ger) b.add(loft((lo ? [[0.37, 0.062, 0.068], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.375, 0.057, 0.064], [0.372, 0.0635, 0.0705], [0.33, 0.063, 0.071], [0.26, 0.060, 0.068], [0.2, 0.053, 0.059], [0.15, 0.048, 0.054], [0.11, 0.046, 0.056], [0.07, 0.045, 0.060]]).map(([y, a, c]) => [y, a, c, x, zc]), seg), K.boot, { w });
+  else if (ger) b.add(loft((lo ? [[0.385, 0.071, 0.078], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.388, 0.066, 0.073], [0.385, 0.0725, 0.0800], [0.33, 0.0685, 0.0765], [0.26, 0.0625, 0.0705], [0.2, 0.053, 0.059], [0.15, 0.048, 0.054], [0.11, 0.046, 0.056], [0.07, 0.045, 0.060]]).map(([y, a, c]) => [y, a, c, x, zc]), seg), K.boot, { w });
   else {
     const rings = []; const n = lo ? 3 : 26; for (let i = 0; i <= n; i++) { const t = i / n, y = 0.405 - t * 0.265, cal = 0.047 + 0.0155 * Math.sin(Math.min(1, (1 - t) * 1.25) * Math.PI * 0.62), r = lo ? 0 : (i % 3 === 0 ? 0.0022 : i % 3 === 1 ? 0.0008 : -0.0012); rings.push([y, cal + r, cal * 1.12 + r, x, zc]); }
     b.add(loft(rings, seg), K.wrap, { w }); b.add(loft([[0.165, 0.044, 0.051, x, zc], [0.12, 0.045, 0.055, x, zc], [0.07, 0.045, 0.060, x, zc]], seg), K.boot, { w });
@@ -175,12 +193,12 @@ function collarPoint(a, row) {
   p.addScaledVector(out, o + low * tip * 0.004); p.y += y; return p;
 }
 // Stand-and-fall collar grown from the neck edge of the tunic.
-function collar(b, K) {
-  const n = 56, pos = [], idx = [], rows = 9, R = [0, 1, 1.5, 2, 2.5, 3, 3.7, 4.4, 5];
+function collar(b, K, lo) {
+  const n = lo ? 14 : 56, pos = [], idx = [], R = lo ? [0, 2.4, 3.6, 5] : [0, 1, 1.5, 2, 2.5, 3, 3.7, 4.4, 5], rows = R.length;
   for (const r of R) for (let i = 0; i <= n; i++) pos.push(...collarPoint(i / n * Math.PI * 2, r).toArray());
   for (let r = 0; r < rows - 1; r++) for (let i = 0; i < n; i++) { const a = r * (n + 1) + i; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const q = 8 * (n + 1) + Math.round(n / 4); if (g.attributes.normal.getX(q) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  const q = (rows - 1) * (n + 1) + Math.round(n / 4); if (g.attributes.normal.getX(q) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
   b.add(g, K.collar, { w: 3 });
 }
 
@@ -194,17 +212,17 @@ function torso(b, side, K, v, lo) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getZ(n * 2) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
     b.add(g, K.leather, { w: 0 });
   }
-  if (lo) { b.add(loft([[1.47, 0.082, 0.078, 0, 0.01], [1.54, 0.073, 0.074, 0, 0.012]], 12), K.collar, { w: 3 }); }
+  if (lo) { collar(b, K, true); for (const s of [-1, 1]) ribbon(b, [[s * 0.72, 1.07], [s * 0.67, 1.32], [s * 1.10, 1.462], [s * 1.60, 1.49], [s * 2.3, 1.44], [Math.PI * s * 0.985, 1.24]], 0.034, 0, K.leather, 0.014, 9); }
   // ammunition pouches
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const a = s * (0.42 + i * 0.30);
-    if (lo) { if (i === 1) mount(b, box(0.17, 0.085, 0.04), K.leather, a, 1.035, 0.02); continue; }
+    if (lo) { if (i === 1) mount(b, crate(true, 0.17, 0.085, 0.04), K.leather, a, 1.035, 0.02); if (!i && s > 0) mount(b, crate(true, 0.06, 0.045, 0.02), K.metal, 0, 1.05, 0.004, 0); continue; }
     if (ger) { mount(b, box(0.056, 0.078, 0.034, 0.006), K.leather, a, 1.035, 0.024, 0); mount(b, box(0.058, 0.034, 0.038, 0.006), K.leather, a, 1.062, 0.025, 0); mount(b, box(0.012, 0.045, 0.006, 0.002), K.leather, a, 1.03, 0.045, 0); mount(b, ball(0.004, 6, 4), K.metal, a, 1.013, 0.048, 0); }
     else { mount(b, box(0.058, 0.092, 0.036, 0.010), K.leather, a, 1.025, 0.024, 0); mount(b, box(0.060, 0.050, 0.040, 0.010), K.leather, a, 1.052, 0.026, 0); mount(b, ball(0.005, 6, 4), K.metal, a, 1.028, 0.048, 0); }
   }
   // shoulder straps meeting at the back
   if (!lo) for (const s of [-1, 1]) {
-    ribbon(b, [[s * 0.72, 1.06], [s * 0.70, 1.2], [s * 0.66, 1.33], [s * 0.80, 1.42], [s * 1.15, 1.468], [s * 1.57, 1.487], [s * 2.05, 1.478], [s * 2.45, 1.42], [s * 2.75, 1.34], [Math.PI * s * 0.985, 1.24]], 0.030, 0.0028, K.leather, 0.008, 34);
+    ribbon(b, [[s * 0.72, 1.06], [s * 0.70, 1.2], [s * 0.66, 1.33], [s * 0.80, 1.42], [s * 1.15, 1.468], [s * 1.57, 1.487], [s * 2.05, 1.478], [s * 2.45, 1.42], [s * 2.75, 1.34], [Math.PI * s * 0.985, 1.24]], 0.030, 0.0028, K.leather, 0.0105, 34);
     mount(b, torus(0.012, 0.0025, 5, 12), K.metal, s * 0.75, 1.27, 0.014);
   }
   if (!lo) ribbon(b, [[Math.PI, 1.25], [Math.PI, 1.16], [Math.PI, 1.06]], 0.032, 0.0025, K.leather, 0.004, 6);
@@ -219,6 +237,7 @@ function torso(b, side, K, v, lo) {
       const m = new THREE.Matrix4().makeRotationY(Math.PI - 0.42); m.setPosition(...onTorso(0.62, 1.365, 0.004)); b.add(plate([[-0.036, 0.010], [-0.008, 0.006], [0, 0.013], [0.008, 0.006], [0.036, 0.010], [0.028, 0.000], [0.009, -0.004], [0.004, -0.014], [-0.004, -0.014], [-0.009, -0.004], [-0.028, 0.0]], 0.002), mat(0xaeb0a6, 0.8, 0, C), { m, w: torsoW });
     }
     collar(b, K);
+    if (ger && v === 5) b.add(tressLine(), mat(0xb9bbb4, 0.6, 0.25), { w: 3 });
     for (const s of [-1, 1]) { // collar patches, lying on the folded collar
       const m = collarAt(s * 0.44, 0.45), put = (g, k, x, y, z) => b.add(g, k, { m: m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), w: 3 });
       if (ger) { put(box(0.040, 0.021, 0.002, 0.0006), K.collar, 0, 0, 0.001); for (const y of [-0.005, 0.005]) put(box(0.034, 0.0055, 0.0016, 0.0005), mat(0x8f948b, 0.85, 0, C), 0, y, 0.0022); }
@@ -231,56 +250,139 @@ function torso(b, side, K, v, lo) {
     const tin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 0.12, 1.15)); tin.setPosition(-0.075, 0.975, 0.172); // gas mask tin
     b.add(cylY(0.048, 0.048, 0.235, lo ? 8 : 20), K.canister, { m: tin, w: 0 });
     if (!lo) { for (let i = 0; i < 5; i++) b.add(torus(0.048, 0.0022, 5, 20), K.canister, { m: tin, p: [0, -0.07 + i * 0.034, 0], r: [Math.PI / 2, 0, 0], w: 0 }); b.add(cylY(0.051, 0.051, 0.03, 20), K.canister, { m: tin, p: [0, 0.112, 0], w: 0 }); }
-    b.add(box(0.21, 0.19, 0.055, 0.02), K.pack, { p: [0.105, 0.93, 0.165], r: [0, 0.42, 0], w: 0 }); // bread bag
+    b.add(crate(lo, 0.21, 0.19, 0.055, 0.02), K.pack, { p: [0.105, 0.93, 0.165], r: [0, 0.42, 0], w: 0 }); // bread bag
     if (!lo) { b.add(box(0.215, 0.11, 0.06, 0.02), K.pack, { p: [0.106, 0.975, 0.168], r: [0, 0.42, 0], w: 0 }); b.add(ball(0.062, 14, 10), mat(0x5a4632, 0.95, 0, C), { p: [0.135, 0.925, 0.215], s: [1, 1.35, 0.6], r: [0, 0.5, 0], w: 0 }); b.add(cylY(0.026, 0.022, 0.05, 12), mat(0x1c1c1c, 0.5, 0.2), { p: [0.135, 1.015, 0.215], w: 0 });
       b.add(box(0.12, 0.17, 0.02, 0.006), K.leather, { p: [-0.185, 0.90, 0.045], r: [0, 1.4, 0], w: 0 }); b.add(cylY(0.013, 0.015, 0.30, 10), mat(0x8a6640, 0.7, 0, KIND.wood), { p: [-0.205, 0.80, 0.05], r: [0.05, 0, 0], w: (x, y) => two(11, 0, sm(0.7, 0.92, y)) }); // spade
       b.add(cylY(0.008, 0.012, 0.29, 8), K.leather, { p: [-0.20, 0.87, -0.015], r: [0.12, 0, 0], w: (x, y) => two(11, 0, sm(0.75, 0.95, y)) }); }
-    if (v === 1) { b.add(cylY(0.055, 0.055, 0.34, lo ? 8 : 16), mat(0x55604a, 0.95, 0, C), { p: [0, 1.30, 0.175], r: [0, 0, Math.PI / 2], w: 2 }); if (!lo) for (const x of [-0.1, 0.1]) b.add(torus(0.057, 0.005, 5, 18), K.leather, { p: [x, 1.30, 0.175], r: [0, Math.PI / 2, 0], w: 2 }); }
+    if (v === 1 || v === 4) { b.add(cylY(0.055, 0.055, 0.34, lo ? 8 : 16), v === 4 ? mat(0xffffff, 0.95, 0, KIND.camo) : mat(0x55604a, 0.95, 0, C), { p: [0, 1.30, 0.175], r: [0, 0, Math.PI / 2], w: 2 }); if (!lo) for (const x of [-0.1, 0.1]) b.add(torus(0.057, 0.005, 5, 18), K.leather, { p: [x, 1.30, 0.175], r: [0, Math.PI / 2, 0], w: 2 }); }
   } else {
-    b.add(box(0.30, 0.31, 0.12, 0.03), K.pack, { p: [0, 1.265, 0.177], w: 2 }); // pack with rolled blanket
+    b.add(crate(lo, 0.30, 0.31, 0.12, 0.03), K.pack, { p: [0, 1.265, 0.177], w: 2 }); // pack with rolled blanket
     if (!lo) { b.add(box(0.31, 0.20, 0.128, 0.03), K.pack, { p: [0, 1.328, 0.179], w: 2 }); for (const x of [-0.08, 0.08]) { b.add(box(0.020, 0.29, 0.008, 0.002), K.leather, { p: [x, 1.27, 0.244], w: 2 }); b.add(box(0.026, 0.02, 0.012, 0.003), K.metal, { p: [x, 1.19, 0.246], w: 2 }); } }
     const roll = tube([[-0.178, 1.13, 0.182], [-0.183, 1.30, 0.182], [-0.165, 1.425, 0.182], [-0.09, 1.462, 0.182], [0.09, 1.462, 0.182], [0.165, 1.425, 0.182], [0.183, 1.30, 0.182], [0.178, 1.13, 0.182]], 0.042, lo ? 10 : 34, lo ? 5 : 12); b.add(roll, K.blanket, { w: 2 });
     if (!lo) for (const x of [-1, 1]) for (const y of [1.18, 1.34]) b.add(torus(0.043, 0.004, 5, 16), K.leather, { p: [x * 0.182, y, 0.182], r: [Math.PI / 2, 0, 0], w: 2 });
-    b.add(box(0.19, 0.19, 0.075, 0.02), K.canister, { p: [-0.185, 0.92, 0.075], r: [0, 1.2, 0], w: 0 }); // gas mask bag
-    b.add(box(0.19, 0.17, 0.055, 0.02), K.pack, { p: [0.165, 0.93, 0.115], r: [0, 0.95, 0], w: 0 }); // bread bag
-    if (!lo) { b.add(box(0.195, 0.08, 0.08, 0.02), K.canister, { p: [-0.186, 0.985, 0.076], r: [0, 1.2, 0], w: 0 }); b.add(box(0.195, 0.09, 0.06, 0.02), K.pack, { p: [0.166, 0.975, 0.117], r: [0, 0.95, 0], w: 0 }); ribbon(b, [[0.95, 1.44], [0.35, 1.33], [-0.3, 1.18], [-1.1, 1.0]], 0.026, 0.0022, K.pack, 0.007, 18);
+    b.add(crate(lo, 0.19, 0.19, 0.075, 0.02), K.canister, { p: [-0.185, 0.92, 0.075], r: [0, 1.2, 0], w: 0 }); // gas mask bag
+    b.add(crate(lo, 0.19, 0.17, 0.055, 0.02), K.pack, { p: [0.165, 0.93, 0.115], r: [0, 0.95, 0], w: 0 }); // bread bag
+    if (!lo) { b.add(box(0.195, 0.08, 0.08, 0.02), K.canister, { p: [-0.186, 0.985, 0.076], r: [0, 1.2, 0], w: 0 }); b.add(box(0.195, 0.09, 0.06, 0.02), K.pack, { p: [0.166, 0.975, 0.117], r: [0, 0.95, 0], w: 0 }); ribbon(b, [[0.95, 1.44], [0.35, 1.33], [-0.3, 1.18], [-1.1, 1.0]], 0.026, 0.0022, K.pack, 0.009, 18);
       b.add(cylY(0.013, 0.015, 0.27, 10), mat(0x8a6640, 0.7, 0, KIND.wood), { p: [0.20, 0.83, 0.02], r: [0.05, 0, 0], w: (x, y) => two(14, 0, sm(0.72, 0.92, y)) }); }
   }
 }
 
+// Silver braid along the edge of a sergeant's collar.
+function tressLine() { const p = []; for (let i = 0; i <= 40; i++) { const a = 0.05 + (Math.PI * 2 - 0.10) * i / 40, q = collarPoint(a, 4.75), c = collarPoint(a, 3.5); p.push([q.x + (q.x - c.x) * 0.05, q.y, q.z + (q.z - c.z) * 0.05]); } return tube(p, 0.0030, 60, 4); }
+const CAPS = (v) => v === 3; // these men wear a cloth cap instead of the helmet
+function cap(b, side, K, lo) {
+  const seg = lo ? 10 : 30, m = new THREE.Matrix4().makeTranslation(0, 1.70, 0).multiply(new THREE.Matrix4().makeRotationZ(side === 'germany' ? -0.10 : 0)).multiply(new THREE.Matrix4().makeTranslation(0, -1.70, 0)), o = { m, w: 4 };
+  if (side === 'germany') { // folding side cap
+    b.add(loft([[1.700, 0.0800, 0.1010, 0, -0.012], [1.735, 0.0800, 0.1030, 0, -0.012], [1.765, 0.058, 0.1040, 0, -0.012], [1.785, 0.030, 0.0990, 0, -0.012], [1.792, 0.006, 0.0860, 0, -0.012]], seg), K.tunic, o);
+    b.add(loft([[1.697, 0.0835, 0.1045, 0, -0.012], [1.733, 0.0838, 0.1070, 0, -0.012]], seg, 'y', (an) => 1 - 0.02 * Math.cos(an * 2)), K.trousers, o);
+    if (!lo) for (const [c, r] of [[0x8e1f1c, 0.0030], [0xd8d6cc, 0.0058], [0x141414, 0.0085]]) b.add(ball(r, 10, 6), mat(c, 0.6), { m, p: [0, 1.716, -0.1185 + (r - 0.003) * 0.25], s: [1, 1, 0.35], w: 4 });
+  } else { // four-cornered field cap, one corner to the front
+    const four = (an, y) => 1 + (1.17 / (Math.abs(Math.cos(an)) + Math.abs(Math.sin(an))) - 0.965) * sm(1.725, 1.775, y);
+    b.add(loft([[1.697, 0.0825, 0.1040, 0, -0.012], [1.728, 0.0830, 0.1050, 0, -0.012], [1.760, 0.098, 0.1190, 0, -0.012], [1.782, 0.108, 0.1290, 0, -0.012], [1.790, 0.104, 0.1240, 0, -0.012], [1.794, 0.050, 0.060, 0, -0.012]], lo ? 12 : 40, 'y', four), K.tunic, o);
+    b.add(loft([[-0.168, 0.028, 0.003, 0, 1.689], [-0.150, 0.056, 0.004, 0, 1.694], [-0.120, 0.074, 0.005, 0, 1.701], [-0.080, 0.078, 0.005, 0, 1.706]], lo ? 6 : 18, 'z'), K.trousers, o);
+    if (!lo) b.add(plate([[-0.020, 0.014], [-0.008, 0.009], [-0.004, 0.018], [0.004, 0.018], [0.008, 0.009], [0.020, 0.014], [0.015, -0.004], [0.006, -0.012], [-0.006, -0.012], [-0.015, -0.004]], 0.003), mat(0xb9bab4, 0.45, 0.5), { m, p: [0, 1.752, -0.137], r: [0, Math.PI, 0], w: 4 });
+  }
+}
+// Grass and leaves pushed under a band round the helmet.
+function foliage(b, side, lo) {
+  let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647, pos = [], idx = [], n = lo ? 14 : 44, out = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), cols = [];
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, h = rnd() * 0.55, x = Math.sin(a) * 0.104, z = -Math.cos(a) * 0.125, l = 0.045 + rnd() * 0.055, w = 0.007 + rnd() * 0.012; out.set(Math.sin(a), 0.25, -Math.cos(a)).normalize(); u.set((rnd() - 0.5) * 1.2, 1 - h, (rnd() - 0.5) * 1.2).addScaledVector(out, 0.35 + h).normalize(); t.crossVectors(u, out).normalize();
+    const v = pos.length / 3, y = 1.722 + rnd() * 0.012; pos.push(x - t.x * w * 0.4, y, z - t.z * w * 0.4, x + u.x * l * 0.5 + t.x * w, y + u.y * l * 0.5 + t.y * w, z + u.z * l * 0.5 + t.z * w, x + u.x * l * 0.5 - t.x * w, y + u.y * l * 0.5 - t.y * w, z + u.z * l * 0.5 - t.z * w, x + u.x * l + out.x * 0.012, y + u.y * l - 0.008, z + u.z * l + out.z * 0.012);
+    idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v, v + 2, v + 1, v + 1, v + 2, v + 3); const c = new THREE.Color([0x46562a, 0x5d6a33, 0x8a7d43, 0x3a4a26][i % 4]).multiplyScalar(0.8 + rnd() * 0.4); for (let k = 0; k < 4; k++) cols.push(c);
+  }
+  const g = new THREE.BufferGeometry(), nor = []; for (let i = 0; i < pos.length; i += 3) { t.set(pos[i], 0.05, pos[i + 2]).normalize(); nor.push(t.x, 0.35, t.z); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  let i = 0; b.add(g, mat(0xffffff, 0.9), { w: 4, tint: (x, y, z, c) => c.copy(cols[i++]) });
+  if (!lo) b.add(torus(0.1, 0.004, 5, 36), mat(0x23201c, 0.8), { p: [0, 1.722, 0.002], r: [Math.PI / 2, 0, 0], s: [1.055, 1.265, 1], w: 4 });
+}
+// Field glasses on the chest and a map case: the man who leads.
+function leader(b, K, lo) {
+  const p = onTorso(0, 1.235, 0.026), dark = mat(0x1c1b1a, 0.45, 0.15);
+  for (const s of [-1, 1]) { b.add(cylY(0.021, 0.017, 0.055, lo ? 6 : 14), dark, { p: [s * 0.030, p[1] - 0.022, p[2]], w: 2 }); b.add(cylY(0.013, 0.015, 0.045, lo ? 5 : 12), dark, { p: [s * 0.026, p[1] + 0.028, p[2]], w: 2 }); if (!lo) ribbon(b, [[s * 0.22, 1.25], [s * 0.42, 1.38], [s * 0.85, 1.462], [s * 1.35, 1.492]], 0.012, 0.0014, K.leather, 0.014, 14); }
+  b.add(crate(lo, 0.036, 0.030, 0.016, 0.004), dark, { p: [0, p[1], p[2]], w: 2 });
+  b.add(crate(lo, 0.19, 0.24, 0.035, 0.010), K.leather, { p: [-0.205, 0.875, -0.02], r: [0, 1.45, 0], w: (x, y) => two(11, 0, sm(0.75, 0.95, y)) });
+  if (!lo) b.add(box(0.194, 0.11, 0.040, 0.010), K.leather, { p: [-0.207, 0.935, -0.02], r: [0, 1.45, 0], w: (x, y) => two(11, 0, sm(0.75, 0.95, y)) });
+}
+
 // ---- civilians ----
-// 0 a man in a jacket and flat cap, 1 a woman with a headscarf, 2 an old man, bareheaded, 3 a woman with her hair up.
-const TWEED = (c) => mat(c, 0.95, 0, C);
+// 0 a man in a jacket and flat cap, 1 a countrywoman with headscarf, cardigan and apron, 2 an old man, bareheaded, 3 a woman in a belted coat, her hair up.
+const TWEED = (c) => mat(c, 0.95, 0, C), HAIR = (c, light, tile) => ({ r: 0.62, m: 0, k: KIND.skin, c: new THREE.Color(c).multiplyScalar(light), strands: tile });
 const CIVIL = [
-  { tunic: TWEED(0x4a4139), trousers: TWEED(0x35332f), shirt: TWEED(0xb9b2a0), hat: TWEED(0x3d3a36) },
-  { tunic: TWEED(0x5a3a3c), skirt: TWEED(0x3a3d46), scarf: TWEED(0x9a8f7c), stocking: mat(0x7d6352, 0.8, 0, C), shirt: TWEED(0xc7beaa) },
-  { tunic: TWEED(0x54534e), trousers: TWEED(0x40372e), shirt: TWEED(0xc9c3b4), hair: mat(0x9b968c, 0.95) },
-  { tunic: TWEED(0x34464a), skirt: TWEED(0x34464a), stocking: mat(0x6f5748, 0.8, 0, C), shirt: TWEED(0xcfc5b0), hair: mat(0x3a261a, 0.8), bun: true },
+  { who: 0, tunic: TWEED(0x5b5044), trousers: TWEED(0x3f3b36), shirt: TWEED(0xc9c2b0), tie: TWEED(0x4b2523), hat: TWEED(0x46403a) },
+  { who: 7, tunic: TWEED(0x6b3f3d), skirt: TWEED(0x3d4048), scarf: TWEED(0xb09a78), apron: TWEED(0xb7b0a0), stocking: mat(0x7d6352, 0.8, 0, C), shirt: TWEED(0xd0c8b6), hem: 0.36 },
+  { who: 6, tunic: TWEED(0x5c5a52), vest: TWEED(0x3c3a37), trousers: TWEED(0x494036), shirt: TWEED(0xd0cabb), hair: HAIR(0xffffff, 1.5, [0.004, 0.40]) },
+  { who: 8, tunic: TWEED(0x3f5a5c), skirt: TWEED(0x3f5a5c), belt: TWEED(0x33494b), stocking: mat(0x8a6c5a, 0.7, 0, C), shirt: TWEED(0xd9d0bd), hair: HAIR(0xffdcc0, 2.6, [0.504, 0.40]), bun: true, hem: 0.44 },
 ].map((k) => ({ boot: mat(0x2a1d16, 0.5, 0, L), collar: k.tunic, metal: mat(0x2c2622, 0.6), ...k }));
 
 // Cloth or hair round the head, open at the face. open(y) = half the width of the opening, as an angle; gap = how far off the skull.
-function wrap(b, m, ys, open, gap, lo) {
-  const n = lo ? 12 : 30, pos = [], idx = [];
-  for (const y of ys) { const [w, f, k] = skull(Math.max(-0.117, Math.min(0.117, y))), o = open(y), g = gap(y); for (let i = 0; i <= n; i++) { const a = o + (Math.PI * 2 - 2 * o) * (i / n), c = -Math.cos(a); pos.push(Math.sin(a) * (w + g), y + 1.655, c * ((c < 0 ? f : k) + g) - 0.018); } }
+function wrap(b, m, ys, open, gap, lo, strands, dy = 0, dz = 0) {
+  const n = lo ? 12 : 36, pos = [], idx = [];
+  for (const y of ys) { const [w, f, k] = skull(Math.max(-0.117, Math.min(0.117, y))), o = open(y), g = gap(y); for (let i = 0; i <= n; i++) { const a = o + (Math.PI * 2 - 2 * o) * (i / n), c = -Math.cos(a), e = strands ? (g + 0.004) * sm(0, 0.55, Math.min(a, Math.PI * 2 - a) - o + (o ? 0 : sm(0.100, 0.117, y) + 0.25 * sm(0.085, 0.1, y))) * (1 + 0.16 * Math.sin(a * 23 + y * 60) * Math.sin(a * 7)) - 0.004 : g; pos.push(Math.sin(a) * (w + e), y + 1.655 + dy, c * ((c < 0 ? f : k) + e) - 0.018 + dz); } }
   for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1; idx.push(a, a + 1, c, a + 1, c + 1, c, a, c, a + 1, a + 1, c, c + 1); }
   const half = pos.length / 3, g = new THREE.BufferGeometry(); // two sides: the second copy of the points keeps its own normals
   const front = [], back = []; for (let i = 0; i < idx.length; i += 12) { front.push(...idx.slice(i, i + 6)); back.push(...idx.slice(i + 6, i + 12).map((q) => q + half)); }
   g.setAttribute('position', new THREE.Float32BufferAttribute([...pos, ...pos], 3)); g.setIndex([...front, ...back]); g.computeVertexNormals();
-  b.add(g, m, { w: (x, y) => two(3, 4, sm(1.52, 1.58, y)) });
+  const v0 = b.map.length / 2; b.add(g, m, { w: (x, y) => two(3, 4, sm(1.52, 1.58, y)) });
+  if (strands) for (let i = 0; i < half * 2; i++) { b.surf[(v0 + i) * 4] = 0.5; const col = i % half % (n + 1) / n, row = Math.floor(i % half / (n + 1)) / (ys.length - 1); b.map[(v0 + i) * 2] = strands[0] + 0.045 * (1 - Math.abs(col * 2 - 1)) + 0.002; b.map[(v0 + i) * 2 + 1] = strands[1] - 0.17 * row; } // painted hair, taken from the back of a head
 }
 
+// A piece of cloth lying on the tunic between two lines, given as distances round it from the middle of the front.
+function patch(b, m, y0, y1, left, right, off, nx, ny) {
+  const pos = [], idx = [];
+  for (let j = 0; j <= ny; j++) { const y = y0 + (y1 - y0) * j / ny, a = angleAt(left(y), y), c = angleAt(right(y), y); for (let i = 0; i <= nx; i++) pos.push(...onTorso(a + (c - a) * i / nx, y, typeof off === 'number' ? off : off(i / nx, y))); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; idx.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const q = Math.floor(pos.length / 6), n = g.attributes.normal, p = surface(angleAt((left(y0) + right(y0)) / 2, y0), y0).n; if (n.getX(q) * p.x + n.getZ(q) * p.z < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  b.add(g, m, { w: torsoW });
+}
+// The skirt follows the waist at the top and hangs free further down; each side goes with its own leg.
+function skirt(b, m, hem, lo, top = 1.05, grow = 0, from = -Math.PI, to = Math.PI) {
+  const w = (x, y) => { const r = sm(-0.17, 0.17, x), k = sm(0.97, 0.72, y) * 0.86, low = sm(0.56, 0.40, y) * 0.35; return [[0, 1 - k], [11, k * (1 - r) * (1 - low)], [14, k * r * (1 - low)], [r > 0.5 ? 15 : 12, k * low]]; };
+  const pos = [], idx = [], full = to - from > 6, n = Math.round((lo ? 14 : 48) * (full ? 1 : 0.45)), rows = lo ? 5 : 12;
+  for (let j = 0; j <= rows; j++) { const t = j / rows, y = top + (hem - top) * t; for (let i = 0; i <= n; i++) {
+    const a = from + (to - from) * i / n, q = surface(a, top).p, r0 = Math.hypot(q.x, q.z) + 0.009, r1 = 1 / Math.hypot(Math.sin(a) / 0.235, Math.cos(a) / 0.205), k = sm(0, 0.42, t) * 0.62 + t * 0.38;
+    const r = (r0 + (r1 - r0) * k) * (1 + (Math.sin(a * 9 + 1) * 0.030 + Math.sin(a * 17) * 0.014) * sm(0.05, 0.8, t)) + grow; pos.push(Math.sin(a) * r, y, -Math.cos(a) * r + HZ * 0.6 * k); } }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const h = Math.floor(n / 2) + (n + 1); if (g.attributes.normal.getZ(h) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  if (full) { const N = g.attributes.normal; for (let j = 0; j <= rows; j++) { const p = j * (n + 1), q = p + n, x = N.getX(p) + N.getX(q), y = N.getY(p) + N.getY(q), z = N.getZ(p) + N.getZ(q), l = Math.hypot(x, y, z); N.setXYZ(p, x / l, y / l, z / l); N.setXYZ(q, x / l, y / l, z / l); } }
+  b.add(g, m, { w });
+}
+// The jacket was draped as an army tunic. Its back has no pockets, so the front shows the folds of the back, mirrored.
+const PLAIN_FRONT = (u) => { const t = u * 2; return (t < 0.25 ? 0.5 - t : t > 0.75 ? 1.5 - t : t) / 2; };
 function clothes(b, K, lo) {
-  b.raw(part(lo ? 'torso_lo' : 'torso'), K.tunic);
-  if (lo) b.add(loft([[1.475, 0.075, 0.070, 0, 0.01], [1.525, 0.066, 0.066, 0, 0.012]], 10), K.collar, { w: 3 });
-  else {
-    b.add(loft([[1.47, 0.066, 0.066, 0, 0.010], [1.535, 0.0605, 0.062, 0, 0.010]], 20), K.shirt, { w: 3 }); collar(b, K);
-    for (let i = 0; i < 4; i++) mount(b, ball(0.008, 8, 5), K.metal, angleAt(0.012, 0.98 + i * 0.12), 0.98 + i * 0.12, 0.003);
-  }
+  b.raw(part(lo ? 'torso_lo' : 'torso'), K.tunic, { u: PLAIN_FRONT, cut: K.skirt ? 1.035 : 0 });
+  if (lo) b.add(loft([[1.475, 0.075, 0.070, 0, 0.01], [1.525, 0.066, 0.066, 0, 0.012]], 10), K.shirt, { w: 3 });
+  else collar(b, { collar: K.shirt });
+  const low = K.belt ? 1.17 : K.apron ? 1.06 : 1.19, ny = lo ? 3 : 10, V = (y) => 0.062 * sm(low - 0.03, 1.45, y) ** 0.8 + 0.001, W = (y) => (K.apron ? 0.016 : 0.052 * sm(low - 0.01, 1.36, y) * (1 - 0.35 * sm(1.385, 1.40, y)) + 0.004);
+  patch(b, K.vest || K.shirt, low, 1.465, (y) => -V(y) - 0.004, V2 => V(V2) + 0.004, 0.0035, lo ? 2 : 8, ny); // what shows in the opening
+  if (K.vest) patch(b, K.shirt, 1.30, 1.466, (y) => -0.045 * sm(1.29, 1.45, y) - 0.001, (y) => 0.045 * sm(1.29, 1.45, y) + 0.001, 0.0055, lo ? 1 : 4, ny);
+  if (K.tie) patch(b, K.tie, low, 1.462, (y) => -0.011 - 0.010 * sm(1.42, 1.25, y), (y) => 0.011 + 0.010 * sm(1.42, 1.25, y), 0.0065, 2, ny);
+  for (const s of [-1, 1]) patch(b, K.tunic, low, 1.462, (y) => s * V(y), (y) => s * (V(y) + W(y)), (t) => 0.0075 + 0.004 * Math.sin(Math.min(1, t * 1.4) * Math.PI), lo ? 1 : 4, ny); // lapels
+  if (!lo) for (let i = 0; i < (K.skirt ? 2 : 3); i++) { const y = low - 0.03 - i * 0.10; mount(b, ball(0.0085, 8, 5), K.metal, angleAt(0.012, y), y, 0.003); }
+  if (!lo && !K.skirt) for (const s of [-1, 1]) patch(b, K.tunic, 0.955, 0.985, (y) => s * 0.075, (y) => s * 0.205, 0.004, 5, 1); // pocket flaps
   if (!K.skirt) return;
-  // The skirt hangs from the hips; each side follows its own leg.
-  const w = (x, y) => { const r = sm(-0.09, 0.09, x), k = sm(0.95, 0.74, y), low = sm(0.56, 0.40, y) * 0.55; return [[0, 1 - k], [11, k * (1 - r) * (1 - low)], [14, k * r * (1 - low)], [r > 0.5 ? 15 : 12, k * low]]; };
-  const rings = [[0.98, 0.150, 0.118], [0.92, 0.172, 0.140], [0.84, 0.186, 0.156], [0.74, 0.196, 0.166], [0.64, 0.206, 0.176], [0.54, 0.216, 0.186], [0.44, 0.226, 0.196], [0.40, 0.229, 0.199]];
-  b.add(loft(rings.map(([y, a, c]) => [y, a, c, 0, HZ, 2.3]), lo ? 12 : 40, 'y', lo ? undefined : (an, y) => 1 + Math.sin(an * 11) * 0.035 * sm(0.9, 0.45, y)), K.skirt, { w });
+  skirt(b, K.skirt, K.hem, lo);
+  if (K.apron) skirt(b, K.apron, K.hem + 0.10, lo, 1.055, 0.007, -0.95, 0.95);
+  const n = lo ? 12 : 40, m = K.belt || K.apron || K.skirt; for (const [y0, y1] of [[1.035, 1.075]]) patchRound(b, m, y0, y1, 0.009, n);
+  if (K.belt && !lo) { mount(b, box(0.050, 0.046, 0.008, 0.002), K.metal, 0, 1.055, 0.014, 0); mount(b, box(0.036, 0.032, 0.010, 0.002), K.belt, 0, 1.055, 0.014, 0); }
+}
+function patchRound(b, m, y0, y1, off, n) { // a band round the waist
+  const pos = [], idx = []; for (const [y, o] of [[y0, -0.004], [y0 + 0.003, off], [y1 - 0.003, off], [y1, -0.004]]) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, q = onTorso(a, y, o); pos.push(...q); }
+  for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) { const a = j * n + i, c = j * n + (i + 1) % n; idx.push(a, a + n, c, c, a + n, c + n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getZ(n) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); } b.add(g, m, { w: torsoW });
+}
+// A woman's build: narrower waist, shoulders and arms.
+function figure(b) {
+  const P = b.pos, V = new THREE.Vector3(), A = new THREE.Vector3(), line = (s, p, q) => { const a = V3(J[p]), c = V3(J[q]); a.x *= s; c.x *= s; return [a, c.sub(a)]; };
+  const arms = [-1, 1].map((s) => [line(-s, 'sh', 'el'), line(-s, 'el', 'wr')]);
+  for (let i = 0; i < P.length; i += 3) {
+    const [x, y, z] = [P[i], P[i + 1], P[i + 2]], v = i / 3 * 4; let armW = 0; for (let j = 0; j < 4; j++) if ([5, 6, 7, 8, 9, 10].includes(b.si[v + j])) armW += b.sw[v + j];
+    if (armW > 0.05) { let best = 9, to = null; for (const [a, d] of arms[x < 0 ? 0 : 1]) { const t = Math.min(1, Math.max(0, V.set(x, y, z).sub(a).dot(d) / d.lengthSq())); A.copy(a).addScaledVector(d, t); const l = A.distanceTo(V.set(x, y, z)); if (l < best) { best = l; to = A.clone(); } } const k = 0.17 * armW; P[i] += (to.x - x) * k; P[i + 1] += (to.y - y) * k; P[i + 2] += (to.z - z) * k; }
+    if (y > 1.5 || y < 0.95) continue; const body = 1 - Math.min(1, armW), wst = 1 - 0.13 * Math.exp(-(((y - 1.09) / 0.10) ** 2)) * body, sh = 1 - 0.05 * sm(1.28, 1.40, y);
+    P[i] *= wst * sh; P[i + 2] = P[i + 2] * wst - (z < 0 ? 0.020 * Math.exp(-(((y - 1.285) / 0.055) ** 2) - (((Math.abs(x) - 0.070) / 0.050) ** 2)) * body : 0);
+  }
 }
 
 function headwear(b, K, lo) {
@@ -290,36 +392,43 @@ function headwear(b, K, lo) {
   }
   const crown = [0.117, 0.112, 0.10, 0.085, 0.068];
   if (K.scarf) {
-    wrap(b, K.scarf, [...crown, 0.05, 0.03, 0, -0.03, -0.06, -0.085, -0.105, -0.13], (y) => (y > 0.075 ? 0 : 0.95 * sm(0.075, 0.04, y) * (1 - 0.55 * sm(-0.05, -0.12, y))), (y) => 0.013 + 0.010 * sm(-0.02, -0.12, y), lo);
+    wrap(b, K.scarf, [...crown, 0.05, 0.03, 0, -0.03, -0.06, -0.085, -0.105, -0.13], (y) => (y > 0.075 ? 0 : 0.95 * sm(0.075, 0.04, y) * (1 - 0.55 * sm(-0.05, -0.12, y))), (y) => 0.013 + 0.018 * sm(-0.02, -0.12, y), lo, null, -0.012, 0.004);
     if (!lo) { b.add(ball(0.018, 10, 7), K.scarf, { p: [0, 1.532, -0.092], s: [1.3, 0.9, 0.8], w: 3 }); for (const s of [-1, 1]) b.add(loft([[1.53, 0.010, 0.006, s * 0.008, -0.094], [1.46, 0.022, 0.005, s * 0.028, -0.112]], 8), K.scarf, { w: 3 }); }
   }
-  if (K.hair) {
-    wrap(b, K.hair, [...crown, 0.05, 0.03, 0.01, -0.02, -0.05, K.bun ? -0.07 : -0.06], (y) => (y > 0.082 ? 0 : (0.75 + 0.75 * sm(0.06, 0, y)) * sm(0.082, 0.06, y)), (y) => (K.bun ? 0.014 : 0.006) * sm(-0.08, -0.03, y) + 0.001, lo);
-    if (K.bun) b.add(ball(0.042, lo ? 8 : 16, lo ? 6 : 12), K.hair, { p: [0, 1.665, 0.108], s: [1.15, 0.95, 0.75], w: 4 });
+  if (K.hair) { // combed back from the forehead; the edge lies on the hair painted on the head
+    const [dy, dz] = PEOPLE_FIT[K.who] || [0, 0], thick = K.bun ? 0.017 : 0.008;
+    wrap(b, K.hair, [...crown, 0.055, 0.038, 0.02, 0, -0.022, -0.045, -0.065, K.bun ? -0.080 : -0.070], (y) => (y > 0.088 ? 0 : 1.02 * sm(0.088, 0.060, y) + 0.56 * sm(0.055, 0.0, y)), (y) => thick * sm(-0.085, -0.02, y), lo, K.hair.strands, dy, dz);
+    if (K.bun) { const v0 = b.map.length / 2; b.add(ball(0.040, lo ? 8 : 18, lo ? 6 : 14), K.hair, { p: [0, 1.665 + dy, 0.102 + dz], s: [1.2, 0.95, 0.80], w: 4 }); for (let i = v0; i < b.map.length / 2; i++) { b.map[i * 2] = K.hair.strands[0] + 0.03 * Math.abs(b.pos[i * 3]) / 0.05; b.map[i * 2 + 1] = K.hair.strands[1] - 0.10 * (b.pos[i * 3 + 1] - 1.62) / 0.09; } }
   }
 }
+// How much lower and further forward some heads sit than the first one.
+const PEOPLE_FIT = { 6: [-0.010, 0.006], 7: [-0.016, 0.008], 8: [-0.013, 0.008] };
 
 function civilianGeometry(v, lo) {
-  const K = CIVIL[v % 4], b = new Builder(), vox = lo ? 0.03 : 0.013, face = [0, 2, 1, 2][v % 4], skin = skinFor(face);
-  clothes(b, K, lo); head(b, 'civilian', face, lo); headwear(b, K, lo); for (const s of [-1, 1]) leg(b, s, K, 'civilian', lo);
+  const K = CIVIL[v % 4], b = new Builder(), vox = lo ? 0.03 : 0.013, skin = skinFor(K.skirt ? 2 : 0);
+  clothes(b, K, lo); head(b, K.who, lo); headwear(b, K, lo); for (const s of [-1, 1]) leg(b, s, K, 'civilian', lo);
   b.bake(vox, 0.9);
   for (const s of [-1, 1]) { arm(b, s, K, skin, lo, 'civilian'); b.bake(vox, 0.7); }
-  return b.build();
+  if (K.skirt) figure(b);
+  return soil(b, 0.12).build();
 }
 
+// How long he has been out here, 0 to 1. Cloth and skin carry it where hard parts carry their metal.
+export function soil(b, d) { for (let i = 0; i < b.surf.length; i += 4) if ([C, KIND.skin, 8, W].includes(b.surf[i + 2])) b.surf[i + 1] = d; return b; }
+const DIRT = [0.45, 0.8, 0.6, 0.35, 1, 0.7];
 const cache = {};
 export function soldierGeometry(side, v, lo) {
   const key = side + v + (lo ? 'lo' : 'hi'); if (cache[key]) return cache[key];
   const done = (g) => { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1.5), new THREE.Vector3(1, 2, 1.5)); return (cache[key] = g); };
   if (side === 'civilian') return done(civilianGeometry(v, lo));
   const K = KIT[side], b = new Builder(), vox = lo ? 0.03 : 0.013;
-  const shade = [1, 0.9, 1.08][v % 3], K2 = { ...K, tunic: { ...K.tunic, c: K.tunic.c.clone().multiplyScalar(shade) }, trousers: { ...K.trousers, c: K.trousers.c.clone().multiplyScalar(2 - shade) } };
+  const shade = [1, 0.88, 1.08, 0.95, 0.82, 1.02][v % MEN], K2 = { ...K, tunic: { ...K.tunic, c: K.tunic.c.clone().multiplyScalar(shade) }, trousers: { ...K.trousers, c: K.trousers.c.clone().multiplyScalar([1, 1.1, 0.92, 1.05, 0.88, 0.97][v % MEN]) } };
   if (side === 'poland') K2.collar = K2.tunic;
-  torso(b, side, K2, v, lo); head(b, side, v, lo); helmet(b, side, K2, lo); for (const s of [-1, 1]) leg(b, s, K2, side, lo);
+  torso(b, side, K2, v, lo); head(b, v % MEN, lo); (CAPS(v) ? cap : helmet)(b, side, K2, lo); if (v === 2) foliage(b, side, lo); if (v === 5) leader(b, K2, lo); for (const s of [-1, 1]) leg(b, s, K2, side, lo);
   b.bake(vox, 0.9);
-  const skin = mat([0xc89878, 0xbd8a68, 0xd0a384][v % 3], 0.62, 0, KIND.skin);
+  const skin = mat([0xd2ae98, 0xc49c84, 0xd6b29c][v % 3], 0.62, 0, KIND.skin);
   for (const s of [-1, 1]) { arm(b, s, K2, skin, lo, side); b.bake(vox, 0.7); }
-  return done(b.build());
+  return done(soil(b, DIRT[v % MEN]).build());
 }
-export const skinFor = v => mat([0xc89878, 0xbd8a68, 0xd0a384][v % 3], 0.62, 0, KIND.skin);
+export const skinFor = v => mat([0xd2ae98, 0xc49c84, 0xd6b29c][v % 3], 0.62, 0, KIND.skin);
 export const kitFor = side => KIT[side];

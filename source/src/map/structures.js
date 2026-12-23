@@ -1,6 +1,8 @@
 // Buildings, walls and props. Each call adds both what you see and what stops you.
-import { HALF, BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES, DRESS, SIGNPOST, SIGNS } from './layout.js';
+import { HALF, BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES, DRESS, SIGNPOST, SIGNS, SPAWNS, PHASE_SPAWNS } from './layout.js';
 import { rng } from './util.js';
+import { createDetail } from './detail.js';
+import { createRooms } from './rooms.js';
 
 const T = 0.4;                       // wall thickness
 const TRIM = 0xd9d2bf, BEAM = 0x5b4632, PLANK = 0x8a7053, IRON = 0x4a4a48, OLIVE = 0x5c6047;
@@ -10,7 +12,8 @@ const WALL = {                       // look: [texture, texture size in metres, 
 const SHUTTER = [0x4f6b5c, 0x5d7486, 0x7a4a3a, 0x6b6a4a];
 
 export function buildStructures(B, ground, windows, sacks) {
-  const R = rng(1939), G = rng(77), pick = (a) => a[(R() * a.length) | 0];
+  const keep = []; (function points(v) { if (Array.isArray(v) && typeof v[0] === 'number') keep.push(v.length > 2 ? [v[0], v[2]] : v); else if (v && typeof v.x === 'number') keep.push([v.x, v.z]); else if (v && typeof v === 'object') Object.values(v).forEach(points); })([SPAWNS, PHASE_SPAWNS]);
+  const D = createDetail(B), Rooms = createRooms(B, keep), R = rng(1939), G = rng(77), pick = (a) => a[(R() * a.length) | 0];
 
   function wallPiece(w, hex, x0, y0, z0, x1, y1, z1, skip) {
     if (y1 - y0 < 0.02 || x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
@@ -28,7 +31,7 @@ export function buildStructures(B, ground, windows, sacks) {
       const s = o.c - o.w / 2, e = o.c + o.w / 2;
       piece(a, s, 0, h); piece(s, e, 0, o.y0); piece(s, e, o.y1, h);
       a = e;
-      const face = out > 0 ? line : line - 0, f0 = face - out * 0.12, f1 = face + out * 0.05;
+      const face = out > 0 ? line : line - 0, f0 = face - out * 0.12, f1 = face + out * (b.wall === 'log' ? 0.1 : 0.05), leaf = b.wall === 'log' ? 0.12 : 0.06;
       deco('wood', trim, s - 0.1, s, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1); deco('wood', trim, e, e + 0.1, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1);
       deco('wood', trim, s, e, o.y1, o.y1 + 0.12, f0, f1);
       if (o.y0 > 0) {
@@ -40,15 +43,15 @@ export function buildStructures(B, ground, windows, sacks) {
           for (const [p, q] of [[s, o.c - 0.025], [o.c + 0.025, e]]) for (const [y0, y1] of [[o.y0, m - 0.02], [m + 0.02, o.y1]]) B.pane(p, y0, q, y1, 0, G() > 0.22);
           B.home();
         }
-        if (o.shutter) for (const q of [-1, 1]) { const m = q < 0 ? s - 0.12 - o.w * 0.5 : e + 0.12; deco('wood', o.shutter, m, m + o.w * 0.5, o.y0, o.y1, face, face + out * 0.06, 0.9); }
+        if (o.shutter) for (const q of [-1, 1]) { const m = q < 0 ? s - 0.12 - o.w * 0.5 : e + 0.12; deco('wood', o.shutter, m, m + o.w * 0.5, o.y0, o.y1, face, face + out * leaf, 0.9); }
         windows.push({ x: alongX ? o.c : line - out * (T + 0.55), z: alongX ? line - out * (T + 0.55) : o.c, dx: alongX ? 0 : out, dz: alongX ? out : 0 });
       } else deco('wood', BEAM, s, e, 0.0, 0.03, l0, l1);
     }
     piece(a, a1, 0, h);
   }
 
-  function gable(r, h, ridgeX, mat, uv, endMat, endHex, endUv, hex = 0xffffff, pitch = 0.8, over = 0.55) {
-    const [x0, z0, x1, z1] = r, span = ridgeX ? z1 - z0 : x1 - x0, rise = (span / 2) * pitch, t = 0.2, c = ridgeX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+  function gable(r, h, ridgeX, mat, uv, endMat, endHex, endUv, hex = 0xffffff, pitch = 0.8, over = 0.55, t = 0.2) {
+    const [x0, z0, x1, z1] = r, span = ridgeX ? z1 - z0 : x1 - x0, rise = (span / 2) * pitch, c = ridgeX ? (z0 + z1) / 2 : (x0 + x1) / 2;
     const l0 = (ridgeX ? x0 : z0) - over, l1 = (ridgeX ? x1 : z1) + over, P = (l, y, d) => (ridgeX ? [l, y, c + d] : [c - d, y, l]);
     const half = span / 2 + over, eave = h - over * pitch, len = Math.hypot(half, half * pitch), top = h + rise;
     for (const s of [1, -1]) {
@@ -57,8 +60,8 @@ export function buildStructures(B, ground, windows, sacks) {
       B.quad('wood', [P(Z, eave, s * half), P(A, eave, s * half), P(A, top, 0), P(Z, top, 0)], [[0, 0], [(l1 - l0) / 2, 0], [(l1 - l0) / 2, len / 2], [0, len / 2]], BEAM);
       B.quad('wood', [P(A, eave, s * half), P(Z, eave, s * half), P(Z, eave + t, s * half), P(A, eave + t, s * half)], [[0, 0], [0, 3], [0.1, 3], [0.1, 0]], PLANK);
       for (const e of [l0, l1]) { // barge boards
-        const f = (e === l1) === (s > 0), q = [P(e, eave, s * half), P(e, eave + t, s * half), P(e, top + t, 0), P(e, top, 0)]; if (f) q.reverse();
-        B.quad('wood', q, [[0, 0], [0.1, 0], [0.1, 3], [0, 3]], PLANK);
+        const f = (e === l1) === (s > 0), straw = mat === 'thatch', q = [P(e, eave, s * half), P(e, eave + t, s * half), P(e, top + t, 0), P(e, top, 0)]; if (f) q.reverse();
+        B.quad(straw ? mat : 'wood', q, straw ? [[0, 0], [0, 0.16], [3, 0.16], [3, 0]] : [[0, 0], [0.1, 0], [0.1, 3], [0, 3]], straw ? 0xe2d8c0 : PLANK);
       }
     }
     for (const e of [0, 1]) { // gable ends
@@ -71,22 +74,28 @@ export function buildStructures(B, ground, windows, sacks) {
     return top;
   }
 
-  function furnish(b, r, h) {
-    const [x0, z0, x1, z1] = r, table = (x, z) => {
+  function furnish(b, h, openings) {
+    const [x0, z0, x1, z1] = b.r, kind = b.id === 'school' ? 'school' : b.flat ? 'army' : b.h >= 4 && b.wall === 'brick' ? 'store' : 'home', taken = [];
+    if (kind !== 'store') {
+      const x = x0 + 2.2, z = z0 + 2.2;
       B.box('wood', x - 0.7, 0.72, z - 0.45, x + 0.7, 0.8, z + 0.45, PLANK, { uv: 1.2 });
       for (const [a, c] of [[-0.6, -0.36], [0.6, -0.36], [-0.6, 0.36], [0.6, 0.36]]) B.box('wood', x + a - 0.05, 0, z + c - 0.05, x + a + 0.05, 0.72, z + c + 0.05, BEAM, { uv: 1 });
-      B.solid(x - 0.7, 0, z - 0.45, x + 0.7, 0.8, z + 0.45, 'wood');
-    };
-    table(x0 + 2.2, z0 + 2.2);
-    // Tiled stove in a corner and a cupboard against a wall.
-    B.box('plaster', x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 0xd8d5c8, { uv: 1.3, shade: 0.7 }); B.box('metal', x1 - 1.25, 1.9, z0 + 0.6, x1 - 1.05, h, z0 + 0.8, 0x3b3a38); B.solid(x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 'plaster');
-    B.box('wood', x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 0x6d4f35, { uv: 1.1 }); B.solid(x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 'wood');
+      B.solid(x - 0.7, 0, z - 0.45, x + 0.7, 0.8, z + 0.45, 'wood'); Rooms.table(x, z, 0.8);
+      // Tiled stove in a corner and a cupboard against a wall.
+      B.box('plaster', x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 0xd8d5c8, { uv: 1.3, shade: 0.7 }).box('plaster', x1 - 1.55, 1.9, z0 + T, x1 - T, 1.98, z0 + 1.55, 0xc9c4b4, { uv: 1.3 }).box('metal', x1 - 1.55, 0.35, z0 + 0.75, x1 - 1.5, 0.75, z0 + 1.15, 0x2b2a28); B.box('metal', x1 - 1.25, 1.9, z0 + 0.6, x1 - 1.05, h, z0 + 0.8, 0x3b3a38); B.solid(x1 - 1.5, 0, z0 + T, x1 - T, 1.9, z0 + 1.5, 'plaster');
+      B.box('wood', x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 0x6d4f35, { uv: 1.1 }); B.solid(x0 + T, 0, z1 - 2, x0 + 0.95, 1.7, z1 - 0.9, 'wood');
+      taken.push({ side: 'N', a: x1 - 1.7, b: x1 }, { side: 'E', a: z0, b: z0 + 1.7 }, { side: 'W', a: z1 - 2.2, b: z1 - 0.7 }, { side: 'W', a: z0, b: z0 + 3.4 }, { side: 'N', a: x0, b: x0 + 3.4 });
+    }
+    const half = { c: Math.floor((z0 + z1) / 2) + 0.5, w: 1.6, door: true }, p = b.part, first = (l, h0, h1) => l.filter((t) => t.side === 'N' ? t.b > h0 && t.a < h1 : t.side === (h0 === x0 ? 'W' : 'E'));
+    if (kind === 'school') { Rooms.classroom([x0 + T, z0 + T, p - 0.1, z1 - T]); taken.push({ side: 'W', a: z0, b: z1 }, { side: 'S', a: x0, b: p }); }
+    if (p) { Rooms.room([x0 + T, z0 + T, p - 0.1, z1 - T], h, { ...openings, E: [half] }, kind, first(taken, x0, p)); Rooms.room([p + 0.1, z0 + T, x1 - T, z1 - T], h, { ...openings, W: [half] }, kind, first(taken, p, x1)); } else Rooms.room([x0 + T, z0 + T, x1 - T, z1 - T], h, openings, kind, taken);
   }
 
   function building(b) {
     if (b.own) return; // built by the layout itself
     const [x0, z0, x1, z1] = b.r, w = WALL[b.wall], h = b.h || 2.9, trim = b.barn ? BEAM : TRIM, shutter = b.barn || b.chapel || b.flat || b.id === 'school' ? 0 : pick(SHUTTER);
     if (b.ruin) return ruin(b, w);
+    const all = {};
     for (const side of 'SNEW') {
       const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + T, a1 = ax ? x1 : z1 - T, line = { S: z1, N: z0, E: x1, W: x0 }[side];
       const open = b.doors.filter((d) => d[0] === side).map(([, c, width]) => ({ c, w: width || 1.6, y0: 0, y1: b.barn ? 2.7 : 2.2 }));
@@ -96,8 +105,9 @@ export function buildStructures(B, ground, windows, sacks) {
         if (open.some((o) => Math.abs(o.c - c) < o.w / 2 + ww / 2 + 0.55) || (ax && b.part && Math.abs(c - b.part) < 1)) continue;
         open.push({ c, w: ww, y0: 1, y1: b.chapel ? 3.4 : 2.05, shutter, glass: !b.barn });
       }
-      wall(b, w, side, a0, a1, line, h, open, trim);
+      wall(b, w, side, a0, a1, line, h, open, trim); D.wall(b, side, a0, a1, line, h, open); all[side] = open.map((o) => ({ c: o.c, w: o.w, door: o.y0 <= 0 }));
     }
+    if (b.wall === 'log') D.corners(b.r, h, b.color);
     B.box(b.barn ? 'dirt' : 'wood', x0 + T, -0.05, z0 + T, x1 - T, 0.025, z1 - T, b.barn ? 0xb0a088 : 0x8d7354, { uv: 2, skip: 'BNSEW' });
     if (b.part) { // inner wall with a gap
       const p = b.part, m = Math.floor((z0 + z1) / 2) + 0.5;
@@ -107,12 +117,11 @@ export function buildStructures(B, ground, windows, sacks) {
     if (!b.barn && !b.chapel) {
       B.box('wood', x0 + T, h - 0.02, z0 + T, x1 - T, h + 0.1, z1 - T, 0x7c6448, { uv: 2, skip: 'NSEW' });
       for (let x = x0 + 1.5; x < x1 - 1; x += 1.9) B.box('wood', x - 0.09, h - 0.2, z0 + T, x + 0.09, h, z1 - T, BEAM, { uv: 2, skip: 'NST' });
-      B.solid(x0, h, z0, x1, h + 0.12, z1, 'wood'); furnish(b, b.r, h);
+      B.solid(x0, h, z0, x1, h + 0.12, z1, 'wood'); furnish(b, h, all);
       if (b.flat) return flatRoof(b, h);
       const cx = ridgeX ? x0 + (x1 - x0) * 0.62 : (x0 + x1) / 2 + 0.6, cz = ridgeX ? (z0 + z1) / 2 + 0.6 : z0 + (z1 - z0) * 0.6, top = h + (Math.min(x1 - x0, z1 - z0) / 2) * tall;
       B.box('brick', cx - 0.4, h, cz - 0.4, cx + 0.4, top + 0.9, cz + 0.4, 0xffffff, { uv: 2 }); B.box('stone', cx - 0.48, top + 0.9, cz - 0.48, cx + 0.48, top + 1.02, cz + 0.48, 0xbdb7a8);
-      B.box('stone', x0 - 0.08, 0, z1, x1 + 0.08, 0.32, z1 + 0.08, 0xa9a294, { skip: 'B' }).box('stone', x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, 0.32, z0, 0xa9a294, { skip: 'B' });
-      for (const [s, c] of b.doors) { // re-open the plinth at the doors with a step stone
+      for (const [s, c] of b.doors) { // a step stone at the doors
         if (s === 'S' || s === 'N') B.box('stone', c - 0.95, 0, s === 'S' ? z1 : z0 - 0.7, c + 0.95, 0.1, s === 'S' ? z1 + 0.7 : z0, 0xb5ae9f, { uv: 1.4 });
       }
     }
@@ -124,7 +133,8 @@ export function buildStructures(B, ground, windows, sacks) {
       }
     }
     const end = b.barn || b.wall === 'log' || b.roof === 'thatch' ? ['wood', PLANK, 2] : [w[0], b.color, w[1]];
-    const roofMat = b.roof === 'shingle' ? 'wood' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : 0xffffff, tall);
+    const roofMat = b.roof === 'shingle' ? 'wood' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : 0xffffff, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
+    D.roof(b, b.r, h, ridgeX, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
     if (b.chapel) chapelTower(b, h, top);
     if (b.sign) { B.at((x0 + x1) / 2 + 3.4, 2.75, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], b.sign === SIGNS[1] ? [[0, 0], [1, 0], [1, 0.5], [0, 0.5]] : [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
   }
@@ -142,7 +152,7 @@ export function buildStructures(B, ground, windows, sacks) {
         P(0.62, y - 0.08, y + 1.33, sill, 0); P(0.52, y, y + 1.25, hole, 0.015); if (f > (n ? z0 : x0)) (n ? B.at(0, 0, f + 0.08) : B.at(f + 0.08, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); else (n ? B.at(0, 0, f - 0.03) : B.at(f - 0.03, 0, 0, -1.5708)).pane(m - 0.52, y, m + 0.52, y + 1.25, 0, hole !== 0x0d0c0b); B.home(); P(0.03, y, y + 1.25, sill, 0.025);
       }
     }
-    if (b.flag) flag(x0 + 2.2, h + 0.3, z1);
+    D.flat(b.r, h, top); if (b.flag) flag(x0 + 2.2, h + 0.3, z1);
   }
 
   function flag(x, y, z) {
@@ -310,5 +320,5 @@ export function buildStructures(B, ground, windows, sacks) {
     B.at(x, ground(x, z), z).box('wood', -0.95, 0, -0.05, -0.83, 2.1, 0.05, TRIM).box('wood', 0.83, 0, -0.05, 0.95, 2.1, 0.05, TRIM).box('wood', -1.05, 1.45, -0.04, 1.05, 2.05, 0.04, TRIM);
     B.quad('sign', [[-1, 1.5, 0.05], [1, 1.5, 0.05], [1, 2, 0.05], [-1, 2, 0.05]], [[0, 0], [1, 0], [1, 0.5], [0, 0.5]]); B.home();
   }
-  DRESS?.(B, ground, { rng: R, flag, sacks, windows, wall, wallPiece });
+  DRESS?.(B, ground, { rng: R, flag, sacks, windows, wall, wallPiece, rooms: Rooms });
 }

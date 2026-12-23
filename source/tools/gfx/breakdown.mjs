@@ -1,0 +1,9 @@
+// node br.mjs root battle side : triangles by mesh name, whole scene and drawn in one frame (camera + shadow)
+import { createRequire } from 'module';import http from 'http';import fs from 'fs';import path from 'path';
+const { chromium } = createRequire('/opt/')('playwright');const [R,battle,side='germany']=process.argv.slice(2),T={'.js':'text/javascript','.html':'text/html'};
+const srv=http.createServer((q,s)=>{let u=q.url.split('?')[0];if(u==='/')u='/index.html';fs.readFile(path.join(R,u),(e,b)=>{s.writeHead(e?404:200,{'content-type':T[path.extname(u)]||'text/plain'});s.end(b||'')})}).listen(0);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+try{const p=await b.newPage({viewport:{width:640,height:360}});p.setDefaultTimeout(150000);await p.goto(`http://localhost:${srv.address().port}/?manual&nolock=1&nointro`);await p.waitForFunction(()=>window.game?.ready);
+console.log(await p.evaluate(([side,battle])=>{const g=game;g.events.emit('game:start',{side,difficulty:'normal',battle});g.step(1/30,150);g.render();const r=g.renderer,c={},o=r.renderBufferDirect;
+ r.renderBufferDirect=function(cam,sc,geo,mat,obj,grp){const n=(geo.index?geo.index.count:geo.attributes.position.count)/3*(obj.isInstancedMesh?obj.count:1),root=(()=>{let q=obj;while(q&&!q.name)q=q.parent;return q?.name||'?'})(),k=root.replace(/[\d|.-]+$/,'')+(mat.isMeshDepthMaterial||sc===null?' SHADOW':'');c[k]??=[0,0];c[k][0]++;c[k][1]+=n;return o.apply(this,arguments)};
+ r.info.autoReset=false;r.info.reset();g.environment.update(0.016);g.render();r.renderBufferDirect=o;return JSON.stringify(r.info.render)+'\n'+Object.entries(c).sort((a,b)=>b[1][1]-a[1][1]).slice(0,22).map(([k,v])=>k+' '+v[0]+' '+Math.round(v[1]/1000)+'k').join('\n')},[side,battle]));}finally{await b.close();srv.close()}

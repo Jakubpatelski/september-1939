@@ -10,6 +10,7 @@ export const NAME = 'Mokra, 1 September 1939';
 export const SIGNS = ['SZKOŁA', 'MOKRA'];
 export const HALF = 150;
 export const WATER = -1.75;
+export const FOREST = true;
 
 export const OBJECTIVES = [
   { id: 'mill', name: 'Windmill hill', x: -30, z: 96, radius: 13 },

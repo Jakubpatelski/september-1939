@@ -8,11 +8,11 @@ export const LAYOUTS = { mokra, westerplatte, warsaw };
 export let NAME, SIGNS, HALF, OBJECTIVES, ROADS, EMBANKMENT, TRENCH_SLOPE, TRENCHES, CRATERS, BUILDINGS, WALLS, PROPS, VEHICLES, TRAIN, TREES, ORCHARD, WOODS, WINDMILL, SPAWNS, PHASE_SPAWNS;
 // LAND is the ground's shape and cover. Optional: extra scenery, closed-off strips, and a water level.
 // CITY = streets instead of fields and woods, SURFACES = extra materials, MOOD = own light and sky, CIVILIANS = where people hide, SIGNPOST = place of the village name board,
-// STREAM = its middle line and half width (for the small map), PLANTS = areas of standing plants [{ kind, r, density }].
-export let LAND, DRESS, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, SIGNPOST, STREAM, PLANTS;
+// STREAM = its middle line and half width (for the small map), PLANTS = areas of standing plants [{ kind, r, density }], FOREST = fields and forest all the way to the horizon.
+export let LAND, DRESS, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, SIGNPOST, STREAM, PLANTS, FOREST;
 
 export function useLayout(id) {
   ({ NAME, SIGNS, HALF, OBJECTIVES, ROADS, EMBANKMENT, TRENCH_SLOPE, TRENCHES, CRATERS, BUILDINGS, WALLS, PROPS, VEHICLES, TRAIN, TREES, ORCHARD, WOODS, WINDMILL, SPAWNS, PHASE_SPAWNS,
-    LAND, DRESS = null, BLOCKS = [], WATER = null, NORTH = [0, -1], SCENE = null, CITY = false, SURFACES = null, MOOD = null, CIVILIANS = null, SIGNPOST = null, STREAM = null, PLANTS = [] } = LAYOUTS[id]);
+    LAND, DRESS = null, BLOCKS = [], WATER = null, NORTH = [0, -1], SCENE = null, CITY = false, SURFACES = null, MOOD = null, CIVILIANS = null, SIGNPOST = null, STREAM = null, PLANTS = [], FOREST = false } = LAYOUTS[id]);
 }
 useLayout('mokra');

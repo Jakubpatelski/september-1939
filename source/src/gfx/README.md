@@ -5,6 +5,11 @@
 - `material(name, opts)`, `texture(name)`: scanned surfaces (`pictures.js`, `pictures-city.js`).
 - `ground([cover, extra], half, { city, wet })` (`ground.js`): blends the ground by the map's `cover()`: `[dirt, field, burnt, sand, forestFloor]` (city: the fourth is paving). Lanes from `ROADS` get ruts and, with `wet`, puddles. Its pictures share one texture array because a shader can use only 16 textures.
 - `trees(list, time)` (`trees.js`): kinds pine, birch, lime, apple, poplar. Each is grown from rules in `KINDS`. Within `NEAR` metres trees are drawn in full, further away as pictures taken once at the start.
+- Leaf cards: `tools/gfx/leaves.py` draws them from ambientCG LeafSets (CC0; GitHub mirror zuujis-cc0/ambientcg-atlases), `tools/gfx/swap.py` puts one picture into a pictures file. These replace the branch cards of `sprays.py`.
+- Forests on the horizon: a layout with `FOREST = true` gets two rows of forest edge beyond the map (`horizon` in `trees.js`) and strips of fields up to them (`ground.js`).
+- Fields are cut into strips by `parcel(x, z)` in `map/terrain.js`: stubble, ploughed or green, with grassy balks. The ground mask and the plants both read it.
+- Close to the player grass and stubble are separate blades (layer `blades` in `plants.js`); the grass cards shrink away there, so change `far` of `blades` and both follow. Keep the colours of cards, blades and ground alike, and check Low, where plants stand further apart.
+- `flatten(x, z, radius)` and `reset()` in `plants.js` (also `ctx.map.flatten`) take plants away where a shell lands.
 - `plants(land, time)` (`plants.js`): grass, weeds and ferns by cover, and the layout's `PLANTS` areas (`grain`, `reed`, `fern`, `bush`). Planted in squares as the player moves; far and share per quality in `LAYERS`.
 - `air.js`: haze that glows towards the sun, ground mist, cloud shadows. Changes three's own shader parts, so it must run before any material is used.
 - `sky(name)`: `sky` (golden, Mokra), `skyMist` (Westerplatte), `skySmoke` (Warsaw).
@@ -23,8 +28,8 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `rough.js`: cheaper sky light for grass, leaves and dry ground. The ground and plants are drawn after solid things (renderOrder), so that hidden parts cost nothing.
 
 ## Measured light (skylight.js)
-- When a battle starts, `measureLight` draws the depth of the map from 40 directions (about 0.3 s in software drawing) and stores in a 3D texture (one cell per 1.25 m, up to 26 m high) how much sky each place sees. So rooms, porches and woods get darker by themselves and nothing needs hand-placed light. It also makes one still sun shadow for everything beyond the moving shadow.
+- When a battle starts, `measureLight` draws the depth of the map from 40 directions (20 on Low), one each frame (`lightStep`, called by core/environment.js), then the light fades in. With `?manual` it is finished at once, which takes 25 to 40 s in software drawing. It stores in a 3D texture (one cell per 1.25 m, up to 26 m high) how much sky each place sees. So rooms, porches and woods get darker by themselves and nothing needs hand-placed light. It also makes one still sun shadow for everything beyond the moving shadow.
 - A mesh that moves (sails, trucks) needs `userData.moves = true`, or its shadow is burned in where it stood.
 - `cheapLight(material)` reads the light once per corner: use it for grass and leaves. All other materials get it from air.js without any work.
 - The darkest a room can get is the 0.32 in LIGHT_SKY; the eye in post.js brightens dark views up to 3 times. Check rooms with tools/gfx/rooms.mjs after changing either: Warsaw's rooms were once nearly black.
-- If measuring fails, `guardLight` in core/environment.js goes back to plain light. Low quality has the same grading and full resolution, but no glow, rays or corner shade.
+- If measuring fails, `guardLight` in core/environment.js goes back to plain light. Low quality has the same grading at 85% resolution, but no glow, rays or corner shade.

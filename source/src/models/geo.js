@@ -39,15 +39,16 @@ export class Builder {
     return this;
   }
 
-  // Finished mesh with its own weights and map. flip mirrors it across x; bones maps a bone index to another.
+  // Finished mesh with its own weights and map. flip mirrors it across x; bones maps a bone index to another, tile picks one of the four faces in the skin picture,
+  // u changes where on the picture of folds a point looks, cut and above leave out what lies below or above a height.
   raw(k, m, o = {}) {
     const base = this.pos.length / 3, s = o.flip ? -1 : 1; this.skinned = true;
     for (let i = 0; i < k.count; i++) {
       this.pos.push(k.p[i * 3] * s, k.p[i * 3 + 1], k.p[i * 3 + 2]); this.nor.push(k.n[i * 3] * s, k.n[i * 3 + 1], k.n[i * 3 + 2]);
-      this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : this.map.push(k.u[i * 2], k.u[i * 2 + 1]);
+      this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : o.tile ? this.map.push((o.tile[0] + k.u[i * 2]) / 2, (1 - o.tile[1] + k.u[i * 2 + 1]) / 2) : this.map.push(o.u ? o.u(k.u[i * 2]) : k.u[i * 2], k.u[i * 2 + 1]);
       for (let j = 0; j < 4; j++) { const b = k.j[i * 4 + j]; this.si.push(o.bones ? o.bones(b) : b); this.sw.push(k.w[i * 4 + j]); }
     }
-    for (let i = 0; i < k.i.length; i += 3) s < 0 ? this.idx.push(base + k.i[i], base + k.i[i + 2], base + k.i[i + 1]) : this.idx.push(base + k.i[i], base + k.i[i + 1], base + k.i[i + 2]);
+    for (let i = 0; i < k.i.length; i += 3) if (!(o.above && Math.min(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.above) && (!o.cut || Math.max(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.cut)) s < 0 ? this.idx.push(base + k.i[i], base + k.i[i + 2], base + k.i[i + 1]) : this.idx.push(base + k.i[i], base + k.i[i + 1], base + k.i[i + 2]);
     return this;
   }
 

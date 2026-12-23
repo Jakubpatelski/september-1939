@@ -5,6 +5,7 @@ Westerplatte (land 210 x 300 m): objectives `outpost` (Prom, z 86), `guardhouse`
 
 Names a layout can use:
 - `LAND.height(x, z)` and `LAND.cover(...)`, which returns `[dirt, field, burnt, sand, forestFloor]`. Ground under a building must be flat and at its floor: y 0, or the building's `y`.
+- `FOREST = true`: fields and forest up to the horizon.
 - `STREAM`, `PLANTS` [{kind, r, density}] (reed, fern, bush, grain), `SIGNPOST`, `WATER` (one flat sheet; keep other land above it). A building with `store: true` holds crates instead of hay.
 - `SPAWNS` is where a battle begins; `PHASE_SPAWNS[id]` is used while that place is fought over. Spread the points in x, because flank attacks use the outer ones. `SCENE.hideSpawns: true` makes enemies arrive out of the player's sight.
 
@@ -36,3 +37,9 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 
 ## Windows (glass.js)
 - `builder.pane(x0, y0, x1, y1, z, whole)` adds one breakable pane; all panes of a map are drawn at once. Bullets break the panes they cross, grenades all panes near the blast. A new battle puts the glass back. Panes stop nobody: not bullets, soldiers or sight.
+
+## Depth on the houses (detail.js)
+- `createDetail(B)` adds looks only, never colliders: `wall` (logs, battens, brick cornice, foot, doors, firewood, benches), `corners`, `roof` (rafters, straw lip and ridge, gutters, tiles), `flat` (concrete buildings). structures.js calls it for every building that is not `own` or `ruin`, so new battles get it by themselves. In Warsaw, `shopfront` in warsaw-city.js does the street side.
+
+## Rooms (rooms.js)
+- `Rooms.room(rect, height, openings, kind)` fills a room: `home`, `army` (flat concrete buildings), `store` (tall brick ones) or `school`. Furniture with colliders keeps to free stretches of wall, away from doors, windows and spawn points; the rest is only for the eye. structures.js picks the kind from the building. Warsaw's shops use only `clutter`, `hangings` and `chair`.

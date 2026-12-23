@@ -1,6 +1,6 @@
 // Ground heightfield. groundHeight() reads the same triangles that are drawn, so feet and bullets match the picture.
 import { HALF, ROADS, EMBANKMENT as E, TRENCHES, TRENCH_SLOPE as TS, CRATERS, BUILDINGS, LAND } from './layout.js';
-import { clamp, smooth, fbm, segDist } from './util.js';
+import { clamp, smooth, fbm, noise, segDist } from './util.js';
 
 const MARGIN = 75; // ground beyond the edge of the map
 // What lies close to a place, sorted once into squares of 8 m, because the ground asks for it hundreds of thousands of times.
@@ -100,6 +100,13 @@ export class Terrain {
     g.setIndex(idx); g.computeVertexNormals();
     return g;
   }
+}
+
+// Polish fields of 1939 were narrow strips, one per family, with a grassy balk between them.
+// kind: 0 stubble, 1 ploughed, 2 left green. balk: 0 to 1.
+export function parcel(x, z) {
+  const wide = 15, row = Math.floor((z + 400) / 72), u = (x + 500 + row * 6.3 + Math.sin(z / 19) * 0.7) / wide, i = Math.floor(u), edge = Math.min(u - i, 1 - (u - i)) * wide;
+  const q = noise(i * 7 + 0.0, row * 13 + 0.0); return { kind: q < 0.55 ? 0 : q < 0.8 ? 1 : 2, balk: smooth(0.8, 0.35, edge) };
 }
 
 // Ground cover weights 0..1: bare dirt, stubble field, scorched.

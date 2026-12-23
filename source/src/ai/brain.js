@@ -96,6 +96,7 @@ export function createBrain(ctx, world, team) {
       if (!s.goal && order.position) moveTo(s, order.position, 'sprint');
       return;
     }
+    if (s.cover?.point.gone) { leaveCover(s); halt(s); s.state = 'idle'; } // it has been shot to pieces
     if (s.throwLeft > 0) return;
     if (s.target) contact(s, order, dt); else quiet(s, order);
   }

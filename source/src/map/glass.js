@@ -15,13 +15,13 @@ export function createGlass(ctx, list) {
       varying vec4 vState; varying vec3 vSize; varying vec2 vPane; float gEdge;
       float gh(float a) { return fract(sin(a * 91.7 + vState.w * 37.1) * 4375.5); }`)
       .replace('#include <map_fragment>', `
-      gEdge = 0.;
+      gEdge = 0.; float px = length(fwidth(vPane * vSize.xy));
       if (vState.x > .5) { // what is left are pointed splinters in the frame, longer in the corners
         vec2 at = vPane * vSize.xy, rim = min(vPane, 1. - vPane) * vSize.xy; bool side = rim.x < rim.y;
         float a = (side ? at.y + 5. * step(.5, vPane.x) : at.x + 9. + 5. * step(.5, vPane.y)) / .11 + gh(1.) * 3., k = floor(a), f = a - k, tip = .3 + .4 * gh(k + 7.);
         float spike = f < tip ? f / tip : (1. - f) / (1. - tip), corner = smoothstep(.16, .0, max(rim.x, rim.y)) * .08;
         float far = spike * (.03 + .24 * gh(k) * gh(k + 2.)) + corner - min(rim.x, rim.y); if (far < 0.) discard;
-        gEdge = smoothstep(.007, .0, far);
+        gEdge = (1. - smoothstep(0., .007, far)) * clamp(.006 / px, 0., 1.);
       }`)
       .replace('#include <opaque_fragment>', `
       float mirror = .14 + .86 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);

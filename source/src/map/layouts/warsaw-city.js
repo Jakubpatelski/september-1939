@@ -41,7 +41,8 @@ export function surfaces(THREE, gfx, std, canvasTexture) {
   };
 }
 
-export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, buildings, mounds, spots }) {
+export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms, buildings, mounds, spots }) {
+  const Q = rng(815), pick2 = (a) => a[(Q() * a.length) | 0]; // for the shop fronts, so that everything else stays as it was
   const pick = (a) => a[(R() * a.length) | 0], shade = (hex, k) => [16, 8, 0].reduce((s, b) => s | (Math.min(255, Math.max(0, ((hex >> b) & 255) * k)) << b), 0);
   const board = (text) => { const i = BOARDS.indexOf(text); if (i < 0) return null; const u = (i % 2) / 2, v = 1 - ((i >> 1) + 1) / ROWS, t = v + 1 / ROWS; return [[u, v], [u + 0.5, v], [u + 0.5, t], [u, t]]; };
   const poster = (i) => [[i / 4, 0], [(i + 1) / 4, 0], [(i + 1) / 4, 1], [i / 4, 1]];
@@ -76,7 +77,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
           if (!broken && R() < 0.6) { const k = 0.18 + R() * 0.22, col = pick([0xb9b09a, 0xa99f8a, 0x8f7f6c]); flat('cloth', a, sill, a + ww * k, head, -D + 0.012, col); flat('cloth', e - ww * k, sill, e, head, -D + 0.012, col); }
           // Paper strips glued across the panes against blast, as all over Warsaw that month.
           if (!broken && R() < 0.65) for (const [p, q] of [[a + 0.07, c - 0.04], [c + 0.04, e - 0.07]]) for (const k of [0, 1]) { const t = 0.035, u0 = k ? q : p, u1 = k ? p : q, y1 = head - 0.62; B.quad('cloth', k ? [[u1, y1, -D + 0.02], [u0 - t, sill + 0.08, -D + 0.02], [u0, sill + 0.08, -D + 0.02], [u1 + t, y1, -D + 0.02]] : [[u0, sill + 0.08, -D + 0.02], [u0 + t, sill + 0.08, -D + 0.02], [u1, y1, -D + 0.02], [u1 - t, y1, -D + 0.02]], UV, 0xcfc7b2); }
-        } else pictureQuad('soot', a - 0.75, head - 0.5, e + 0.75, head + 2.4, 0.025, UV);
+        } else { const up = Math.min(2.4, y0 + top * FLOOR - 0.5 - head), v = (up + 0.5) / 2.9; pictureQuad('soot', a - 0.75, head - 0.5, e + 0.75, head + up, 0.025, [[0, 0], [1, 0], [1, v], [0, v]]); }
         B.box('stone', a - 0.12, sill - 0.09, -0.02, e + 0.12, sill, 0.13, trim, { uv: 2, skip: 'NB' });
         if (fancy && !b.brick && !b.plain && !b.far) {
           for (const [p, q, u, v] of [[a - 0.15, sill, a, head], [e, sill, e + 0.15, head]]) B.box('plaster', p, q, -0.01, u, v, 0.05, trim, { skip: 'NTB' });
@@ -89,6 +90,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       if (bays) ragged(x0, x1, y0 + Math.max(levels, 0) * FLOOR, 0, -0.38);
     }
     if (!bays || !from) for (let f = 0; f < (bays ? 1 : top); f++) if (fancy && f < 2) B.box(b.brick ? 'brick' : 'plaster', -L / 2, y0 + f * FLOOR - 0.12, -0.02, L / 2, y0 + f * FLOOR + 0.12, 0.13, trim, { uv: 3, skip: 'N' });
+    if (!bays && !b.far) for (const x of [-L / 2 + 0.14, ...(L > 9 ? [L / 2 - 0.14] : [])]) { B.cyl('metal', x, 0.2, 0.2, 0.065, 0.065, y0 + top * FLOOR - 0.6, 0x5d615f, { seg: 6, caps: false }); for (let y = 1; y < y0 + top * FLOOR - 1; y += 2.4) B.box('metal', x - 0.09, y, 0, x + 0.09, y + 0.05, 0.28, 0x4a4d4c); }
     if (!bays && fancy) { // cornice
       const y = y0 + top * FLOOR; B.box('plaster', -L / 2 - 0.1, y - 0.5, -0.02, L / 2 + 0.1, y - 0.2, 0.18, trim, { uv: 3, skip: 'N' }).box('stone', -L / 2 - 0.3, y - 0.2, -0.3, L / 2 + 0.3, y + 0.05, 0.5, trim, { uv: 3 });
       if (!b.brick && !b.plain && !b.far) for (let x = -L / 2 + 0.4; x < L / 2; x += 0.8) B.box('plaster', x - 0.09, y - 0.45, 0.1, x + 0.09, y - 0.2, 0.42, trim, { skip: 'NT' });
@@ -163,6 +165,29 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     B.home(); B.solid(b.r[0], 0, b.r[1], b.r[2], h, b.r[3], b.brick ? 'brick' : 'plaster');
   }
 
+  // What makes a street front more than a flat wall: a stone foot, pilasters, wooden shop windows with glass, awnings.
+  function shopfront(b, s, h, list, shops) {
+    const L = length(b.r, s), mid = alongX(s) ? (b.r[0] + b.r[2]) / 2 : (b.r[1] + b.r[3]) / 2, k = s === 'S' || s === 'W' ? 1 : -1, trim = shade(b.color, b.brick ? 0.9 : 1.05), mat = b.brick ? 'brick' : 'plaster', paint = Q() < 0.5 ? [0x3f4f43, 0x4a3327, 0x2f3d4a, 0x5b2f28][(Q() * 4) | 0] : 0x4a3a2a;
+    const holes = list.map((o) => ({ ...o, a: k * (o.c - mid) - o.w / 2, e: k * (o.c - mid) + o.w / 2 })).sort((m, n) => m.a - n.a); B.at(...side(b.r, s));
+    let x = -L / 2 - 0.02; for (const o of holes.filter((m) => m.y0 <= 0).concat([{ a: L / 2 + 0.02 }])) { const e = o.c === undefined ? o.a : o.a - 0.1; if (e > x) B.box('stone', x, 0, 0, e, 0.55, 0.09, STONE, { uv: 2.4, skip: 'NB', shade: 0.7 }); x = (o.e ?? 0) + 0.1; }
+    const free = (a, e) => holes.every((o) => o.a - 0.14 > e || o.e + 0.14 < a), posts = [-L / 2, L / 2 - 0.42, ...holes.map((o) => o.e + 0.16), ...holes.map((o) => o.a - 0.58)].filter((a) => a >= -L / 2 && a + 0.42 <= L / 2 + 0.01).sort((m, n) => m - n); let last = -99;
+    for (const a of posts) { if (a < last + 0.9 || !free(a, a + 0.42)) continue; last = a; B.box(mat, a, 0.55, 0, a + 0.42, h - 0.12, 0.07, trim, { uv: 3, skip: 'NTB' }).box(mat, a - 0.05, h - 0.42, 0, a + 0.47, h - 0.12, 0.12, trim, { uv: 3, skip: 'NT' }).box('stone', a - 0.05, 0.55, 0, a + 0.47, 0.75, 0.12, STONE, { uv: 2.4, skip: 'NB' }); }
+    for (const o of holes) {
+      if (o.w > 2.9) { for (const e of [o.a - 0.3, o.e + 0.05]) B.box('stone', e, 0, 0, e + 0.25, o.y1 + 0.2, 0.14, STONE, { uv: 2.2, skip: 'NB' }); B.box('stone', o.a - 0.3, o.y1 + 0.15, 0, o.e + 0.3, o.y1 + 0.42, 0.18, STONE, { uv: 2.2, skip: 'N' }); continue; }
+      if (o.y0 <= 0) continue;
+      const m = o.w > 1.5 ? 3 : 2, w = o.w / m, z = -0.07, bar = o.y1 - 0.55; // wooden frame with a row of small lights on top
+      if (shops) { B.box('wood', o.a, 0.55, 0.0, o.e, o.y0 - 0.1, 0.07, paint, { uv: 1.2, skip: 'NB' }); for (let i = 0; i < m; i++) B.box('wood', o.a + i * w + 0.1, 0.62, 0.07, o.a + (i + 1) * w - 0.1, o.y0 - 0.17, 0.095, shade(paint, 1.25), { uv: 1.2, skip: 'N' }); }
+      for (let i = 1; i < m; i++) B.box('wood', o.a + i * w - 0.03, o.y0, z - 0.03, o.a + i * w + 0.03, o.y1, z + 0.03, paint, { uv: 1.4 }); B.box('wood', o.a, bar - 0.025, z - 0.03, o.e, bar + 0.025, z + 0.03, paint, { uv: 1.4, turn: true });
+      for (let i = 0; i < m; i++) { B.pane(o.a + i * w + 0.03, o.y0, o.a + (i + 1) * w - 0.03, bar - 0.025, z, Q() < 0.4); B.pane(o.a + i * w + 0.03, bar + 0.025, o.a + (i + 1) * w - 0.03, o.y1, z, Q() < 0.65); }
+      if (shops && o.w > 1.6 && Q() < 0.5) { // striped awning, sometimes torn
+        const y = o.y1 + 0.06, n = Math.round((o.w + 0.5) / 0.28), sw = (o.w + 0.5) / n, a = o.a - 0.25, c1 = [0x7d2f28, 0x35513f, 0x34475c][(Q() * 3) | 0], out = 1.05, drop = 0.5, torn = Q() < 0.4 ? 1 + ((Q() * (n - 2)) | 0) : -1;
+        for (let i = 0; i < n; i++) { if (i === torn) continue; const u0 = a + i * sw, u1 = u0 + sw, hex = i % 2 ? 0xc9bfa6 : c1, sag = Q() * 0.03, q = [[u0, y - drop - sag, out], [u1, y - drop - sag, out], [u1, y, 0.05], [u0, y, 0.05]], v = [[0, 0], [0.2, 0], [0.2, 0.8], [0, 0.8]]; B.quad('cloth', q, v, hex); B.quad('cloth', [q[1], q[0], q[3], q[2]], v, shade(hex, 0.7)); const f = [[u0, y - drop - 0.17, out], [u1, y - drop - 0.17, out], [u1, y - drop - sag, out], [u0, y - drop - sag, out]]; B.quad('cloth', f, v, hex); B.quad('cloth', [f[1], f[0], f[3], f[2]], v, shade(hex, 0.7)); }
+        B.box('metal', a, y - drop - 0.03, out - 0.03, a + n * sw, y - drop, out, IRON); for (const e of [a, a + n * sw - 0.03]) B.quad('metal', [[e, y - drop - 0.02, out], [e, y - drop + 0.01, out], [e, y - 0.55, 0.05], [e, y - 0.58, 0.05]], UV, IRON);
+      }
+    }
+    B.home();
+  }
+
   // Ground floor with two shops, back rooms and sometimes a passage to the yard.
   function openGround(b, h, base, backSide) {
     const [x0, z0, x1, z1] = b.r, ax = alongX(b.front), a0 = ax ? x0 : z0, a1 = ax ? x1 : z1, d0 = ax ? z0 : x0, d1 = ax ? z1 : x1, mid = Math.floor((a0 + a1) / 2) + 0.5, gate = b.gate, look = { color: shade(b.color, b.brick ? 1 : 0.86) }, tall = !b.h;
@@ -183,6 +208,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       if (!open[s] && (b.faces || '').includes(s)) for (let i = 0, n = Math.floor((p1 - p0) / 3.4); i < n; i++) list.push({ c: p0 + ((i + 0.5) * (p1 - p0)) / n, w: 1.2, y0: 1, y1: tall ? 2.7 : 2.1 });
       wall(look, base, s, p0, p1, line, h, list, shade(TRIM, 0.85));
     }
+    for (const s of [b.front, ...(b.faces || '')]) shopfront(b, s, h, open[s] || [], s === b.front);
     const floorBox = (mat, hex, y, y2, o) => B.box(mat, x0 + T, y, z0 + T, x1 - T, y2, z1 - T, hex, { uv: 2.2, ...o });
     floorBox('wood', 0x8a7258, -0.05, 0.1, { uv: 1.6, skip: 'BNSEW' }); B.solid(x0 + T, -0.5, z0 + T, x1 - T, 0.1, z1 - T, 'wood');
     const well = b.up && { a0: a1 - T - 1.25, a1: a1 - T, d0: db - inner * (T + 0.95), d1: db - inner * (T + 4.85) }; // where the stairs come up
@@ -197,6 +223,12 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
     units.forEach(([u0, u1], i) => {
       const c = cell((u0 + u1) / 2 + (i ? (b.up ? -0.5 : 1) : -0.6)), d = [split - 0.12, split + 0.12]; piece(u0, d[0], c - 0.8, d[1], 0, h, tint); piece(c - 0.8, d[0], c + 0.8, d[1], 2.3, h, tint); piece(c + 0.8, d[0], u1, d[1], 0, h, tint);
       furnish(i ? u1 : u0, i ? -1 : 1, u0, u1, split, i);
+      if (rooms) { // what hangs on the party wall, papers on the floor, lamps, a chair
+        const shape = (e, g) => { const m = P(u0, Math.min(e, g)), n = P(u1, Math.max(e, g)); return [m[0], m[1], n[0], n[1]]; }, sides = ax ? ['W', 'E'] : ['N', 'S'], shop = shape(df + inner * T, split - inner * 0.12), rear = shape(split + inner * 0.12, db - inner * T);
+        for (const q of [shop, rear]) { if (!(well && i && q === rear)) rooms.clutter(q, h, 'home', 0.1); if (!(well && i) && !(b.faces || '').includes(sides[i])) rooms.hangings(q, sides[i], ax ? q[1] : q[0], (ax ? q[3] : q[2]) - (q === rear ? 1.2 : 0)); }
+        const v = P(i ? u0 + 0.9 : u1 - 0.9, split - inner * 1.2); rooms.at(v[0], 0.1, v[1], Q() * 6); rooms.chair(0x53392a); B.home();
+        const cc = i ? u0 + 1.5 : u1 - 1.5, k = split - inner * 2.5; for (let e = -0.8; e < 0.85; e += 0.22) if (Q() < 0.6) { const m = P(cc + e, k); B.cyl(Q() < 0.5 ? 'plaster' : 'metal', m[0], 1.18, m[1], 0.05, 0.05 + Q() * 0.02, 0.1 + Q() * 0.14, pick2([0xd9d2bf, 0x8a3a2c, 0x46586b, 0xb79a55]), { seg: 5 }); }
+      }
     });
     function furnish(wallAt, dir, u0, u1, sp, i) {
       // Counter in the shop, shelves behind it, a table and a stove in the back room. Doorways stay clear.
@@ -315,6 +347,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, build
       const v = board('9    OKĘCIE'), z1 = s * (L + 0.075), q = [[-0.7 * s, 2.55, z1], [0.7 * s, 2.55, z1], [0.7 * s, 2.82, z1], [-0.7 * s, 2.82, z1]]; if (!o.burnt) B.quad('boards', q, v);
       for (const e of [-1.35, 1.35]) B.cyl('metal', s * 0.76 - 0.05, 0.42, e, 0.42, 0.42, 0.1, 0x2d2a27, { axis: 'x', seg: 14 });
     }
+    for (let q = -L + 0.8; q < L - 0.5; q += 1.3) B.box('paint', -W * 0.98, 2.99, q, W * 0.98, 3.03, q + 0.06, 0x57524a); for (const q of [-2.4, 0, 2.4]) B.box('paint', -0.22, 3.25, q - 0.3, 0.22, 3.38, q + 0.3, 0x57524a); // roof ribs and vents
     for (const e of [-3.1, 0, 3.1]) B.box('metal', -0.62, 0.22, e - 0.5, 0.62, 0.5, e + 0.5, 0x383430); for (const x of [-0.8, 0.8]) B.box('metal', x - 0.05, 0.28, -L + 0.4, x + 0.05, 0.42, L - 0.4, 0x4a3c32); for (const e of [-1.35, 1.35]) B.cyl('metal', -0.8, 0.42, e, 0.07, 0.07, 1.6, 0x4a3c32, { axis: 'x', seg: 8 });
     B.home(); const turned = Math.abs(Math.sin(ry)) > 0.7, hx = turned ? L : o.over ? 1.6 : W, hz = turned ? (o.over ? 1.6 : W) : L; B.solid(x - hx, y, z - hz, x + hx, y + (o.over ? 2.2 : 3.1), z + hz, 'metal');
   }

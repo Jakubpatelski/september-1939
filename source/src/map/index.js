@@ -1,7 +1,7 @@
 // The battlefields. See README.md for what other parts can use.
-import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, LAYOUTS, useLayout } from './layout.js';
+import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, FOREST, LAYOUTS, useLayout } from './layout.js';
 import { waterMesh } from './water.js';
-import { Terrain, cover, roadDist } from './terrain.js';
+import { Terrain, cover, roadDist, parcel } from './terrain.js';
 import { Builder } from './builder.js';
 import { Nav } from './nav.js';
 import { buildStructures } from './structures.js';
@@ -70,7 +70,7 @@ function build(ctx) {
     const open = (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9);
     const clear = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && open(x, z);
     if (gfx) {
-      growth = [gfx.trees(clumps.trees, time), gfx.plants({ half: HALF, ground: groundHeight, cover, clear, open, plants: PLANTS, city: CITY }, time)];
+      growth = [gfx.trees(clumps.trees, time, FOREST && HALF), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, city: CITY }, time)];
       root.add(...growth.map((g) => g.group)); return;
     }
     tiles = grassTiles(THREE, groundHeight, time, clear);
@@ -100,7 +100,9 @@ function build(ctx) {
       for (const g of growth) g.update(ctx.camera, ctx.settings?.quality, fresh); fresh = false;
       if (tick++ % 10 === 0) setGrass();
     },
-    reset() { setGrass(); glass?.reset(); fresh = true; }, // plant everything around the player at once, on the first step
+    // Grass and weeds are gone where a shell has landed, until the next battle.
+    flatten(x, z, radius) { for (const g of growth) g.flatten?.(x, z, radius); },
+    reset() { setGrass(); glass?.reset(); for (const g of growth) g.reset?.(); fresh = true; }, // plant everything around the player at once, on the first step
   };
 }
 
@@ -131,7 +133,7 @@ function laneDist(x, z) {
 
 function groundMesh(THREE, terrain, tex, gfx) {
   const S = HALF > 100 ? 768 : 512, span = 2 * HALF, data = new Uint8Array(S * S * 4), more = new Uint8Array(S * S * 4);
-  for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const x = ((i + 0.5) / S) * span - HALF, z = ((j + 0.5) / S) * span - HALF, c = cover(x, z); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = CITY || gfx ? (c[3] || 0) * 255 : 255; more[k] = (c[4] || 0) * 255; more[k + 1] = gfx && !CITY ? Math.min(1, laneDist(x, z) / 4) * 255 : 255; }
+  for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const x = ((i + 0.5) / S) * span - HALF, z = ((j + 0.5) / S) * span - HALF, c = cover(x, z); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = CITY || gfx ? (c[3] || 0) * 255 : 255; more[k] = (c[4] || 0) * 255; more[k + 1] = gfx && !CITY ? Math.min(1, laneDist(x, z) / 4) * 255 : 255; if (c[1] > 0) { const p = parcel(x, z); more[k + 2] = p.kind === 1 ? 255 * (1 - p.balk) : 0; more[k + 3] = p.kind === 2 ? 255 : p.balk * 255; } }
   const [mask, extra] = [data, more].map((d) => { const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; });
   const m = gfx ? gfx.ground([mask, extra], HALF, { city: CITY, wet: MOOD?.wet || 0 }) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
   if (!gfx) m.onBeforeCompile = (s) => {
@@ -159,10 +161,14 @@ function sandbags(THREE, list, tex, gfx) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), end = Math.min(1, Math.abs(x) / 0.27) ** 5; p.setXYZ(i, x * (1 + end * 0.06), y * (1 - end * 0.45) - end * 0.02, z * (1 - end * 0.22)); g.attributes.uv.setXY(i, x * 2.6, (z + y * 1.6) * 2.6);
   }
   g.computeVertexNormals();
+  // For the shadow a plain block per sack is enough: it hangs behind the real shape in the same geometry, and the hooks below switch to it.
+  const full = g.index.count, box = new THREE.BoxGeometry(0.5, 0.15, 0.29), first = p.count;
+  for (const name of ['position', 'normal', 'uv']) { const a = g.attributes[name], b = box.attributes[name], joined = new Float32Array(a.array.length + b.array.length); joined.set(a.array); joined.set(b.array, a.array.length); g.setAttribute(name, new THREE.BufferAttribute(joined, a.itemSize)); }
+  g.setIndex([...g.index.array, ...Array.from(box.index.array, (i) => i + first)]); g.setDrawRange(0, full);
   const mat = gfx ? gfx.material('sack') : new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
   const bands = new Map(); for (const b of list) { const k = Math.floor((b[2] + 6) / 50); if (!bands.has(k)) bands.set(k, []); bands.get(k).push(b); } // strips of the map, so that those behind the player are not drawn
   return [...bands.values()].map((part) => { const m = new THREE.InstancedMesh(g, mat, part.length); part.forEach(([x, y, z, ry, s], i) => { o.position.set(x, y, z); o.rotation.set((R() - 0.5) * 0.12, ry, (R() - 0.5) * 0.12); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const k = 0.8 + R() * 0.3; m.setColorAt(i, c.setRGB(k, k * 0.98, k * 0.92)); });
-  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.name = 'map-sandbags'; return m; });
+  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.name = 'map-sandbags'; m.onBeforeShadow = () => g.setDrawRange(full, box.index.count); m.onAfterShadow = () => g.setDrawRange(0, full); return m; });
 }
 
 function windmillSails(THREE, mat) {

@@ -12,7 +12,7 @@ const MORNING = {
 const QUALITY = {
   high: { ratio: 1.5, shadow: 2048, range: 48 }, // further away gfx/skylight.js draws the shadows of everything that stands still
   medium: { ratio: 1, shadow: 2048, range: 42 },
-  low: { ratio: 1, shadow: 1024, range: 34 },
+  low: { ratio: 0.85, shadow: 1024, range: 34 },
 };
 
 export function createEnvironment(ctx) {
@@ -152,7 +152,7 @@ export function createEnvironment(ctx) {
   // then fewer pixels do not help, so after two steps without a gain the old sharpness comes back.
   let slow = 0, mean = 1 / 60, before = null, capped = false;
   function watch(frame) {
-    if (document.hidden || frame > 0.5) return;
+    if (document.hidden || frame > 0.5 || ctx.gfx?.measuring) return;
     mean += (frame - mean) * 0.04;
     if (capped) { if (mean > 1 / 45) return; capped = false; before = null; }
     slow = Math.max(0, slow + (frame > 1 / 38 ? frame : -frame * 1.5));
@@ -168,7 +168,7 @@ export function createEnvironment(ctx) {
     scale -= 0.15; resize();
   }
 
-  let clock = 0, lit = null;
+  let clock = 0, lit = null; const stepped = /[?&]manual\b/.test(globalThis.location?.search || ''); // test scripts want the finished light at once
   function guardLight(measure) { try { measure(); } catch (err) { console.error('[light] not measured, using plain sky light:', err); ctx.gfx.lightFor(null); } }
   function update(dt = 0) {
     ctx.gfx?.airTime(clock += dt);
@@ -176,6 +176,7 @@ export function createEnvironment(ctx) {
     if (ctx.gfx && ctx.map?.root && (lit?.map !== ctx.map || lit.mood !== mood)) { // a new map or a new sun
       lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, sunDir, new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight * 0.55).multiply(new THREE.Color(0.62, 0.55, 0.42))));
     }
+    if (ctx.gfx) guardLight(() => ctx.gfx.lightStep(dt, stepped));
     const cam = ctx.camera;
     cam.getWorldDirection(focus);
     focus.y = 0;

@@ -3,7 +3,7 @@
 // stands still, for the distance that the moving shadow map does not reach.
 import * as THREE from 'three';
 
-const CELL = 1.25, HIGH = 26, DIRECTIONS = 40, WIDE = 1536, FAR_SHADOW = 4096;
+const CELL = 1.25, HIGH = 26, WIDE = 1536, FAR_SHADOW = 4096;
 // Given to every material by reference. sky: xz = side the light comes from, z of the picture = share of the sky seen, w = light from sunlit ground.
 export const light = {
   airSky: { value: null }, airSkyFrom: { value: new THREE.Vector3() }, airSkySize: { value: new THREE.Vector4(1, 1, 1, 0) },
@@ -14,7 +14,7 @@ export const light = {
 const SKY_AT = `
   vec4 airSkyAt(vec3 at) {
     vec3 q = (at - airSkyFrom) * airSkySize.xyz; float inside = smoothstep(.5, .47, max(abs(q.x - .5), abs(q.z - .5))) * smoothstep(1., .92, q.y);
-    return mix(vec4(0., 0., 1., 0.), textureLod(airSky, q.xzy, 0.), inside);
+    return mix(vec4(0., 0., 1., 0.), textureLod(airSky, q.xzy, 0.), inside * airSkySize.w);
   }`;
 export const LIGHT_PARS = `
   uniform mediump sampler3D airSky; uniform vec3 airSkyFrom, airBounce;
@@ -33,7 +33,7 @@ export const LIGHT_PARS = `
   }`;
 // Beyond the reach of the moving shadow map the still one takes over.
 export const LIGHT_SUN = `
-  if (airSkySize.w > 0.) { vec2 rim = abs(vDirectionalShadowCoord[ i ].xy - .5); float past = smoothstep(.42, .49, max(rim.x, rim.y));
+  if (airSkySize.w > 0.) { vec2 rim = abs(vDirectionalShadowCoord[ i ].xy - .5); float past = smoothstep(.42, .49, max(rim.x, rim.y)) * airSkySize.w;
     if (past > 0.) directLight.color *= mix(1., airFarShadow(geometryPosition * mat3(viewMatrix) + cameraPosition), past); }`;
 export const LIGHT_SKY = `
   #if defined(USE_FOG) && defined(RE_IndirectDiffuse)
@@ -67,9 +67,13 @@ export const CHEAP_VERTEX = `
   #endif`;
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
-/** root: the map. sun: direction. land: { t, span } heights of the ground. bounce: colour of light thrown back by sunlit ground. */
-export function measureLight(renderer, root, half, sun, land, twigs) {
-  const began = performance.now();
+// Works in steps, one drawing of the map each, so that the game goes on while the light is measured. Returns the result with the last step.
+/** root: the map. sun: direction. land: { t, span } heights of the ground. directions: how many parts of the sky are looked at. */
+export function* measureLight(...given) {
+  const open = { end: null, targets: [] }; let done = null;
+  try { return done = yield* measure(open, ...given); } finally { open.end?.(); if (!done) for (const t of open.targets) { t.depthTexture?.dispose(); t.dispose(); } } // also after an error or when the player leaves
+}
+function* measure(open, renderer, root, half, sun, land, twigs, directions = 40) {
   root.updateMatrixWorld(true);
   const scene = new THREE.Scene(), plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), leafy = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: twigs, alphaTest: 0.42 });
   const own = [], put = (m, matrix) => { m.matrixAutoUpdate = false; if (matrix) m.matrix.copy(matrix); m.frustumCulled = false; m.matrixWorldNeedsUpdate = true; scene.add(m); };
@@ -84,12 +88,14 @@ export function measureLight(renderer, root, half, sun, land, twigs) {
     o.children.forEach(walk);
   })(root);
 
-  const old = { target: renderer.getRenderTarget(), auto: renderer.autoClear, shadows: renderer.shadowMap.enabled, tone: renderer.toneMapping };
-  renderer.shadowMap.enabled = false; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true;
+  let old; const begin = () => {
+    old = { target: renderer.getRenderTarget(), auto: renderer.autoClear, shadows: renderer.shadowMap.enabled, tone: renderer.toneMapping, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    renderer.shadowMap.enabled = false; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; open.end = end;
+  }, end = () => { open.end = null; renderer.setRenderTarget(old.target); renderer.autoClear = old.auto; renderer.shadowMap.enabled = old.shadows; renderer.toneMapping = old.tone; renderer.setClearColor(old.clear, old.alpha); };
   const cam = new THREE.OrthographicCamera(), centre = new THREE.Vector3(0, 6, 0), reach = half * 1.45 + 12, depthOf = (size, compare) => {
     const t = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat }); t.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
     if (compare) { t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter; }
-    return t;
+    open.targets.push(t); return t;
   };
   const toMap = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), at = new THREE.Matrix4();
   function look(dir, target, wide) { // draws the map as seen from direction dir
@@ -100,12 +106,12 @@ export function measureLight(renderer, root, half, sun, land, twigs) {
   }
 
   const bias = (m, metres) => { m.elements[14] -= metres / (cam.far - cam.near); return m; };
-  const still = depthOf(FAR_SHADOW, true), sunAt = bias(look(sun, still, half * 1.22 + 8).clone(), 0.12);
+  begin(); const still = depthOf(FAR_SHADOW, true), sunAt = bias(look(sun, still, half * 1.22 + 8).clone(), 0.12);
 
   // Adds one direction after the other into the measured box.
   const n = Math.ceil((half * 2 + 8) / CELL), floors = Math.ceil(HIGH / CELL), size = n * CELL, low = -5, from = new THREE.Vector3(-size / 2, low, -size / 2);
-  const box = new THREE.WebGL3DRenderTarget(n, n, floors, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }); box.texture.minFilter = box.texture.magFilter = THREE.LinearFilter;
-  const seen = depthOf(WIDE), U = { tDepth: { value: seen.depthTexture }, tLand: { value: land.t }, uAt: { value: at }, uDir: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uJitter: { value: new THREE.Vector3() }, uDeep: { value: 1 }, uShare: { value: 1 / DIRECTIONS } };
+  const box = new THREE.WebGL3DRenderTarget(n, n, floors, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }); open.targets.push(box); box.texture.minFilter = box.texture.magFilter = THREE.LinearFilter;
+  const seen = depthOf(WIDE), U = { tDepth: { value: seen.depthTexture }, tLand: { value: land.t }, uAt: { value: at }, uDir: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uJitter: { value: new THREE.Vector3() }, uDeep: { value: 1 }, uShare: { value: 1 / directions } };
   const head = `varying vec2 vUv; uniform highp sampler2D tDepth; uniform sampler2D tLand; uniform mat4 uAt; uniform vec3 uDir, uJitter; uniform float uFloor, uDeep, uShare;
     vec3 spot(vec3 j) { vec3 p = vec3((vUv.x - .5) * ${size.toFixed(2)}, ${low.toFixed(1)} + (uFloor + .5) * ${CELL}, (vUv.y - .5) * ${size.toFixed(2)}) + j; p.y = max(p.y, texture2D(tLand, p.xz / ${land.span.toFixed(1)} + .5).r + .35); return p; }`;
   const pass = (fragmentShader) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: head + fragmentShader, uniforms: U, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, toneMapped: false });
@@ -116,25 +122,25 @@ export function measureLight(renderer, root, half, sun, land, twigs) {
       gl_FragColor = vec4(0., 0., 0., s / 32.); }`);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), sky), flat = new THREE.Camera(); quad.frustumCulled = false;
   const fill = (mat) => { quad.material = mat; renderer.autoClear = false; for (let f = 0; f < floors; f++) { U.uFloor.value = f; renderer.setRenderTarget(box, f); renderer.render(quad, flat); } renderer.autoClear = true; };
-  const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(); renderer.setClearColor(0, 0);
+  renderer.setClearColor(0, 0);
   for (let f = 0; f < floors; f++) { renderer.setRenderTarget(box, f); renderer.clear(); }
-  renderer.setClearColor(clear, alpha);
+  end();
   const dir = U.uDir.value;
-  for (let i = 0; i < DIRECTIONS; i++) {
-    const y = 0.04 + 0.96 * (i + 0.5) / DIRECTIONS, r = Math.sqrt(1 - y * y), a = i * 2.39996; dir.set(Math.cos(a) * r, y, Math.sin(a) * r);
+  for (let i = 0; i < directions; i++) {
+    yield; begin();
+    const y = 0.04 + 0.96 * (i + 0.5) / directions, r = Math.sqrt(1 - y * y), a = i * 2.39996; dir.set(Math.cos(a) * r, y, Math.sin(a) * r);
     look(dir, seen, reach); U.uDeep.value = cam.far - cam.near;
     const j = (k) => (((i + 1) * k) % 1 - 0.5) * CELL; U.uJitter.value.set(j(0.618), j(0.755), j(0.569));
-    fill(sky);
+    fill(sky); end();
   }
-  dir.copy(sun); look(dir, seen, reach); U.uDeep.value = cam.far - cam.near; fill(ground);
+  yield; begin(); dir.copy(sun); look(dir, seen, reach); U.uDeep.value = cam.far - cam.near; fill(ground);
 
-  renderer.setRenderTarget(old.target); renderer.autoClear = old.auto; renderer.shadowMap.enabled = old.shadows; renderer.toneMapping = old.tone;
+  end();
   for (const m of own) m.dispose(); seen.depthTexture.dispose(); seen.dispose(); for (const m of [plain, leafy, sky, ground]) m.dispose(); quad.geometry.dispose();
-  console.info('[light] measured in', Math.round(performance.now() - began), 'ms');
   return { sky: box.texture, from, size: new THREE.Vector4(1 / size, 1 / (floors * CELL), 1 / size, 1), sunMap: still.depthTexture, sunAt };
 }
 
 export function useLight(m, bounce) {
-  light.airSkySize.value.w = m ? 1 : 0; if (!m) return;
-  light.airSky.value = m.sky; light.airSkyFrom.value.copy(m.from); light.airSkySize.value.copy(m.size); light.airSunMap.value = m.sunMap; light.airSunAt.value.copy(m.sunAt); light.airBounce.value.copy(bounce);
+  light.airSkySize.value.w = 0; if (!m) return; // fades in, see lightStep in index.js
+  light.airSky.value = m.sky; light.airSkyFrom.value.copy(m.from); light.airSkySize.value.set(m.size.x, m.size.y, m.size.z, 0.001); light.airSunMap.value = m.sunMap; light.airSunAt.value.copy(m.sunAt); light.airBounce.value.copy(bounce);
 }

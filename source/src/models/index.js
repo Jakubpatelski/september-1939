@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { makeMaterial } from './material.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
-import { BONES, PARENT, REST, BIND_INVERSE, soldierGeometry, arm, skinFor, kitFor } from './soldier.js';
+import { BONES, PARENT, REST, BIND_INVERSE, soldierGeometry, MEN, soil, arm, skinFor, kitFor } from './soldier.js';
 import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, freeHands, NO_HANDS, ACTS, actPose, F, DIE_TIME } from './anim.js';
 import { Builder } from './geo.js';
 import { MESH } from './kit.js';
@@ -34,7 +34,7 @@ export function create(ctx) {
   function soldier(side, opts = {}) {
     if (side !== 'germany' && side !== 'civilian') side = 'poland';
     const free = side === 'civilian', hands = NO_HANDS(); let wantHands = 'down';
-    const n = count++, variant = opts.variant ?? n % 3, object3D = new THREE.Group();
+    const n = count++, variant = opts.variant ?? n % MEN, object3D = new THREE.Group();
     object3D.name = 'soldier-' + side;
     const bones = BONES.map(name => { const b = new THREE.Bone(); b.name = name; return b; });
     bones.forEach((b, i) => { const p = PARENT[i]; if (p < 0) b.position.fromArray(REST[0]); else { b.position.set(REST[i][0] - REST[p][0], REST[i][1] - REST[p][1], REST[i][2] - REST[p][2]); bones[p].add(b); } });
@@ -144,7 +144,7 @@ export function create(ctx) {
     const g = new THREE.Object3D(); basePose(cur, 'idle', S); aimPose(cur, 1, S); solve(cur, S, bones, g); bones[0].updateMatrixWorld(true); g.updateMatrix(); const gi = g.matrix.clone().invert();
     const K = kitFor(side);
     for (const [s, name] of [[-1, 'armL'], [1, 'armR']]) {
-      const key = side + name; let src = armCache[key]; if (!src) { const b = new Builder(); arm(b, s, K, skinFor(0), false, side); b.bake(0.008, 0.6); src = armCache[key] = b.build(); }
+      const key = side + name; let src = armCache[key]; if (!src) { const b = new Builder(); arm(b, s, K, skinFor(0), false, side); b.bake(0.008, 0.6); soil(b, 0.5); src = armCache[key] = b.build(); }
       const geo = src.clone(), P = geo.attributes.position, N = geo.attributes.normal, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, v = new THREE.Vector3(), a = new THREE.Vector3(), nn = new THREE.Vector3(), M = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(gi, b.matrixWorld).multiply(inv[i]));
       for (let i = 0; i < P.count; i++) { a.set(0, 0, 0); nn.set(0, 0, 0); for (let k = 0; k < 4; k++) { const wt = sw.getComponent(i, k); if (!wt) continue; const m = M[si.getComponent(i, k)]; a.addScaledVector(v.fromBufferAttribute(P, i).applyMatrix4(m), wt); nn.addScaledVector(v.fromBufferAttribute(N, i).transformDirection(m), wt); } P.setXYZ(i, a.x, a.y, a.z); nn.normalize(); N.setXYZ(i, nn.x, nn.y, nn.z); }
       geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeBoundingSphere(); geo.computeBoundingBox();
@@ -161,7 +161,7 @@ export function create(ctx) {
       const v = a => new THREE.Vector3(...a).multiply(new THREE.Vector3(-s, 1, 1)), wr = v(MESH.J.wr), z = v(MESH.J.el).sub(wr).normalize(), pn = v(MESH.palm), y = pn.clone().addScaledVector(z, -z.dot(pn)).normalize(), x = new THREE.Vector3().crossVectors(y, z);
       // straighten the elbow so that the sleeve runs out of the picture
       const el = v(MESH.J.el), turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(v(MESH.J.sh).sub(el).normalize(), z)), up = new THREE.Matrix4().makeTranslation(...el).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(...el.clone().negate()));
-      b.move(BONES.map((n, i) => [2, 5, 8].includes(i) ? up : new THREE.Matrix4())); b.bake(0.008, 0.6);
+      b.move(BONES.map((n, i) => [2, 5, 8].includes(i) ? up : new THREE.Matrix4())); b.bake(0.008, 0.6); soil(b, 0.5);
       const hold = wr.clone().addScaledVector(v(MESH.fing[2]).sub(wr).normalize(), 0.082).addScaledVector(pn, 0.030);
       const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(hold).invert(); m.premultiply(new THREE.Matrix4().makeRotationZ(s > 0 ? 0.85 : -0.30)).premultiply(new THREE.Matrix4().makeTranslation(0, s > 0 ? 0.010 : 0.022, 0));
       const g = b.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.applyMatrix4(m); armCache[key] = g;

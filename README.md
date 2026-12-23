@@ -12,4 +12,4 @@ A first-person shooter for the browser, set in September 1939. Play as Poland or
 
 Voices: the soldiers' and civilians' voices are computer-generated with ElevenLabs (https://elevenlabs.io), recorded on the free plan, so they may not be used commercially. They include strong swearing in Polish and German.
 
-Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`), surfaces, plants and sky from [Poly Haven](https://polyhaven.com) (CC0), heads and hands from [MakeHuman](http://www.makehumancommunity.org) (CC0), and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).
+Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`), surfaces, plants and sky from [Poly Haven](https://polyhaven.com) (CC0), leaves from [ambientCG](https://ambientcg.com) (CC0), heads and hands from [MakeHuman](http://www.makehumancommunity.org) (CC0), and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).

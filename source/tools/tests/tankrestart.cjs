@@ -1,9 +1,9 @@
 const {chromium}=require('/opt/node-tools/node_modules/playwright');const [,,battle='warsaw',mode='steal',side='poland']=process.argv;
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const p=await b.newPage({viewport:{width:960,height:540}});p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,400))});p.on('pageerror',e=>console.log('PE',e.stack.slice(0,500)));
-await p.goto(`file:///root/w/new.html?manual&nolock=1&nointro`);await p.evaluate(()=>{localStorage.setItem('ww-battles',JSON.stringify({steps:{'mokra|poland|normal':{battle:'mokra',side:'poland',step:2,label:'x',tickets:40}},records:{}}));localStorage.setItem('ww-tips',JSON.stringify({move:1,turn:1,sprint:1,aim:1,fire:1,crouch:1,melee:1}))});await p.reload();await p.waitForFunction('window.game?.ready',null,{timeout:90000});
+await p.goto(`file:///root/w/new.html?manual&nolock=1&nointro`);await p.evaluate(()=>{localStorage.setItem('ww-battles',JSON.stringify({steps:{'mokra|poland|normal':{battle:'mokra',side:'poland',step:2,label:'x',tickets:40}},records:{}}));localStorage.setItem('ww-tips',JSON.stringify({move:1,turn:1,sprint:1,aim:1,fire:1,crouch:1,melee:1}))});await p.reload();await p.waitForFunction('window.game?.ready',null,{timeout:1100000});
 await p.addStyleTag({content:'#mouse-note{display:none!important}'});
-const shot=async(n)=>{await p.evaluate(()=>game.render());await p.screenshot({path:`/root/w/tmp/${battle}-${n}.jpg`,type:'jpeg',quality:80})};
+const shot=async(n)=>{await p.evaluate(()=>game.render());await p.screenshot({timeout:110000,path:`/root/w/tmp/${battle}-${n}.jpg`,type:'jpeg',quality:80})};
 console.log(await p.evaluate(([battle,mode,side])=>{const g=game,q=g.player,T=g.THREE;window.LOG=[];window.t=0;window.L=(...a)=>LOG.push(t.toFixed(1)+' '+a.join(' '));window.run=(s)=>{const e=t+s;while(t<e){g.step(1/30);t+=1/30}};window.S=(a,o)=>g.input.simulate(a,o);window.tap=(a)=>{S(a,true);S(a,false)};
  g.events.on('mission:message',d=>L('MSG',d.title));g.events.on('actor:killed',d=>{if(d.by===q||d.by?.id==='captured')L('KILL',d.by.id,d.weaponId,d.actor.id)});
  window.G=()=>g.bystanders.find(x=>x.id==='captured');

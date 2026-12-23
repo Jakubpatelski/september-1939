@@ -6,7 +6,7 @@ import { createTrees } from './trees.js';
 import { createPlants } from './plants.js';
 import { createLife } from './life.js';
 import { installAir, setAir, airTime } from './air.js';
-import { measureLight, useLight } from './skylight.js';
+import { light, measureLight, useLight } from './skylight.js';
 
 const ROUGH_ONLY = { hay: 'thatch' };
 const TINT = { hay: [1.75, 1.62, 1.12] };
@@ -39,7 +39,7 @@ export async function loadGraphics(ctx) {
   }
 
   // The shape of the ground, so that walls can be dirty where rain splashes earth against them.
-  let land = null;
+  let land = null, job = null; // job: measuring the light, one step each frame
   function setLand(height, half) {
     const S = 384, span = half * 2 + 40, d = new Uint16Array(S * S);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) d[j * S + i] = THREE.DataUtils.toHalfFloat(height(((i + 0.5) / S - 0.5) * span, ((j + 0.5) / S - 0.5) * span));
@@ -85,12 +85,23 @@ export async function loadGraphics(ctx) {
   const api = {
     material, texture, setLand, setAir, airTime,
     ground: (masks, half, opts) => groundMaterial(THREE, { texture, image: (name) => images[name] }, masks, half, opts),
-    trees: (list, time) => createTrees(ctx, api, list, time),
+    trees: (list, time, forest) => createTrees(ctx, api, list, time, forest),
     plants: (land, time) => createPlants(ctx, api, land, time),
     sky: (name = 'sky') => texture(name, { repeat: false }),
     life: () => createLife(ctx),
     // Light of the sky for a map, measured the first time it is needed. sun: direction, bounce: colour of light from sunlit ground.
-    lightFor(map, sun, bounce) { useLight(map && (map.light ||= measureLight(ctx.renderer, map.root, map.bounds.max + 1, sun, map.land ||= land, texture('branches', { repeat: false }))), bounce); },
+    lightFor(map, sun, bounce) {
+      useLight(null); job?.stop(); job = null; if (!map) return; const done = (m) => { useLight(map.light = m, bounce); job = null; };
+      if (map.light) return done(map.light);
+      const steps = measureLight(ctx.renderer, map.root, map.bounds.max + 1, sun, map.land ||= land, texture('branches', { repeat: false }), ctx.settings.quality === 'low' ? 20 : 40);
+      job = () => { const s = steps.next(); if (s.done) done(s.value); }; job.stop = () => steps.return();
+    },
+    get measuring() { return !!job; },
+    /** Once per frame: one step of measuring, then the new light comes in softly. all: finish at once. */
+    lightStep(dt, all) {
+      if (job) { do job(); while (all && job); if (job) return; }
+      const s = light.airSkySize.value; if (s.w > 0) s.w = all ? 1 : Math.min(1, s.w + dt * 1.2);
+    },
     createPost: (env) => createPost(ctx, env),
   };
   return api;

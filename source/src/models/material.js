@@ -36,15 +36,21 @@ if(mapped&&mk!=2){ vec4 fo=texture2D(uFolds,vMap); fN=fo.xy*2.-1.; mAO=fo.z; dif
 if(mk==1||mk==8||mk==9){ // cloth
   diffuseColor.rgb*=.94+.10*big+.03*med; 
   if(!mapped){ float f=mn(op*vec3(13.,21.,13.)); mH=f*.004*near; diffuseColor.rgb*=.9+.15*f; }
-  float mud=smoothstep(.62,.05,op.y)*smoothstep(.35,.75,mn(op*14.))+.12*smoothstep(.62,.8,med)*smoothstep(.45,.7,mn(op*37.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.095,.06),mud*.5);
+  // dust from the ground up, earth on knees, elbows and hem, sweat under the straps; dirt = how long this man has been out here
+  float dirt=vSurf.y, fine=mn(op*vec3(30.,22.,30.)), patchy=fract(dirt*7.)>.5?med:1.-med;
+  float knee=exp(-pow((op.y-.52)/.10,2.))*smoothstep(.02,-.05,op.z), elbow=exp(-pow((op.y-1.22)/.07,2.))*smoothstep(.27,.33,abs(op.x)), hem=exp(-pow((op.y-.80)/.05,2.))*.5;
+  float dust=smoothstep(.75,.12,op.y)*.5+.16*smoothstep(.45,.75,patchy); float earth=(knee+elbow+hem)*smoothstep(.30,.65,patchy*.6+fine*.4);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.18,.12),clamp(dust*(.5+.7*fine)*dirt,0.,.7)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.062,.040),clamp(earth*dirt*.9,0.,.75));
+  diffuseColor.rgb*=1.-.22*dirt*smoothstep(.5,.72,big)*smoothstep(1.05,1.25,op.y);
 }else if(mk==2){ // skin
-  if(mapped){ diffuseColor.rgb*=texture2D(uSkin,vec2(vMap.x,1.-vMap.y)).rgb*1.55; mR=-.12*smoothstep(.45,.8,mn(op*26.+3.)); }
+  if(mapped){ diffuseColor.rgb*=texture2D(uSkin,vec2(vMap.x,1.-vMap.y)).rgb; mR=-.12*smoothstep(.45,.8,mn(op*26.+3.)); }
   else diffuseColor.rgb*=.86+.2*mn(op*34.)+.08*med;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.075,.05),smoothstep(.62,.9,mn(op*20.+9.))*.25); mH=(mn(op*900.)*.00010+mn(op*380.)*.00016)*near;
+  float grime=smoothstep(.30,.95,mn(op*17.+vSurf.y*50.)*.6+mn(op*90.)*.4); diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.37),grime*vSurf.y*.8);
+  mH=(mn(op*900.)*.00010+mn(op*380.)*.00016)*near-(mapped?dot(diffuseColor.rgb,vec3(.0006)):0.)*near;
 }else if(mk==3){ // wood: oiled, darker where it is handled
   diffuseColor.rgb*=.72+.45*mn(vec3(op.x*30.,op.y*30.,op.z*5.)+3.); mR+=(med-.5)*.12;
 }else if(mk==4){ // leather
-  float g=mn(op*45.); diffuseColor.rgb*=.75+.35*g*med+.15*big; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.115,.08),smoothstep(.5,.0,op.y)*smoothstep(.3,.8,g)*.55); mR+=(g-.5)*.2;
+  float g=mn(op*45.); diffuseColor.rgb*=.75+.35*g*med+.15*big; float ld=smoothstep(.42,.0,op.y)*(.35+.65*mn(op*vec3(19.,11.,19.)))*(.7+.5*mn(op*90.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.155,.105),clamp(ld*.55,0.,.6)); mR+=ld*.3; mR+=(g-.5)*.2;
 }else if(mk==5||mk==6){ // vehicle paint
   if(mk==5){ vec3 q=op*vec3(1.1,1.5,1.0)+.22*vec3(mn(op*2.6),mn(op*2.6+4.),mn(op*2.6+8.));
     float a=mn(q*1.25+11.), b=mn(q*1.3+31.); vec3 sand=vec3(.36,.30,.175),green=vec3(.075,.10,.045),brown=vec3(.135,.075,.04);
@@ -63,7 +69,7 @@ if(mk==0||mk==3||mk==4){ // bare edges
   if(mk==0){ vec3 bare=vSurf.y>.45?vec3(.42,.41,.39):diffuseColor.rgb*1.7; diffuseColor.rgb=mix(diffuseColor.rgb,bare,wear*(vSurf.y>.45?.55:.35)); mR-=wear*.12; }
   else{ diffuseColor.rgb*=1.+wear*(mk==3?.55:.7); mR+=wear*.1; }
 }
-mAO*=vSurf.w; diffuseColor.rgb=clamp(diffuseColor.rgb*mix(1.,mAO,.55),0.,1.);
+mAO*=vSurf.w; diffuseColor.rgb=clamp(diffuseColor.rgb*mix(1.,mAO,mk==1?.8:.55),0.,1.);
 if(uBurn>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015)*(1.+2.*med)+vec3(.09,.035,.012)*smoothstep(.55,.8,big),uBurn*.93);
 `;
 const NORMAL = `
@@ -74,6 +80,13 @@ const NORMAL = `
  normal=nn;
  if(mk==1||mk==8||mk==9){ float rim=1.-max(0.,dot(nn,normalize(vViewPosition))); diffuseColor.rgb*=1.+.55*rim*rim*rim; }
 }
+`;
+
+// Light that enters skin comes out a little further on, redder: the edge of a shadow on a face is soft and warm.
+const SKIN_LIGHT = `
+#if NUM_DIR_LIGHTS > 0
+if(mk==2){ float w=dot(normal,directLight.direction), t=max(0.,(w+.42)/1.42)-max(0.,w); reflectedLight.directDiffuse+=directLight.color*RECIPROCAL_PI*diffuseColor.rgb*vec3(1.,.34,.20)*t*.75; }
+#endif
 `;
 
 export function makeMaterial(opts = {}) {
@@ -88,11 +101,12 @@ export function makeMaterial(opts = {}) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + COLOR)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,40.);') // at the rim of a triangle colours can run below zero, which glows green and pink
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vSurf.x+mR+uBurn*.3,.08,1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y*(1.-uBurn);')
+      .replace('#include <metalnessmap_fragment>', 'bool worn=mk==1||mk==8||mk==9||mk==2; float metalnessFactor=worn?0.:vSurf.y*(1.-uBurn);' /* cloth and skin keep their dirt there */)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + NORMAL)
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + SKIN_LIGHT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mAO; reflectedLight.indirectSpecular*=mAO*mAO; reflectedLight.directDiffuse*=mix(1.,mAO,.35);');
   };
-  m.customProgramCacheKey = () => 'ww-models-2';
+  m.customProgramCacheKey = () => 'ww-models-3';
   // three does not copy shader hooks when a material is cloned, so do it here
   m.clone = () => { const c = makeMaterial(); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
   return m;

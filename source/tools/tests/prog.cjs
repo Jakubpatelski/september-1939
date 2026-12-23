@@ -1,0 +1,5 @@
+const {chromium}=require('/opt/node-tools/node_modules/playwright');
+(async()=>{const f=process.argv[2];const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:900,height:540}});
+await p.goto('file://'+f+'?manual&nolock=1&auto=poland&battle=mokra',{timeout:60000});await p.waitForFunction('window.game?.ready',null,{timeout:80000});
+const q=()=>p.evaluate(()=>{const g=game,gl=g.renderer.getContext(),px=new Uint8Array(4);const n0=g.renderer.info.programs.length;const t=performance.now();g.render();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);const ms=performance.now()-t|0;const P=g.renderer.info.programs;return {ms,before:n0,programs:P.length,quality:g.settings.quality,frag:P.reduce((s,x)=>s+(gl.getShaderSource(x.fragmentShader)||'').length,0)/1000|0,names:(()=>{const c={};for(const x of P)c[x.name]=(c[x.name]||0)+1;return c})()}});
+await p.evaluate(()=>game.step(1/60,30));console.log(f.slice(-30),JSON.stringify(await q()),(await q()).ms);await b.close()})().catch(e=>{console.log('FAIL',e.message.slice(0,200));process.exit(1)})
