@@ -1,11 +1,11 @@
 // What the soldiers shout: [original words, English subtitle]. Several per situation, so nobody repeats himself.
-// Recording tip: the computer voice says 'Feuer' and a lone 'Feind' wrongly, so the German avoids them (and 'Köpfe').
+// Recorded with ElevenLabs (Eleven v4). How: tools/voices/README.md.
 // The recordings in voices.js follow this file. After changing words here, run tools/voices (see its README).
 export const LINES = {
   // Seeing the enemy
   contact: {
-    pl: [['Niemcy idą!', 'The Germans are coming!'], ['Niemcy na wprost!', 'Germans straight ahead!'], ['Tam są! Strzelać!', 'There they are! Shoot!']],
-    de: [['Der Feind kommt!', 'The enemy is coming!'], ['Da sind sie! Schießt!', 'There they are! Shoot!'], ['Polen, direkt vor uns!', 'Poles, right in front of us!']],
+    pl: [['Niemcy idą!', 'The Germans are coming!'], ['Niemcy na wprost!', 'Germans straight ahead!'], ['Tam są! Strzelać!', 'There they are! Shoot!'], ['Pierdoleni Niemcy!', 'Fucking Germans!']],
+    de: [['Der Feind kommt!', 'The enemy is coming!'], ['Da sind sie! Schießt!', 'There they are! Shoot!'], ['Polen, direkt vor uns!', 'Poles, right in front of us!'], ['Scheiß Polen!', 'Fucking Poles!']],
   },
   // A new attack begins
   wave: {
@@ -13,20 +13,20 @@ export const LINES = {
     de: [['Angriff! Vorwärts!', 'Attack! Forward!'], ['Auf, marsch, marsch!', 'Up, move, move!']],
   },
   advance: {
-    pl: [['Naprzód! Za mną!', 'Forward! Follow me!'], ['Do ataku!', 'Attack!']],
-    de: [['Los, los, vorwärts!', 'Go, go, forward!'], ['Mir nach!', 'Follow me!']],
+    pl: [['Naprzód! Za mną!', 'Forward! Follow me!'], ['Do ataku!', 'Attack!'], ['Kurwa, na nich!', 'Fucking get them!'], ['Rozkurwimy ich!', 'We will fuck them up!']],
+    de: [['Los, los, vorwärts!', 'Go, go, forward!'], ['Mir nach!', 'Follow me!'], ['Macht sie fertig!', 'Finish them!']],
   },
   hold: {
-    pl: [['Trzymać pozycje!', 'Hold your positions!'], ['Ani kroku w tył!', 'Not one step back!']],
-    de: [['Stellung halten!', 'Hold the position!'], ['Keiner geht zurück!', 'Nobody falls back!']],
+    pl: [['Trzymać pozycje!', 'Hold your positions!'], ['Ani kroku w tył!', 'Not one step back!'], ['Jebać ich!', 'Fuck them!']],
+    de: [['Stellung halten!', 'Hold the position!'], ['Keiner geht zurück!', 'Nobody falls back!'], ['Fickt euch!', 'Fuck you!']],
   },
   cover: {
     pl: [['Kryj się!', 'Take cover!'], ['Padnij!', 'Get down!']],
     de: [['Alle in Deckung!', 'Everyone, take cover!'], ['Runter mit euch!', 'Get down, all of you!']],
   },
   pinned: {
-    pl: [['Przygwoździli nas!', 'They have us pinned down!']],
-    de: [['Wir liegen fest!', 'We are pinned down!']],
+    pl: [['Przygwoździli nas!', 'They have us pinned down!'], ['Kurwa mać!', 'Fucking hell!']],
+    de: [['Wir liegen fest!', 'We are pinned down!'], ['Verdammte Scheiße!', 'Fucking hell!']],
   },
   grenade: {
     pl: [['Granat! Uważaj!', 'Grenade! Watch out!'], ['Granat! Kryj się!', 'Grenade! Take cover!']],
@@ -49,8 +49,8 @@ export const LINES = {
     de: [['Sanitäter! Schnell!', 'Medic! Quickly!'], ['Er ist getroffen! Sanitäter!', 'He is hit! Medic!']],
   },
   kill: {
-    pl: [['Mam go!', 'Got him!']],
-    de: [['Ich hab ihn erwischt!', 'I got him!']],
+    pl: [['Mam go!', 'Got him!'], ['Zdychaj, skurwysynu!', 'Die, you son of a bitch!']],
+    de: [['Ich hab ihn erwischt!', 'I got him!'], ['Verreck, du Schwein!', 'Die, you pig!']],
   },
   repelled: {
     pl: [['Cofają się! Dobra robota!', 'They are falling back! Good work!']],

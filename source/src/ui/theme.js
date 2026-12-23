@@ -21,7 +21,7 @@ export const FONTS = {
 };
 
 export const TEXT = {
-  title: 'II World War',
+  title: 'II World War', credit: 'Voices: elevenlabs.io', // the free voice plan requires the credit beside the title
   start: 'Start battle',
   sides: { poland: 'Poland', germany: 'Germany' },
   levels: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
@@ -30,7 +30,7 @@ export const TEXT = {
   won: 'Battle won', lost: 'Battle lost', again: 'Play again', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
   dead: 'You were killed',
   take: 'Pick up',
-  subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated (Supertonic 3).", // the voice licence requires this line
+  subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated with ElevenLabs (elevenlabs.io).", // the voice licence requires this line
   speaker: { poland: 'Polish soldier', germany: 'German soldier', civilian: 'Civilian' },
   keys: [
     ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'],

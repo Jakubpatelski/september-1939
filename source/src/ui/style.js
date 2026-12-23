@@ -42,6 +42,7 @@ export const CSS = FONT_CSS + units(`
 /* Menu */
 .m-left{position:absolute;left:4.4u;top:3.4u;bottom:3.4u;width:39u;display:flex;flex-direction:column;pointer-events:none} .m-left>*{pointer-events:auto}
 .m-left h1{font-size:6.6u;line-height:1;white-space:nowrap}
+.m-title{display:flex;align-items:flex-end;gap:1.6u;width:max-content} .ui .m-credit{background:#eceadbe6;padding:.2u .8u .3u;margin-bottom:.5u;font-size:max(1.5u,13px);line-height:1.3;white-space:nowrap}
 .m-battles{display:flex;gap:1.6u;margin-top:2.4u;width:max-content;min-width:100%} .m-battle{flex:1 0 auto;white-space:nowrap}
 .m-battle .m-in{padding:1u 3.4u 1.1u 1.4u} .m-battle b{font-size:max(2.3u,17px);line-height:1.15} .m-battle span{line-height:1.2}
 .m-sides{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding-top:4u}

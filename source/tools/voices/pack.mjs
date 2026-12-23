@@ -17,8 +17,8 @@ for (const lang of ['pl', 'de']) {
     takes[key] = [+(at - 0.04).toFixed(3), +(seconds + 0.08).toFixed(3)];
     parts.push(pcm, quiet); at += seconds + GAP;
   } });
-  files[lang] = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'f32le', '-ar', RATE, '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '48k', '-f', 'mp3', '-'], { input: Buffer.concat(parts), maxBuffer: 1e8 }).toString('base64');
+  files[lang] = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'f32le', '-ar', RATE, '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '64k', '-f', 'mp3', '-'], { input: Buffer.concat(parts), maxBuffer: 1e8 }).toString('base64');
 }
 writeFileSync(fileURLToPath(new URL('../../src/fx/voices.js', import.meta.url)),
-  `// Built by tools/voices from lines.js. Voices: Supertonic 3 (OpenRAIL-M: free to use commercially, but the game must say they are computer-generated).\nexport const VOICES = {\n  takes: ${JSON.stringify(takes)}, // [start, seconds]\n  pl: '${files.pl}',\n  de: '${files.de}',\n};\n`);
+  `// Built by tools/voices from lines.js. Voices: ElevenLabs, Eleven v4, recorded on the FREE plan: not for commercial use, and the game must name elevenlabs.io in its title. Record again on a paid plan before selling.\nexport const VOICES = {\n  takes: ${JSON.stringify(takes)}, // [start, seconds]\n  pl: '${files.pl}',\n  de: '${files.de}',\n};\n`);
 console.log(Object.keys(takes).length, 'takes,', Math.round((files.pl.length + files.de.length) / 1024), 'KB');

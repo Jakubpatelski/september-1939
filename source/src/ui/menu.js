@@ -48,7 +48,7 @@ export function createMenu(ctx, kit) {
   const links = el('nav', 'm-links', link(TEXT.briefing, (b) => open(briefingPage(), b)), link(TEXT.controls, (b) => open(keysPage, b)), link(TEXT.settings, (b) => open(settingsPage, b)), film);
 
   const root = el('div', 'ui-screen ui-menu',
-    el('div', 'm-left', el('h1', '', TEXT.title), battleRow, sideRow),
+    el('div', 'm-left', el('header', 'm-title', el('h1', '', TEXT.title), el('p', 'm-credit', TEXT.credit)), battleRow, sideRow),
     el('div', 'm-slip', title, lead, soldiers, levels, go), links, sheet);
   // No <form>: sandboxed previews block form submission. Enter on a choice still starts the battle.
   root.onkeydown = (e) => {
