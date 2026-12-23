@@ -11,6 +11,14 @@ class Gun {
   constructor() { this.b = new Builder(); this.parts = {}; this.points = {}; }
   part(name, pivot) { const b = new Builder(); this.parts[name] = { b, pivot }; return b; }
 }
+// Fills in rings between the given ones along a smooth curve, for stocks without visible bends.
+function smooth(rings, step = 0.012) {
+  const n = rings.length, get = (r, k) => r[k] ?? (k === 5 ? 2 : 0), slope = [];
+  for (let k = 0; k < 6; k++) { const d = []; for (let i = 0; i < n - 1; i++) d.push((get(rings[i + 1], k) - get(rings[i], k)) / (rings[i + 1][0] - rings[i][0])); slope.push(rings.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]))); }
+  const out = [];
+  for (let i = 0; i < n - 1; i++) { const h = rings[i + 1][0] - rings[i][0], c = Math.max(1, Math.round(Math.abs(h) / step)); for (let j = 0; j < c; j++) { const t = j / c, u = t * t, v = u * t; out.push([rings[i][0] + h * t, ...[1, 2, 3, 4, 5].map(k => get(rings[i], k) * (2 * v - 3 * u + 1) + slope[k][i] * h * (v - 2 * u + t) + get(rings[i + 1], k) * (3 * u - 2 * v) + slope[k][i + 1] * h * (v - u))]); } }
+  out.push([rings[n - 1][0], ...[1, 2, 3, 4, 5].map(k => get(rings[n - 1], k))]); return out;
+}
 const at = (x, y, z, r) => ({ p: [x, y, z], r });
 
 function frontSight(b, y, z, hood) {
@@ -27,8 +35,8 @@ function guard(b, z, y, len = 0.062, h = 0.03) {
 function mauser(o) {
   const g = new Gun(), b = g.b, W = o.wood;
   // stock: butt, wrist, forend as one loft
-  b.add(loft([[0.335, 0.020, 0.062, 0, -0.053, 2.8], [0.325, 0.0215, 0.0635, 0, -0.053, 2.6], [0.24, 0.0215, 0.054, 0, -0.044, 2.4], [0.15, 0.021, 0.042, 0, -0.027, 2.2], [0.085, 0.0195, 0.028, 0, -0.008, 2],
-    [0.04, 0.0185, 0.0225, 0, 0.006, 2], [0.0, 0.020, 0.0225, 0, 0.012, 2.2], [-0.04, 0.0225, 0.0245, 0, 0.013, 2.6], [-0.14, 0.0235, 0.026, 0, 0.012, 2.8], [-0.24, 0.0225, 0.0235, 0, 0.016, 2.6], [-0.36, 0.0205, 0.0215, 0, 0.021, 2.4], [o.fore, 0.0175, 0.018, 0, 0.026, 2.3]], 20, 'z'), W);
+  b.add(loft(smooth([[0.335, 0.020, 0.062, 0, -0.053, 2.8], [0.325, 0.0215, 0.0635, 0, -0.053, 2.6], [0.24, 0.0215, 0.054, 0, -0.044, 2.4], [0.15, 0.021, 0.042, 0, -0.027, 2.2], [0.085, 0.0195, 0.028, 0, -0.008, 2],
+    [0.04, 0.0185, 0.0225, 0, 0.006, 2], [0.0, 0.020, 0.0225, 0, 0.012, 2.2], [-0.04, 0.0225, 0.0245, 0, 0.013, 2.6], [-0.14, 0.0235, 0.026, 0, 0.012, 2.8], [-0.24, 0.0225, 0.0235, 0, 0.016, 2.6], [-0.36, 0.0205, 0.0215, 0, 0.021, 2.4], [o.fore, 0.0175, 0.018, 0, 0.026, 2.3]]), 30, 'z', (a, z) => 1 - 0.05 * Math.exp(-(((Math.abs(Math.cos(a)) - 0.93) / 0.10) ** 2)) * (z < -0.20 && z > -0.38 ? Math.min(1, (z + 0.38) * 30, (-0.20 - z) * 30) : 0)), W); // finger grooves on the fore-end
   b.add(loft([[0.342, 0.019, 0.061, 0, -0.053, 2.8], [0.334, 0.0205, 0.063, 0, -0.053, 2.8]], 16, 'z'), STEEL); // butt plate
   b.add(cylX(0.011, 0.0445, 14), STEEL, at(0, -0.045, 0.24)); b.add(cylX(0.005, 0.046, 10), DARK, at(0, -0.045, 0.24));
   b.add(loft([[-0.19, 0.0165, 0.012, 0, 0.044], [-0.3, 0.016, 0.0125, 0, 0.044], [-0.46, 0.0145, 0.0115, 0, 0.043]], 14, 'z'), W); // handguard
@@ -38,6 +46,13 @@ function mauser(o) {
   b.add(box(0.020, 0.010, 0.082, 0.002), DARK, at(0.0035, 0.052, -0.055));
   b.add(box(0.026, 0.009, 0.075, 0.002), STEEL, at(0, -0.016, -0.075)); // floor plate
   guard(b, -0.012, -0.006, 0.066, 0.032);
+  // receiver ring, clip guide, ejector box, gas ports, stamped marks and screws
+  b.add(cylZ(0.0172, 0.0172, 0.030, 24), STEEL, at(0, 0.040, -0.128)); b.add(box(0.024, 0.012, 0.014, 0.002), STEEL, at(0, 0.0535, -0.006)); b.add(box(0.012, 0.012, 0.0145, 0.001), DARK, at(0, 0.0565, -0.006));
+  b.add(box(0.005, 0.013, 0.030, 0.001), STEEL, at(-0.0175, 0.041, -0.004)); b.add(box(0.012, 0.010, 0.040, 0.002), STEEL, at(0, 0.030, 0.045));
+  for (const z of [-0.108, 0.030]) { b.add(cylY(0.0042, 0.0042, 0.003, 14), WORN, at(0, -0.0205, z)); b.add(box(0.0068, 0.0006, 0.0011, 0.0002), HOLE, at(0, -0.0222, z)); }
+  for (let i = 0; i < 9; i++) b.add(box(0.0135, 0.0007, 0.0007, 0.0002), WORN, at(0, 0.0646, -0.194 - i * 0.0062)); // range marks
+  b.add(box(0.017, 0.006, 0.010, 0.001), STEEL, at(0, 0.0645, -0.232)); b.add(cylX(0.0035, 0.024, 10), STEEL, at(0, 0.058, -0.258));
+  for (let i = 0; i < 9; i++) b.add(box(0.036, 0.0007, 0.0009, 0.0002), HOLE, at(0, -0.10 + i * 0.011, 0.3425)); // grooves in the butt plate
   // rear sight
   b.add(box(0.020, 0.010, 0.075, 0.002), STEEL, at(0, 0.055, -0.225)); b.add(box(0.014, 0.004, 0.066, 0.001), STEEL, at(0, 0.0625, -0.222, [0.03, 0, 0]));
   b.add(box(0.005, 0.007, 0.003, 0.0005), STEEL, at(-0.005, 0.067, -0.195)); b.add(box(0.005, 0.007, 0.003, 0.0005), STEEL, at(0.005, 0.067, -0.195));
@@ -108,7 +123,7 @@ const BUILD = {
 
   mors() {
     const g = new Gun(), b = g.b, Y = 0.05;
-    b.add(loft([[0.345, 0.019, 0.058, 0, -0.045, 2.6], [0.25, 0.021, 0.05, 0, -0.038, 2.4], [0.14, 0.0205, 0.037, 0, -0.02, 2.2], [0.07, 0.019, 0.025, 0, 0.0, 2], [0.0, 0.020, 0.023, 0, 0.014, 2.3], [-0.1, 0.0225, 0.025, 0, 0.016, 2.8], [-0.24, 0.0225, 0.024, 0, 0.02, 2.8]], 18, 'z'), BEECH);
+    b.add(loft(smooth([[0.345, 0.019, 0.058, 0, -0.045, 2.6], [0.25, 0.021, 0.05, 0, -0.038, 2.4], [0.14, 0.0205, 0.037, 0, -0.02, 2.2], [0.07, 0.019, 0.025, 0, 0.0, 2], [0.0, 0.020, 0.023, 0, 0.014, 2.3], [-0.1, 0.0225, 0.025, 0, 0.016, 2.8], [-0.24, 0.0225, 0.024, 0, 0.02, 2.8]]), 28, 'z'), BEECH);
     b.add(loft([[0.352, 0.018, 0.057, 0, -0.045, 2.6], [0.344, 0.0195, 0.0585, 0, -0.045, 2.6]], 14, 'z'), STEEL);
     b.add(cylZ(0.0185, 0.0185, 0.30, 20), STEEL, at(0, Y, -0.09)); b.add(cylZ(0.014, 0.0185, 0.03, 18), STEEL, at(0, Y, 0.074));
     b.add(cylZ(0.0165, 0.0165, 0.24, 18), STEEL, at(0, Y, -0.36)); b.add(cylZ(0.019, 0.019, 0.02, 18), STEEL, at(0, Y, -0.245)); b.add(cylZ(0.009, 0.009, 0.07, 12), STEEL, at(0, Y, -0.515)); b.add(cylZ(0.0045, 0.0045, 0.002, 10), HOLE, at(0, Y, -0.5505));
@@ -233,7 +248,7 @@ function mergedFrom(g, parts) {
   const o = new Builder(), put = (b, p) => {
     const base = o.pos.length / 3;
     for (let i = 0; i < b.pos.length; i += 3) o.pos.push(b.pos[i] + p[0], b.pos[i + 1] + p[1], b.pos[i + 2] + p[2]);
-    o.nor = o.nor.concat(b.nor); o.col = o.col.concat(b.col); o.surf = o.surf.concat(b.surf); for (const i of b.idx) o.idx.push(i + base);
+    o.nor = o.nor.concat(b.nor); o.col = o.col.concat(b.col); o.surf = o.surf.concat(b.surf); o.map = o.map.concat(b.map); for (const i of b.idx) o.idx.push(i + base);
   };
   put(g.b, [0, 0, 0]); for (const { b, pivot } of Object.values(g.parts)) put(b, pivot);
   return o.build();

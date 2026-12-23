@@ -1,7 +1,7 @@
 // Geometry kit: builds one merged mesh out of many shaped parts, with per-vertex colour, surface type and baked occlusion.
 import * as THREE from 'three';
 
-export const KIND = { plain: 0, cloth: 1, skin: 2, wood: 3, leather: 4, camo: 5, paint: 6, earth: 7 };
+export const KIND = { plain: 0, cloth: 1, skin: 2, wood: 3, leather: 4, camo: 5, paint: 6, earth: 7, canvas: 9 };
 // c colour, r roughness, m metalness, k surface kind
 export const mat = (c, r = 0.8, m = 0, k = 0) => ({ c: new THREE.Color(c), r, m, k });
 
@@ -9,7 +9,7 @@ const M = new THREE.Matrix4(), N = new THREE.Matrix3(), Q = new THREE.Quaternion
 const V = new THREE.Vector3(), S = new THREE.Vector3(), P = new THREE.Vector3();
 
 export class Builder {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.surf = []; this.si = []; this.sw = []; this.idx = []; this.aoFrom = 0; this.triFrom = 0; this.skinned = false; }
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.surf = []; this.si = []; this.map = []; this.sw = []; this.idx = []; this.aoFrom = 0; this.triFrom = 0; this.skinned = false; }
 
   // opts: p position, r euler, s scale, w bone index or (x,y,z)=>[[bone,weight],...], tint (x,y,z,colour)=>void
   add(g, m, o = {}) {
@@ -24,7 +24,7 @@ export class Builder {
       this.pos.push(x, y, z);
       V.fromBufferAttribute(n, i).applyMatrix3(N).normalize(); this.nor.push(V.x, V.y, V.z);
       c.copy(m.c); if (o.tint) o.tint(x, y, z, c);
-      this.col.push(c.r, c.g, c.b); this.surf.push(m.r, m.m, m.k, 1);
+      this.col.push(c.r, c.g, c.b); this.surf.push(m.r, m.m, m.k, 1); this.map.push(-1, 0);
       if (o.w !== undefined) {
         this.skinned = true;
         const w = typeof o.w === 'number' ? [[o.w, 1]] : o.w(x, y, z);
@@ -35,6 +35,29 @@ export class Builder {
     for (let i = 0; i < count; i += 3) {
       const a = base + (ix ? ix.getX(i) : i), b = base + (ix ? ix.getX(i + 1) : i + 1), d = base + (ix ? ix.getX(i + 2) : i + 2);
       flip ? this.idx.push(a, d, b) : this.idx.push(a, b, d);
+    }
+    return this;
+  }
+
+  // Finished mesh with its own weights and map. flip mirrors it across x; bones maps a bone index to another.
+  raw(k, m, o = {}) {
+    const base = this.pos.length / 3, s = o.flip ? -1 : 1; this.skinned = true;
+    for (let i = 0; i < k.count; i++) {
+      this.pos.push(k.p[i * 3] * s, k.p[i * 3 + 1], k.p[i * 3 + 2]); this.nor.push(k.n[i * 3] * s, k.n[i * 3 + 1], k.n[i * 3 + 2]);
+      this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : this.map.push(k.u[i * 2], k.u[i * 2 + 1]);
+      for (let j = 0; j < 4; j++) { const b = k.j[i * 4 + j]; this.si.push(o.bones ? o.bones(b) : b); this.sw.push(k.w[i * 4 + j]); }
+    }
+    for (let i = 0; i < k.i.length; i += 3) s < 0 ? this.idx.push(base + k.i[i], base + k.i[i + 2], base + k.i[i + 1]) : this.idx.push(base + k.i[i], base + k.i[i + 1], base + k.i[i + 2]);
+    return this;
+  }
+
+  // Move everything from vertex v0 on by its bones, M = one matrix per bone.
+  move(M, v0 = 0) {
+    const a = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3();
+    for (let i = v0; i < this.pos.length / 3; i++) {
+      a.set(0, 0, 0); n.set(0, 0, 0);
+      for (let j = 0; j < 4; j++) { const w = this.sw[i * 4 + j]; if (!w) continue; const m = M[this.si[i * 4 + j]]; a.addScaledVector(t.fromArray(this.pos, i * 3).applyMatrix4(m), w); n.addScaledVector(t.fromArray(this.nor, i * 3).transformDirection(m), w); }
+      n.normalize(); a.toArray(this.pos, i * 3); n.toArray(this.nor, i * 3);
     }
     return this;
   }
@@ -71,7 +94,7 @@ export class Builder {
 
   build() {
     const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n);
-    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('color', f(this.col, 3)); g.setAttribute('surf', f(this.surf, 4));
+    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('color', f(this.col, 3)); g.setAttribute('surf', f(this.surf, 4)); g.setAttribute('amap', f(this.map, 2));
     if (this.skinned) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4)); g.setAttribute('skinWeight', f(this.sw, 4)); }
     g.setIndex(this.idx); g.computeBoundingSphere(); g.computeBoundingBox();
     return g;

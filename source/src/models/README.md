@@ -20,3 +20,10 @@ Optional first-person weapon with sleeves and hands already on it. Children `wea
 ## vehicle(id) -> Object3D
 Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (inside turret, rotate .x), `muzzle` (inside gun). tks has no turret, only `gun`.
 `userData.size` {x,y,z} for colliders, `userData.setDestroyed(bool)`. Wheels and tracks roll by themselves when the vehicle moves.
+
+## Look
+- `kit.js`: draped uniforms, three heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads and hands come from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
+- `pictures.js`: decodes them. Until then, or if decoding fails, surfaces stay plain.
+- `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left). Origin = what the hand holds, forearm along +Z.
+- Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
+- Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.

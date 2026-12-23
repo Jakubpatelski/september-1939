@@ -83,18 +83,34 @@ export function reloadPose(o, t, S) { // t from 0 to 1
     o[F.lon] = Math.min(o[F.lon], 1 - a); put(o, { lx: -0.14, ly: -0.17, lz: -0.20 }); S.lMag = mag / (a || 1); S.magOut = t > 0.2 && t < 0.52 ? 1 : 0;
   }
 }
+// Ways to come to rest: on the back, on the face, half on the side, curled on the left side.
+const ENDS = [
+  { py: -0.825, pz: 0.32, prx: 1.50, pry: 0.15, prz: 0.05, srx: 0.04, sry: 0.12, srz: 0.12, hrx: 0.10, hry: 0.5, hrz: 0.1, flx: -0.22, fly: 0.10, flz: -0.44, flp: 0.95, frx: 0.20, fry: 0.12, frz: -0.24, frp: 0.75, lx: -0.52, ly: 0.10, lz: 0.02, rx: 0.46, ry: 0.32, rz: 0.03, dx: 0.62, dy: 0.05, dz: 0.45, dr: 0.7, kn: 0.6 },
+  { py: -0.81, pz: -0.30, prx: -1.52, pry: -0.12, prz: 0.04, srx: 0.05, sry: 0.10, srz: -0.10, hrx: 0.12, hry: 0.9, hrz: 0, flx: -0.20, fly: 0.12, flz: 0.55, flp: -1.35, frx: 0.24, fry: 0.12, frz: 0.36, frp: -1.35, lx: -0.36, ly: 0.36, lz: -0.05, rx: 0.42, ry: 0.05, rz: -0.06, dx: 0.35, dy: 0.05, dz: -1.05, dr: 0.3, kn: 1.5 },
+  { py: -0.79, px: -0.20, pz: 0.12, prx: 1.35, pry: -0.75, prz: 0.15, srx: -0.06, sry: 0.25, srz: 0.16, hrx: 0.02, hry: -0.4, hrz: 0.2, flx: 0.10, fly: 0.10, flz: -0.42, flp: 0.6, frx: 0.42, fry: 0.12, frz: -0.12, frp: 0.5, lx: -0.44, ly: 0.05, lz: -0.10, rx: 0.10, ry: -0.05, rz: -0.24, dx: 0.45, dy: 0.05, dz: -0.35, dr: -0.8, kn: 0.7 },
+  { py: -0.79, px: -0.12, pz: 0.05, prx: -0.05, pry: 0.25, prz: 1.52, srx: -0.38, sry: -0.10, srz: 0.0, hrx: -0.35, hry: 0.2, hrz: 0.10, flx: 0.42, fly: 0.09, flz: -0.30, flp: 0.3, frx: 0.52, fry: 0.20, frz: 0.02, frp: 0.1, lx: -0.12, ly: 0.16, lz: -0.40, rx: 0.02, ry: -0.08, rz: -0.34, dx: -0.55, dy: 0.05, dz: -0.62, dr: 1.3, kn: 0.1 }];
+const LATE = { srx: 0.05, sry: 0.05, srz: 0.05, hrx: 0.10, hry: 0.12, hrz: 0.10, lx: 0.10, ly: 0.10, lz: 0.10, rx: 0.14, ry: 0.14, rz: 0.14, flp: 0.06, frp: 0.06 }; // head and arms trail behind the hips
+const LOOSE = { pry: 0.35, sry: 0.12, hry: 0.35, lx: 0.12, ly: 0.12, rx: 0.12, ry: 0.12, flx: 0.10, frx: 0.10, flz: 0.10, frz: 0.10, dx: 0.2, dz: 0.2, dr: 0.8 }; // no two men fall alike
+export const DIE_TIME = 2.4;
 function diePose(o, S) {
-  const t = S.dieT, a = sm(t / 0.35), b = sm((t - 0.18) / 0.62), c = sm((t - 0.72) / 0.22) * (1 - sm((t - 0.94) / 0.25)); // buckle, fall, settle
-  const A = { py: -0.24, prx: 0.05, srx: -0.35, hrx: -0.3, flz: -0.10, frz: 0.12, kn: 0.2 };
-  const ends = [
-    { py: -0.825, pz: 0.32, prx: 1.50, pry: 0.15, prz: 0.05, srx: 0.04, sry: 0.12, srz: 0.12, hrx: 0.10, hry: 0.5, hrz: 0.1, flx: -0.22, fly: 0.10, flz: -0.44, flp: 0.95, frx: 0.20, fry: 0.12, frz: -0.24, frp: 0.75, lx: -0.52, ly: 0.10, lz: 0.02, rx: 0.46, ry: 0.32, rz: 0.03, dx: 0.62, dy: 0.05, dz: 0.45, dr: 0.7, kn: 0.6 },
-    { py: -0.81, pz: -0.30, prx: -1.52, pry: -0.12, prz: 0.04, srx: 0.05, sry: 0.10, srz: -0.10, hrx: 0.12, hry: 0.9, hrz: 0, flx: -0.20, fly: 0.12, flz: 0.52, flp: -1.35, frx: 0.22, fry: 0.12, frz: 0.32, frp: -1.35, lx: -0.36, ly: 0.36, lz: -0.05, rx: 0.42, ry: 0.05, rz: -0.06, dx: 0.35, dy: 0.05, dz: -1.05, dr: 0.3, kn: 0.35 },
-    { py: -0.79, px: -0.20, pz: 0.12, prx: 1.35, pry: -0.75, prz: 0.15, srx: -0.25, sry: 0.25, srz: 0.20, hrx: -0.25, hry: -0.4, hrz: 0.2, flx: 0.10, fly: 0.10, flz: -0.42, flp: 0.6, frx: 0.42, fry: 0.12, frz: -0.12, frp: 0.5, lx: -0.44, ly: 0.05, lz: -0.10, rx: 0.10, ry: -0.05, rz: -0.24, dx: 0.45, dy: 0.05, dz: -0.35, dr: -0.8, kn: 0.7 }];
-  const E = ends[S.dieV % 3];
+  const t = S.dieT, kneel = S.dieV === 4, start = kneel ? 0.62 : 0.16, len = kneel ? 0.52 : 0.62, E = ENDS[kneel ? 1 : S.dieV % 4], a = sm(t / (kneel ? 0.42 : 0.30));
+  const A = kneel ? { py: -0.44, pz: -0.05, prx: 0.06, srx: -0.42, hrx: -0.45, flx: -0.12, fly: 0.10, flz: 0.36, flp: -1.25, frx: 0.14, fry: 0.10, frz: 0.40, frp: -1.25, kn: 0.15 } : { py: -0.22, prx: 0.05, srx: -0.35, hrx: -0.3, flz: -0.10, frz: 0.12, kn: 0.2 };
   for (const f in A) o[F[f]] = lerp(o[F[f]], A[f], a);
-  for (const f in E) o[F[f]] = lerp(o[F[f]], E[f], b);
-  o[F.py] += c * 0.018; const d = sm((t - 0.12) / 0.25); o[F.lon] = 1 - d; o[F.ron] = 1 - sm((t - 0.2) / 0.25); o[F.drop] = sm((t - 0.2) / 0.45);
+  // speeds up like a real fall, then a small bounce when the body lands
+  const fall = d => { const x = (t - start - d) / len; if (x <= 0) return 0; if (x < 1) return x * x * (1.35 - 0.35 * x); const u = (x - 1) * len; return 1 - 0.05 * Math.exp(-u * 9) * Math.sin(Math.min(Math.PI * 2, u * 17)); };
+  let i = 0; for (const f in E) { const r = LOOSE[f] ? (((S.dieR * (7.3 + i * 3.7)) % 1) * 2 - 1) * LOOSE[f] : 0; i++; o[F[f]] = lerp(o[F[f]], E[f] + r, fall(LATE[f] || 0)); }
+  // carried on by the speed he had
+  const run = (1 - Math.exp(-t * 3.2)) / 3.2, mx = S.dieX * run, mz = S.dieZ * run; o[F.px] += mx; o[F.pz] += mz; const feet = sm(t / 0.5); o[F.flx] += mx * feet; o[F.frx] += mx * feet; o[F.flz] += mz * feet; o[F.frz] += mz * feet; o[F.dx] += mx; o[F.dz] += mz;
+  const d = sm((t - 0.12) / 0.25); o[F.lon] = 1 - d; o[F.ron] = 1 - sm((t - 0.2) / 0.25); o[F.drop] = sm((t - 0.2) / 0.45);
 }
+
+// Weight: hips, back, head and gun follow the pose like masses on springs, so starts, stops and turns carry through.
+const SPRING = new Float32Array(NF); for (const f of ['prx', 'prz', 'srx', 'sry', 'srz', 'pry']) SPRING[F[f]] = 13; for (const f of ['hrx', 'hry', 'hrz']) SPRING[F[f]] = 15; for (const f of ['gx', 'gy', 'gz', 'grx', 'gry', 'grz']) SPRING[F[f]] = 17; SPRING[F.px] = SPRING[F.pz] = 14; SPRING[F.py] = 20;
+export function follow(o, sp, dt, tight) { // sp: {x, v}. tight 0..1 = how firmly the gun is held
+  const n = Math.max(1, Math.ceil(dt / 0.012)), h = Math.min(dt, 0.1) / n;
+  for (let i = 0; i < NF; i++) { const w0 = SPRING[i]; if (!w0) continue; const w = w0 * (1 + tight * 0.8), z = 0.62 + tight * 0.3; let x = sp.x[i], v = sp.v[i]; for (let k = 0; k < n; k++) { v += (w * w * (o[i] - x) - 2 * z * w * v) * h; x += v * h; } sp.x[i] = x; sp.v[i] = v; o[i] = x; }
+}
+export function settle(o, sp) { sp.x.set(o); sp.v.fill(0); }
 
 // ---- solver ----
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), wp = REST.map(V), wq = REST.map(Qn), off = REST.map((r, i) => PARENT[i] < 0 ? new THREE.Vector3(...r) : new THREE.Vector3(r[0] - REST[PARENT[i]][0], r[1] - REST[PARENT[i]][1], r[2] - REST[PARENT[i]][2]));
@@ -126,7 +142,7 @@ export function solve(o, S, bones, gun) {
   const pts = S.points;
   // right hand: wrist sits behind the grip
   q2.copy(gq).multiply(S.pistolGrip ? HRP : HR); T.set(-0.026, -0.082, 0.0).applyQuaternion(q2).negate().add(gp);
-  if (!S.pistolGrip) T.add(v.set(0.004, -0.014, 0.032).applyQuaternion(gq));
+  if (!S.pistolGrip) T.add(v.set(0.004, -0.020, 0.058).applyQuaternion(gq));
   if (o[22] < 1) {
     if (S.rTarget === 'bolt' && pts.boltHand) { v.fromArray(pts.boltHand); v.z += 0.085 * (S.rPull || 0); if (S.rPress) v.lerp(v2.set(0.01, 0.10, -0.03), S.rPress); v.applyQuaternion(gq).add(gp); v2.set(-0.02, -0.09, 0).applyQuaternion(q2); v.sub(v2);
       if (S.rFree) { v2.set(o[23], o[24], o[25]).applyQuaternion(wq[2]).add(wp[2]); v.lerp(v2, S.rFree); } }
@@ -146,7 +162,7 @@ export function solve(o, S, bones, gun) {
   wq[7].copy(q2).slerp(wq[6], S.dead ? 1 - o[18] : 0);
   // legs
   for (const [a, x, i] of [[11, -1, 26], [14, 1, 30]]) {
-    T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? 0.9 * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q));
+    T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? (S.dieV === 1 || S.dieV === 4 ? 0.05 : S.dieV === 3 ? 0.15 : 0.9) * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q));
     limb(a, a + 1, a + 2, DIM.th, DIM.sh, T, -1); eq(o[i + 3], -x * 0.14 + o[4] * 0.4, 0, wq[a + 2]);
   }
   for (let i = 0; i < 17; i++) {

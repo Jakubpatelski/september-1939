@@ -71,7 +71,12 @@ export function createViewModel(ctx, makeModel) {
   const armR = makeArm(1), armL = makeArm(-1);
   const clothMats = new Set();
   for (const a of [armR, armL]) { root.add(a); a.traverse((o) => { if (o.isMesh) clothMats.add(o.material); }); }
+  let armsFor = null;
   function dress(side) {
+    if (ctx.models?.handArm) { // the models part has real arms
+      if (armsFor !== side) for (const [a, s] of [[armR, 1], [armL, -1]]) { a.clear(); a.add(overlay(ctx.models.handArm(side, s))); }
+      armsFor = side; return;
+    }
     const [main, dark] = side === 'poland' ? [0x7a7250, 0x5c5639] : [0x586052, 0x3e4a40];
     for (const m of clothMats) { if (m.color.r > 0.4) continue; if (m.userData.dark === undefined) m.userData.dark = m.color.g < 0.1; m.color.set(m.userData.dark ? dark : main); }
   }
@@ -319,6 +324,7 @@ export function createViewModel(ctx, makeModel) {
     pose.updateMatrix();
     handR.applyMatrix4(pose.matrix); handL.applyMatrix4(pose.matrix);
     handR.y -= 0.012; handL.y -= 0.012;
+    if (type === 'pistol' && armsFor) { handR.y -= 0.03; handL.y -= 0.042; } // real hands are bigger: keep the sights clear
 
     // grenade: gun hand drops away, left hand holds the pin, right hand throws
     if (st.grenade) {

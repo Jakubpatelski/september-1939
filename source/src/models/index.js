@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { makeMaterial } from './material.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
-import { BONES, PARENT, REST, soldierGeometry, arm, skinFor, kitFor } from './soldier.js';
-import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate } from './anim.js';
+import { BONES, PARENT, REST, BIND_INVERSE, soldierGeometry, arm, skinFor, kitFor } from './soldier.js';
+import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, follow, settle, F, DIE_TIME } from './anim.js';
 import { Builder } from './geo.js';
+import { MESH } from './kit.js';
 import { makeVehicle, updateVehicle } from './vehicles.js';
 
 const DEFAULT_GUN = { germany: 'kar98k', poland: 'wz29' };
@@ -12,7 +13,20 @@ const RELOAD = { kar98k: 2.6, wz29: 2.6, kar98k_scope: 2.6, wz29_scope: 2.6, mp3
 const LOW_DETAIL = 26, SLOW_ANIM = 55; // metres from the camera
 const smooth = x => x * x * (3 - 2 * x);
 
+// A small blue arrow that floats over men on the player's own side.
+function friendMark() {
+  const n = 64, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = Math.abs((x + 0.5) / n * 2 - 1), v = (y + 0.5) / n * 2 - 1, e = Math.min(0.62 - v, (v + 0.75 - u * 1.55) * 0.54), i = (y * n + x) * 4; // distance inside a triangle pointing down
+    const fill = Math.min(1, Math.max(0, (e - 0.10) * 18)), a = Math.min(1, Math.max(0, e * 18));
+    d[i] = 245 + (45 - 245) * fill; d[i + 1] = 245 + (125 - 245) * fill; d[i + 2] = 240 + (235 - 240) * fill; d[i + 3] = 255 * a;
+  }
+  const t = new THREE.DataTexture(d, n, n); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false, sizeAttenuation: false });
+}
+
 export function create(ctx) {
+  const markMat = friendMark();
   const body = makeMaterial(), gun = makeMaterial(), shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), live = new Set(), vehicles = new Set();
   let count = 0, clock = 0;
   const cam = new THREE.Vector3(), tmp = new THREE.Vector3(), wpos = new THREE.Vector3(), wq = new THREE.Quaternion();
@@ -24,7 +38,7 @@ export function create(ctx) {
     const bones = BONES.map(name => { const b = new THREE.Bone(); b.name = name; return b; });
     bones.forEach((b, i) => { const p = PARENT[i]; if (p < 0) b.position.fromArray(REST[0]); else { b.position.set(REST[i][0] - REST[p][0], REST[i][1] - REST[p][1], REST[i][2] - REST[p][2]); bones[p].add(b); } });
     object3D.add(bones[0]); object3D.updateMatrixWorld(true);
-    const skeleton = new THREE.Skeleton(bones);
+    const skeleton = new THREE.Skeleton(bones, BIND_INVERSE.map(m => m.clone()));
     const meshes = [false, true].map(lo => {
       const g = soldierGeometry(side, variant, lo), m = new THREE.SkinnedMesh(g, body);
       m.castShadow = lo; m.receiveShadow = true; m.boundingSphere = g.boundingSphere.clone(); m.boundingBox = g.boundingBox.clone(); m.name = lo ? 'body-far' : 'body'; if (lo) m.material = shadowOnly; // up close the light mesh only casts the shadow
@@ -32,8 +46,9 @@ export function create(ctx) {
     });
     const gunMesh = new THREE.Mesh(undefined, gun); gunMesh.castShadow = true; gunMesh.name = 'weapon'; object3D.add(gunMesh);
 
+    const mark = new THREE.Sprite(markMat); mark.name = 'friend-mark'; mark.scale.setScalar(0.028); mark.visible = false; mark.raycast = () => {}; object3D.add(mark);
     const cur = new Float32Array(NF), from = new Float32Array(NF);
-    const S = { t: n * 1.37, phase: (n * 0.37) % 1, seed: (n * 0.618) % 1, speed: 0, mx: 0, mz: -1, pitch: 0, dieT: 0, dieV: 0 };
+    const S = { t: n * 1.37, phase: (n * 0.37) % 1, seed: (n * 0.618) % 1, speed: 0, mx: 0, mz: -1, pitch: 0, dieT: 0, dieV: 0, dieR: 0, dieX: 0, dieZ: 0 }, spring = { x: new Float32Array(NF), v: new Float32Array(NF) }, push = { x: 0, z: 0, turn: 0, yaw: NaN };
     let stance = 'idle', blend = 1, blendLen = 0.25, aim = 0, aimHold = 0, forceAim = false, shotT = 9, reloadT = -1, pitch = 0, wasMoving = false, skip = 0, fresh = true, fireStamp = -1, wanted = null, manual = false;
     const last = new THREE.Vector3(NaN, 0, 0), vel = new THREE.Vector3();
 
@@ -57,7 +72,9 @@ export function create(ctx) {
         if (name === 'walk') name = 'run';
         if (!['idle', 'run', 'crouch', 'die'].includes(name)) { console.warn('models: unknown animation', name); return api; }
         if (name === stance) return api;
-        if (name === 'die') { S.dieT = 0; S.dieV = Math.floor(Math.random() * 3); reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
+        if (name === 'die') { S.dieT = 0; { // a running man falls the way he runs, a standing one mostly backwards or in a heap
+          object3D.getWorldQuaternion(wq).invert(); tmp.copy(vel).applyQuaternion(wq); const sp = Math.min(1, 4.5 / (tmp.length() || 1)); S.dieX = tmp.x * sp; S.dieZ = tmp.z * sp; S.dieR = Math.random(); const r = Math.random();
+          S.dieV = S.dieZ < -1.5 ? (r < 0.7 ? 1 : 3) : S.dieZ > 1.5 ? (r < 0.6 ? 0 : 2) : r < 0.3 ? 0 : r < 0.5 ? 2 : r < 0.75 ? 3 : 4; } reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
         from.set(cur); blend = blendLen ? 0 : 1; stance = name; if (!blendLen) { shotT = 9; aim = 0; gunMesh.visible = true; } return api;
       },
     };
@@ -72,6 +89,7 @@ export function create(ctx) {
       // follow the actor that ai attached: his weapon, and up or down towards his target
       const actor = object3D.userData.actor;
       if (actor) { if (actor.alive === false && stance !== 'die') api.play('die'); if (actor.weaponId && actor.weaponId !== wanted) { wanted = actor.weaponId; api.setWeapon(wanted); } const q = actor.target?.position; if (q && !manual) pitch = Math.max(-1, Math.min(1, Math.atan2(q.y - wpos.y, Math.hypot(q.x - wpos.x, q.z - wpos.z)))); }
+      mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : 2.04, 0);
       const dist = cam.distanceTo(wpos), lo = dist > LOW_DETAIL * (ctx.settings?.quality === 'low' ? 0.5 : 1); meshes[0].visible = !lo; meshes[1].material = lo ? body : shadowOnly;
       S.t += dt; shotT += dt; if (stance === 'die') S.dieT += dt; if (reloadT >= 0) { reloadT += dt; if (reloadT > (RELOAD[api.weaponId] || 2.4)) reloadT = -1; }
       aimHold = Math.max(0, aimHold - dt); const want = stance !== 'die' && (forceAim || aimHold > 0) ? 1 : 0; aim += (want - aim) * (1 - Math.exp(-dt * (want ? 16 : 6))); if (aim < 0.002) aim = 0;
@@ -81,11 +99,17 @@ export function create(ctx) {
       if (moving) { object3D.getWorldQuaternion(wq).invert(); tmp.copy(vel).applyQuaternion(wq).setY(0).normalize(); S.mx = tmp.x; S.mz = tmp.z; S.phase = (S.phase + dt * strideRate(sp)) % 1; }
       if (moving !== wasMoving && !fresh && stance !== 'die') { from.set(cur); blend = 0; blendLen = 0.22; } wasMoving = moving;
       if (blend < 1) blend = Math.min(1, blend + dt / blendLen);
-      if (stance === 'die' && S.dieT > 1.6 && blend >= 1 && !fresh) return; // settled
+      if (stance === 'die' && S.dieT > DIE_TIME && blend >= 1 && !fresh) return; // settled
       if (dist > SLOW_ANIM && !fresh && (skip = (skip + 1) % 3)) return;
       S.crouch = stance === 'crouch'; S.dead = stance === 'die'; S.rTarget = null; S.rFree = 0; S.rPress = 0; S.lMag = 0; S.magOut = 0;
       basePose(cur, stance, S);
-      if (stance !== 'die') { aimPose(cur, aim, S); if (reloadT >= 0) reloadPose(cur, reloadT / (RELOAD[api.weaponId] || 2.4), S); else if (S.boltGun && shotT > 0.22) boltCycle(cur, (shotT - 0.22) , S); recoil(cur, shotT, S); }
+      if (stance !== 'die') {
+        aimPose(cur, aim, S);
+        // lean into a change of speed, and let chest and gun lag behind a turn
+        object3D.getWorldQuaternion(wq); const yaw = Math.atan2(2 * (wq.w * wq.y + wq.x * wq.z), 1 - 2 * (wq.y * wq.y + wq.x * wq.x)), step = dt * (dist > SLOW_ANIM ? 3 : 1);
+        if (step > 0 && !Number.isNaN(push.yaw)) { let d = yaw - push.yaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; const k = 1 - Math.exp(-step * 8); push.turn += (Math.max(-3, Math.min(3, d / step)) - push.turn) * k; tmp.copy(vel).applyQuaternion(wq.invert()); const lx = S.speed ? tmp.x : 0, lz = S.speed ? tmp.z : 0, cl = q => Math.max(-9, Math.min(9, q)); push.ax = cl((lx - push.x) / step); push.az = cl((lz - push.z) / step); push.x = lx; push.z = lz; const soft = 1 - aim * 0.7; cur[F.prx] += push.az * 0.022 * soft; cur[F.prz] -= push.ax * 0.018 * soft; cur[F.sry] -= push.turn * 0.07 * soft; cur[F.gry] -= push.turn * 0.05 * soft; cur[F.hry] += push.turn * 0.06; cur[F.prz] += push.turn * Math.min(S.speed, 6) * 0.010; }
+        push.yaw = yaw; if (fresh) settle(cur, spring); else follow(cur, spring, step, aim); if (reloadT >= 0) reloadPose(cur, reloadT / (RELOAD[api.weaponId] || 2.4), S); else if (S.boltGun && shotT > 0.22) boltCycle(cur, (shotT - 0.22) , S); recoil(cur, shotT, S);
+      }
       if (blend < 1 && !fresh) { const k = smooth(blend); for (let i = 0; i < NF; i++) cur[i] = from[i] + (cur[i] - from[i]) * k; }
       fresh = false; solve(cur, S, bones, gunMesh);
     }
@@ -103,7 +127,7 @@ export function create(ctx) {
     if (side !== 'germany') side = 'poland';
     const root = new THREE.Group(), w = makeWeapon(id, gun), d = weaponData(id); w.name = 'weapon'; root.add(w);
     const bones = BONES.map(() => new THREE.Bone()); bones.forEach((b, i) => { const p = PARENT[i]; if (p < 0) b.position.fromArray(REST[0]); else { b.position.set(REST[i][0] - REST[p][0], REST[i][1] - REST[p][1], REST[i][2] - REST[p][2]); bones[p].add(b); } });
-    bones[0].updateMatrixWorld(true); const inv = bones.map(b => b.matrixWorld.clone().invert());
+    const inv = BIND_INVERSE;
     const cur = new Float32Array(NF), pistol = !!d.points.pistol || !!d.points.grenade;
     const S = { t: 0, seed: 0, speed: 0, mx: 0, mz: -1, pitch: 0, points: d.points, pistol, pistolGrip: pistol || ['mp38', 'mg34', 'wz28'].includes(d.id), short: ['mp38', 'mors'].includes(d.id) };
     const g = new THREE.Object3D(); basePose(cur, 'idle', S); aimPose(cur, 1, S); solve(cur, S, bones, g); bones[0].updateMatrixWorld(true); g.updateMatrix(); const gi = g.matrix.clone().invert();
@@ -118,8 +142,24 @@ export function create(ctx) {
     return root;
   }
 
+  // One arm for the first-person view, held still. Origin = what the hand holds, forearm along +Z, s = 1 right, -1 left.
+  function handArm(side, s) {
+    if (side !== 'germany') side = 'poland';
+    const key = side + 'hand' + s; if (!armCache[key]) {
+      const b = new Builder(); arm(b, s, kitFor(side), skinFor(0), false, side, true);
+      const v = a => new THREE.Vector3(...a).multiply(new THREE.Vector3(-s, 1, 1)), wr = v(MESH.J.wr), z = v(MESH.J.el).sub(wr).normalize(), pn = v(MESH.palm), y = pn.clone().addScaledVector(z, -z.dot(pn)).normalize(), x = new THREE.Vector3().crossVectors(y, z);
+      // straighten the elbow so that the sleeve runs out of the picture
+      const el = v(MESH.J.el), turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(v(MESH.J.sh).sub(el).normalize(), z)), up = new THREE.Matrix4().makeTranslation(...el).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(...el.clone().negate()));
+      b.move(BONES.map((n, i) => [2, 5, 8].includes(i) ? up : new THREE.Matrix4())); b.bake(0.008, 0.6);
+      const hold = wr.clone().addScaledVector(v(MESH.fing[2]).sub(wr).normalize(), 0.082).addScaledVector(pn, 0.030);
+      const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(hold).invert(); m.premultiply(new THREE.Matrix4().makeRotationZ(s > 0 ? 0.85 : -0.30)).premultiply(new THREE.Matrix4().makeTranslation(0, s > 0 ? 0.010 : 0.022, 0));
+      const g = b.build(); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.applyMatrix4(m); armCache[key] = g;
+    }
+    const o = new THREE.Group(), mesh = new THREE.Mesh(armCache[key], body); mesh.name = s > 0 ? 'armR' : 'armL'; o.add(mesh); return o;
+  }
+
   return {
-    soldier, viewmodel, weaponIds: WEAPON_IDS,
+    soldier, viewmodel, handArm, weaponIds: WEAPON_IDS,
     weapon: id => makeWeapon(id, gun),
     vehicle(id) { const v = makeVehicle(id); vehicles.add(v); return v; },
     update(dt) {
