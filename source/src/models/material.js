@@ -12,6 +12,11 @@ float mn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
             mix(mix(mh(i+vec3(0,0,1)),mh(i+vec3(1,0,1)),f.x),mix(mh(i+vec3(0,1,1)),mh(i+vec3(1,1,1)),f.x),f.y),f.z); }
 `;
 const COLOR = `
+#ifdef CLOSE
+#define FOLDS .00045
+#else
+#define FOLDS .0010
+#endif
 bool high=vSurf.z>9.5; int mk=int(vSurf.z+.5)-(high?10:0); vec3 op=vOP; float mdist=length(vViewPosition); float near=1.-smoothstep(6.,22.,mdist);
 float mH=0.; float mR=0.; float mAO=1.; float wear=0.; vec3 gN=vec3(0.); vec2 fN=vec2(0.); bool mapped=vMap.x>=0.;
 float big=mn(op*3.1+7.), med=mn(op*11.);
@@ -54,10 +59,11 @@ if(mk==1||mk==8||mk==9){ // cloth
 }else if(mk==2&&vSurf.x<.2){ // a wet eye
   if(mapped) diffuseColor.rgb*=texture2D(uSkin,vec2(vMap.x,1.-vMap.y)).rgb;
 }else if(mk==2){ // skin
-  if(mapped){ vec2 sk=vec2(vMap.x,1.-vMap.y); diffuseColor.rgb*=texture2D(uSkin,sk).rgb; fN=(texture2D(uRelief,sk).xy*2.-1.); mR=-.12*smoothstep(.45,.8,mn(op*26.+3.)); }
+  if(vMap.x>1.5){ vec3 hc=texture(uDetail,vec3(vMap.x-2.,1.-vMap.y,5.)).rgb; hc=pow(hc,vec3(2.2))/vec3(.49,.284,.187); diffuseColor.rgb*=mix(vec3(1.),hc,1.15); }
+  else if(mapped){ vec2 sk=vec2(vMap.x,1.-vMap.y); diffuseColor.rgb*=texture2D(uSkin,sk).rgb; fN=(texture2D(uRelief,sk).xy*2.-1.); mR=-.12*smoothstep(.45,.8,mn(op*26.+3.)); }
   else diffuseColor.rgb*=.86+.2*mn(op*34.)+.08*med;
   float grime=smoothstep(.30,.95,mn(op*17.+vSurf.y*50.)*.6+mn(op*90.)*.4); diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.37),grime*vSurf.y*.8);
-  mH=(mn(op*900.)*.00010+mn(op*380.)*.00016)*near-(mapped?dot(diffuseColor.rgb,vec3(.0010)):0.)*near;
+  mH=(mn(op*900.)*.00010+mn(op*380.)*.00016)*near-(mapped?dot(diffuseColor.rgb,vec3(FOLDS)):0.)*near;
 }else if(mk==3){ // wood: oiled, darker where it is handled
   diffuseColor.rgb*=.72+.45*mn(vec3(op.x*30.,op.y*30.,op.z*5.)+3.); mR+=(med-.5)*.12;
 }else if(mk==4){ // leather
@@ -159,7 +165,7 @@ export function makeMaterial(opts = {}, pictures = uniforms) {
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + SKIN_LIGHT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mAO; reflectedLight.indirectSpecular*=mAO*mAO; reflectedLight.directDiffuse*=mix(1.,mAO,.35);');
   };
-  m.customProgramCacheKey = () => 'ww-models-7';
+  m.customProgramCacheKey = () => 'ww-models-8';
   // three does not copy shader hooks when a material is cloned, so do it here
   m.clone = () => { const c = makeMaterial({}, pictures); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
   return m;

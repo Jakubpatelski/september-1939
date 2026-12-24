@@ -23,6 +23,7 @@ export function route(points, radius = 7) {
 
 export function createEvents(ctx) {
   const { THREE } = ctx;
+  const rear = (side) => (side === (ctx.attacker || 'germany') ? 1 : -1); // which end of the map a side's guns stand at
   const bystanders = (ctx.bystanders ||= []); // can be hit, but the soldiers do not aim at them
   let queue = [], live = [], front = null, planes = null, wagons = null, cleanup = []; const garage = [], arrivals = [];
   const river = createRiver(ctx, { route, bystanders, arrivals, cleanup: { push: (f) => cleanup.push(f) } }); // boats and the floating bridge, only where the map has a river
@@ -71,7 +72,7 @@ export function createEvents(ctx) {
 
     // Guns far behind the lines, German ones unless `by` says otherwise: only the shells arrive.
     barrage({ seconds = 12, rate = 1, by = 'germany' }) {
-      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 160) * (by === 'poland' ? -1 : 1));
+      let left = seconds, wait = 0; const shells = [], far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 160) * rear(by));
       return (dt) => {
         left -= dt; wait -= dt;
         if (left > 0 && wait <= 0) {
@@ -85,7 +86,7 @@ export function createEvents(ctx) {
 
     // Artillery of the player's own side, called by telephone: it falls on the enemy, away from the player and friends.
     strike({ side, shells: count = 9 }) {
-      const enemy = side === 'poland' ? 'germany' : 'poland', far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 120) * (side === 'poland' ? -1 : 1)), shells = [];
+      const enemy = side === 'poland' ? 'germany' : 'poland', far = new THREE.Vector3(0, 6, ((ctx.map.bounds?.max ?? 99) + 120) * rear(side)), shells = [];
       let left = count, wait = 1.2;
       function aim() {
         const men = (ctx.ai?.actors || []).filter((a) => a.alive), foes = men.filter((a) => a.side === enemy).sort(() => Math.random() - 0.5), own = [ctx.player, ...men.filter((a) => a.side === side)];
@@ -111,7 +112,7 @@ export function createEvents(ctx) {
       const road = ctx.map.scene.tank, model = ctx.models?.vehicle?.('panzer2'); if (!road || !model) return () => false; river.ready();
       const turret = model.getObjectByName('turret'), muzzle = model.getObjectByName('muzzle'), at = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3();
       const [w, h, l] = model.userData.size.toArray(), way0 = route(road.path.map(([x, z], i) => (i === road.path.length - 1 ? [x, stop ?? z] : [x, z]))); let gone = 0, end = way0.length;
-      for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if (q.z <= front.position.z + 14 || tanks.concat(bystanders.filter((b) => b.id === 'captured').map((b) => b.position)).some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
+      for (let s = 0; s < way0.length; s += 0.5) { const q = way0.at(s); if ((q.z - front.position.z) * rear('germany') <= 14 || tanks.concat(bystanders.filter((b) => b.id === 'captured').map((b) => b.position)).some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 10)) { end = s; break; } }
       const height = (x, z) => { let y = 0; for (const d of [-2, -1, 0, 1, 2]) y = Math.max(y, ground(x, z + d)); return y; };
       const start = way0.at(0); model.position.set(start.x, height(start.x, start.z), start.z); model.rotation.y = start.yaw; ctx.scene.add(model);
       let speed = 7, wait = 2, burst = 0, held = 0, look = 0, foe = null, sure = 0, rake = 0, rakeWait = 3, facing = start.yaw, wreck = 0, free = null, fire = null, prize = null, sound = ctx.fx?.loop?.('engine', model, { gain: 1.1 });
@@ -164,7 +165,7 @@ export function createEvents(ctx) {
         if ((foe || left < 45) && (wait -= dt) <= 0) {
           if (!burst) {
             if (foe) { const off = (foe === ctx.player ? [5.5, 3, 1.8][sure] ?? level.miss : 1.4) * (Math.random() < 0.5 ? -1 : 1), a = Math.random() * 3.14; sure++; aim.set(foe.position.x + Math.cos(a) * off, chest(foe) - 0.3, foe.position.z + Math.sin(a) * off); }
-            else { aim.copy(target(16)); aim.z = Math.min(aim.z, p.z - 12); aim.y = ctx.map.groundHeight(aim.x, aim.z) + 0.8; }
+            else { aim.copy(target(16)); aim.z = rear('germany') > 0 ? Math.min(aim.z, p.z - 12) : Math.max(aim.z, p.z + 12); aim.y = ctx.map.groundHeight(aim.x, aim.z) + 0.8; }
             burst = 4; wait = 1;
           } else if (!aligned) wait = 0.15;
           else {
@@ -183,7 +184,7 @@ export function createEvents(ctx) {
         facing = foe || left < 45 ? Math.atan2(p.x - (burst || !foe ? aim : foe.position).x, p.z - (burst || !foe ? aim : foe.position).z) : model.rotation.y;
         if (turret) { const d = turn(turret.rotation.y + model.rotation.y, facing); turret.rotation.y += Math.max(-1.3 * dt, Math.min(1.3 * dt, d)); }
         // Once it stands in front of the barricade, the field gun has a clear shot.
-        if (left < 1.5 && (held += dt) > (ctx.side === 'poland' ? 45 : 35)) { ctx.fx?.play?.('cannon', new THREE.Vector3(model.position.x - 5, 1.2, front.position.z - 17)); destroy(false); }
+        if (left < 1.5 && (held += dt) > (ctx.side === 'poland' ? 45 : 35)) { ctx.fx?.play?.('cannon', new THREE.Vector3(model.position.x - 5, 1.2, front.position.z - 17 * rear('germany'))); destroy(false); }
         return true;
       };
     },

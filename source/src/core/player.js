@@ -60,7 +60,7 @@ export function createPlayer(ctx) {
       shake = 0; sinceHit = 99; protect = 2.5; deadFor = 0; bobAmount = 0; landDip = 0;
       // Face the enemy side.
       const foe = average(ctx.map?.spawns?.[player.side === 'poland' ? 'germany' : 'poland']);
-      const dx = (foe?.x ?? 0) - point.x, dz = (foe?.z ?? (player.side === 'poland' ? 80 : -80)) - point.z;
+      const dx = (foe?.x ?? 0) - point.x, dz = (foe?.z ?? (player.side === (ctx.attacker || 'germany') ? -80 : 80)) - point.z;
       player.yaw = Math.atan2(-dx, -dz);
       player.pitch = 0;
       camera.fov = BASE_FOV;
@@ -100,10 +100,10 @@ export function createPlayer(ctx) {
   function pickSpawn() {
     // Move up with the front once a mission is running.
     const zones = ctx.missions?.current?.zones;
-    const front = zones?.find((z) => z.owner !== 'germany') || zones?.at(-1);
+    const front = zones?.find((z) => z.owner !== (ctx.attacker || 'germany')) || zones?.at(-1);
     const near = front && ctx.map?.spawnsFor?.(front.id)?.[player.side];
     const list = near?.length ? near : ctx.map?.spawns?.[player.side];
-    if (!list?.length) return new THREE.Vector3(0, 0, player.side === 'poland' ? -70 : 70);
+    if (!list?.length) return new THREE.Vector3(0, 0, player.side === (ctx.attacker || 'germany') ? 70 : -70);
     const foes = (ctx.ai?.actors || []).filter((a) => a.alive && a.side !== player.side);
     let best = list[0], bestScore = -Infinity;
     for (const p of list) {

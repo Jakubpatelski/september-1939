@@ -8,11 +8,11 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 D = sys.argv[1] + '/'; HERE = os.path.dirname(os.path.abspath(__file__))
 TILE, SIDE = 1024, 4  # sixteen faces in one picture
 SCALE, EYE_Y, EYE_Z = 0.955, 1.6625, -0.0868
-# name, how far the brows are drawn down, how far the eyes are narrowed, lids lowered, (colour strength, brightness) of the skin
+# name, how far the brows are drawn down, how far the eyes are narrowed, lids lowered, (colour strength, brightness, and for sooty men a lift of the dark parts) of the skin
 PEOPLE = [
     ('Male_Adult_08', .35, .45, .14, (.86, 1.0)), ('Male_Adult_16', .25, .35, .10, (.86, .97)), ('Police_Male_07', .45, .40, .16, (.90, 1.05)), ('Male_Adult_13', .30, .50, .14, (.80, .98)),
-    ('Fire_Male_03', .50, .55, .12, (.70, 1.12)), ('Fire_Male_05', .55, .60, .10, (.68, 1.12)), ('Male_Adult_11', .10, .30, .08, (.90, .93)), ('Police_Male_04', .30, .55, .12, (.86, .95)),
-    ('Delivery_Male_01', .40, .50, .14, (.72, 1.08)), ('Sports_Male_01', .20, .45, .16, (.86, .96)), ('Medical_Male_03', .35, .40, .16, (.78, .97)), ('Pilot_Male_02', .50, .50, .14, (.80, 1.0)),
+    ('Fire_Male_03', .50, .55, .12, (.80, 1.03, .84)), ('Fire_Male_05', .55, .60, .10, (.80, 1.03, .86)), ('Male_Adult_11', .10, .30, .08, (.90, .93)), ('Police_Male_04', .30, .55, .12, (.86, .95)),
+    ('Delivery_Male_01', .40, .50, .14, (.76, 1.05, .90)), ('Sports_Male_01', .20, .45, .16, (.86, .96)), ('Medical_Male_03', .35, .40, .16, (.78, .97)), ('Pilot_Male_02', .50, .50, .14, (.80, 1.0)),
     ('Male_Adult_05', .25, .35, .16, (.84, .97)), ('Female_Adult_02', .20, .30, .10, (.84, .95)), ('Female_Adult_07', .10, .25, .08, (.88, .97)), ('Female_Adult_04', .10, .25, .08, (.86, .92)),
 ]
 MOUTH, EYE = (.0, .0, .20, .43), (.205, .0, .335, .145)  # where mouth and eye lie in the avatars' picture
@@ -37,7 +37,7 @@ neckW = np.stack([((oJ == b) * oW).sum(1) for b in (2, 3)], 1)
 b64 = lambda a, t: base64.b64encode(np.asarray(a).astype(t).tobytes()).decode()
 
 sheet = np.zeros((TILE * SIDE, TILE * SIDE, 3), 'u1'); half = TILE // 2; nsheet = np.full((half * SIDE, half * SIDE, 2), 128, 'u1'); heads = []; jobs = []
-for q, (name, brow, squint, lid, (sat, light)) in enumerate(PEOPLE):
+for q, (name, brow, squint, lid, (sat, light, *lift)) in enumerate(PEOPLE):
     d = np.load(D + f'js/{name}.npz'); p, u = d['p'].astype('f8'), d['u'].astype('f8'); mo = {k: d[k].astype('f8') for k in d.files if k not in 'pu'}
     # corners, and which piece of the picture they hang together in
     key = np.c_[p.round(3), u.round(5)]; _, first, idx = np.unique(key, axis=0, return_index=True, return_inverse=True); t = idx.reshape(-1, 3)
@@ -74,7 +74,7 @@ for q, (name, brow, squint, lid, (sat, light)) in enumerate(PEOPLE):
     use = np.unique(t); re = np.full(len(P), -1); re[use] = np.arange(len(use)); t = re[t]; P, nu, nv, W5, kind = P[use], nu[use], nv[use], W5[use], kind[use]
     # pictures
     im = np.asarray(Image.open(glob.glob(D + f'head/{name}__*head*color*')[0]).convert('RGB')).astype('f4'); 
-    a = picture(im); g = a @ [.3, .59, .11]; a = (g[..., None] + (a - g[..., None]) * sat) * light
+    a = picture(im); a = 255 * np.clip(a / 255, 0, 1) ** (lift[0] if lift else 1); g = a @ [.3, .59, .11]; a = (g[..., None] + (a - g[..., None]) * sat) * light
     S = TILE; eb = slice(int(S * (1 - BOX_EYE[3])), S), slice(0, int(S * BOX_EYE[2])); a[eb] = a[eb] * [.92, .88, .85]
     r, c = q // SIDE, q % SIDE; sheet[r * S:(r + 1) * S, c * S:(c + 1) * S] = np.clip(a, 0, 255)
     nm = picture(np.asarray(Image.open(D + f'norm/{name}.tga').convert('RGB')).astype('f4'))[..., :2]; nm = (nm[::2, ::2] + nm[1::2, ::2] + nm[::2, 1::2] + nm[1::2, 1::2]) / 4; nsheet[r * half:(r + 1) * half, c * half:(c + 1) * half] = np.clip(nm, 0, 255)

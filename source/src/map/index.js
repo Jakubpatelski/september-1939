@@ -1,5 +1,5 @@
 // The battlefields. See README.md for what other parts can use.
-import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, FOREST, FRINGE, LAYOUTS, useLayout } from './layout.js';
+import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, FOREST, FRINGE, LOOK, STONY, LAYOUTS, useLayout } from './layout.js';
 import { waterMesh } from './water.js';
 import { Terrain, cover, roadDist, parcel } from './terrain.js';
 import { Builder } from './builder.js';
@@ -88,13 +88,15 @@ function build(ctx) {
   }
 
   // Polish flags come down when the place has fallen.
-  ctx.events?.on('game:end', ({ won, cause }) => { if (flags && cause !== 'civilians' && won === (ctx.side === 'germany')) flags.visible = false; });
+  // In a battle that Poland wins by attacking they go up instead (SCENE.raiseFlag).
+  const raise = !!SCENE?.raiseFlag; if (flags) flags.visible = !raise;
+  ctx.events?.on('game:end', ({ won, cause }) => { if (flags && ctx.map?.root === root && cause !== 'civilians') flags.visible = won === (ctx.side === 'poland'); });
 
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
   if (pieces) breakable = createBreakables(ctx, { units: B.units, mesh: pieces, bags: bags.meshes, colliders, nav, coverPoints, objectives });
   return {
-    name: NAME, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
+    name: NAME, look: LOOK, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
     panes: B.panes, rooms: B.rooms, breakable, colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
     raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b, risk) => nav.findPath(a, b, risk), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
@@ -112,7 +114,7 @@ function build(ctx) {
     },
     // Grass and weeds are gone where a shell has landed, until the next battle.
     flatten(x, z, radius) { for (const g of growth) g.flatten?.(x, z, radius); },
-    reset() { if (flags) flags.visible = true; setGrass(); glass?.reset(); breakable?.reset(); for (const g of growth) g.reset?.(); fresh = true; }, // plant everything around the player at once, on the first step
+    reset() { if (flags) flags.visible = !raise; setGrass(); glass?.reset(); breakable?.reset(); for (const g of growth) g.reset?.(); fresh = true; }, // plant everything around the player at once, on the first step
   };
 }
 
@@ -145,7 +147,7 @@ function groundMesh(THREE, terrain, tex, gfx) {
   const S = HALF > 100 ? 768 : 512, span = 2 * HALF, data = new Uint8Array(S * S * 4), more = new Uint8Array(S * S * 4);
   for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const x = ((i + 0.5) / S) * span - HALF, z = ((j + 0.5) / S) * span - HALF, c = cover(x, z); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = CITY || gfx ? (c[3] || 0) * 255 : 255; more[k] = (c[4] || 0) * 255; more[k + 1] = gfx && !CITY ? Math.min(1, laneDist(x, z) / 4) * 255 : 255; if (c[1] > 0) { const p = parcel(x, z); more[k + 2] = p.kind === 1 ? 255 * (1 - p.balk) : 0; more[k + 3] = p.kind === 2 ? 255 : p.balk * 255; } }
   const [mask, extra] = [data, more].map((d) => { const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; });
-  const m = gfx ? gfx.ground([mask, extra], HALF, { city: CITY, wet: MOOD?.wet || 0, mud: FOREST }) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
+  const m = gfx ? gfx.ground([mask, extra], HALF, { city: CITY, wet: MOOD?.wet || 0, mud: FOREST, stony: STONY }) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
   if (!gfx) m.onBeforeCompile = (s) => {
     s.uniforms.tMask = { value: mask }; s.uniforms.tDirt = { value: tex.dirt.map }; s.uniforms.tField = { value: tex.stubble.map };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask, tDirt, tField;')
@@ -178,6 +180,7 @@ function backdrop(B, ground, clumps) {
 
 // How tall the drawn woods are at a place around the map, from 0 for none to 1. Row 0 is close to the edge, the others are far away.
 function woodland(ground, x, z, row) {
+  if (STONY) return 0; // bare mountains
   const end = HALF + 74, k = (v) => Math.max(-end, Math.min(end, v)); // where there is forest all around, a stream runs into it
   if (WATER != null && !FOREST && ground(k(x), k(z)) < WATER + 0.6) return 0; return FRINGE && !FRINGE(x, z, 0.5) ? (row ? 0.5 : 0) : 1; // low behind open country, so that what stands there shows
 }

@@ -9,12 +9,13 @@ import { cheapLight } from './skylight.js';
 // bare: share of a branch without leaves. wild: how much branches differ in length. wander: how crooked the trunk is.
 // whorl: how many branches leave the trunk at one height. turns: where the upper colour of the bark begins, and how quickly.
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
+// puff: metres by which the twigs stand off their branch in all directions, so that crowns fill up instead of lying in shelves.
 const KINDS = {
-  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 28, whorl: 4, cards: 7, size: 1.2, flat: 0.55, cells: [0, 1], bark: [0x8d8078, 0xe8955a], turns: [0.34, 3.2], leaf: [1.08, 1.05, 0.95], round: 0.5, dead: 6, bare: 0.35, wild: 0.6, wander: 2.2 },
-  birch: { n: 3, H: 11, r: 0.12, crown: 0.28, reach: 2.4, lift: [0.75, 1.15], fall: 0.75, branches: 30, cards: 7, size: 1.3, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.15, 1.12, 0.9], round: 0.8, bare: 0.25, wild: 0.6, wander: 1.4 },
-  lime: { n: 3, H: 10.5, r: 0.3, crown: 0.18, reach: 4.2, lift: [0.2, 1.35], fall: 0.45, branches: 48, cards: 10, size: 1.6, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.95, 0.97, 0.9], round: 0.55, bare: 0.3, wild: 0.5, wander: 1.5 },
-  apple: { n: 2, H: 4.6, r: 0.13, crown: 0.33, reach: 2.1, lift: [0.35, 1.1], fall: 0.3, branches: 22, cards: 6, size: 1.05, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [1, 1, 0.95], round: 0.9, bare: 0.25, wild: 0.6, wander: 1.5 },
-  poplar: { n: 2, H: 18, r: 0.3, crown: 0.12, reach: 1.7, lift: [1.1, 1.35], fall: 0, branches: 50, cards: 5, size: 1.5, flat: 0.2, cells: [6, 6], bark: [0x7c7468, 0x8f877a], leaf: [1, 1, 0.9], round: 0.35, bare: 0.2, wild: 0.45, wander: 1 },
+  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 28, whorl: 4, cards: 7, size: 1.2, flat: 0.55, cells: [0, 1], bark: [0x8d8078, 0xcf8a5c], turns: [0.34, 3.2], leaf: [1.08, 1.05, 0.95], round: 0.5, dead: 6, bare: 0.35, wild: 0.6, wander: 2.2 },
+  birch: { n: 3, H: 11, r: 0.12, crown: 0.28, reach: 2.4, puff: 0.35, lift: [0.75, 1.15], fall: 0.75, branches: 30, cards: 7, size: 1.3, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.15, 1.12, 0.9], round: 0.8, bare: 0.25, wild: 0.6, wander: 1.4 },
+  lime: { n: 3, H: 10.5, r: 0.3, crown: 0.18, reach: 4, puff: 0.75, lift: [0.35, 1.4], fall: 0.45, branches: 48, cards: 10, size: 1.6, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.95, 0.97, 0.9], round: 0.55, bare: 0.3, wild: 0.5, wander: 1.5 },
+  apple: { n: 2, H: 4.6, r: 0.13, crown: 0.33, reach: 2.1, puff: 0.4, lift: [0.35, 1.1], fall: 0.3, branches: 22, cards: 6, size: 1.05, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [1, 1, 0.95], round: 0.9, bare: 0.25, wild: 0.6, wander: 1.5 },
+  poplar: { n: 2, H: 18, r: 0.3, crown: 0.12, reach: 2.1, puff: 0.2, lift: [1.05, 1.35], fall: 0, branches: 50, cards: 5, size: 1.5, flat: 0.2, cells: [6, 6], bark: [0x7c7468, 0x8f877a], leaf: [1, 1, 0.9], round: 0.8, bare: 0.2, wild: 0.6, wander: 1 },
 };
 const CELL = 512, SHEET = 4;
 const NEAR = { high: 52, medium: 40, low: 28 };
@@ -68,7 +69,7 @@ function grow(k, seed) {
     const w = Math.max(0.012, width(t) * 0.42); tube(pts, [w, w * 0.8, w * 0.6, w * 0.4, 0.008], 3, redden, 1);
     for (let c = 0; c < k.cards; c++) {
       const g = c === k.cards - 1 ? 0.92 : k.bare + ((0.92 - k.bare) * c) / k.cards, j = Math.min(3, Math.floor(g * 4)), at = pts[j].clone().lerp(pts[j + 1], g * 4 - j);
-      const turn = c === k.cards - 1 ? (R() - 0.5) * 0.5 : (c % 2 ? 1 : -1) * (0.5 + R() * 0.7), d = dirs[j].clone().applyAxisAngle(UP, turn); d.y += (R() - 0.35) * 0.5 - k.fall * 0.4; d.normalize();
+      const turn = c === k.cards - 1 ? (R() - 0.5) * 0.5 : (c % 2 ? 1 : -1) * (0.5 + R() * 0.7), d = dirs[j].clone().applyAxisAngle(UP, turn); d.y += (R() - 0.35) * (k.puff ? 0.5 + k.puff * 1.2 : 0.5) - k.fall * 0.4; d.normalize(); if (k.puff) at.add(V((R() - 0.5) * 2 * k.puff, (R() - 0.45) * 2 * k.puff, (R() - 0.5) * 2 * k.puff));
       card(at.addScaledVector(d, -0.12 * k.size), d, (R() - 0.5) * 3.1 * (1 - k.flat), k.size * (0.8 + R() * 0.4), k.cells[(R() * 2) | 0], 0.85 + R() * 0.3);
     }
   }
@@ -77,11 +78,14 @@ function grow(k, seed) {
     const t = 0.22 + 0.26 * (c / k.dead) + R() * 0.03, a = R() * 6.28, l = 0.4 + R() * 0.7, p = spine(t); tube([p, p.clone().add(V(Math.sin(a) * l, 0.05 - R() * 0.2, Math.cos(a) * l))], [0.025, 0.007], 3, () => 0, 1);
   }
   const make = (s) => { const g = new THREE.BufferGeometry(); for (const [name, key, size] of [['position', 'p', 3], ['normal', 'n', 3], ['uv', 'u', 2], ['color', 'c', 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(s[key], size)); g.setIndex(s.i); return g; };
-  return { wood: make(wood), leaf: make(leaf), H: H + k.size * 0.9, W: k.reach + k.size * 0.75 };
+  return { wood: make(wood), leaf: make(leaf), H: H + k.size * 0.9 + (k.puff || 0), W: k.reach + k.size * 0.75 + (k.puff || 0) };
 }
 
-const FADE = 7; // metres over which the full tree and its picture change places, one screen dot at a time
+const FADE = 4; // metres over which the full tree and its picture change places, one screen dot at a time
 const DITHER = 'float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));';
+// Leaves too small for a picture: soft edges and crowns break up into grains, larger with the distance. Stays with the tree, so that it does not flicker.
+const GRAIN = `vec2 px = vMapUv * vec2(textureSize(map, 0)); float lod = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); vec2 leafAt = floor(px / exp2(ceil(lod)) / 1.5);
+  float grain = fract(sin(dot(leafAt, vec2(12.99, 78.23))) * 43758.5), lit = dot(diffuseColor.rgb, vec3(.3, .6, .1));`;
 const WIND = `float gust = sin(uTime * .7 + at.x * .06 + at.z * .05) * .6 + sin(uTime * 1.9 + at.x * .21) * .25;`;
 
 function patch(mat, U, part) {
@@ -112,15 +116,15 @@ const ATLAS = `vMapUv = (vec2(mod(aCell, ${SHEET}.), floor(aCell / ${SHEET}.)) +
 const PLACE = 'vec4 mvPosition = viewMatrix * vec4(at + transformed, 1.); gl_Position = projectionMatrix * mvPosition;';
 
 function farMaterial(sheet, U) {
-  const m = new THREE.MeshStandardMaterial({ map: sheet, alphaTest: 0.42, roughness: 1, alphaToCoverage: true });
+  const m = new THREE.MeshStandardMaterial({ map: sheet, roughness: 1, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); roughLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell, aFlip; attribute vec2 aBox; uniform vec3 uEye; varying float vAway; varying vec2 vSpot; varying vec3 vSide;')
       .replace('#include <uv_vertex>', ATLAS).replace('#include <begin_vertex>', `${TURN} vAway = distance(at.xz, uEye.xz); vSpot = vec2(uv.x * 2. - 1., uv.y * 2. - 1.); vSide = normalize(mat3(viewMatrix) * side);`)
       .replace('#include <project_vertex>', PLACE).replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(at + transformed, 1.);');
     s.fragmentShader = shine(s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; uniform mat4 viewMatrix_; varying float vAway; varying vec2 vSpot; varying vec3 vSide;')
-      .replace('#include <map_fragment>', `${DITHER} if (dots >= (vAway - uNear) / ${FADE.toFixed(1)}) discard;\n#include <map_fragment>
-        vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .12; diffuseColor.rgb *= .78;`)
+      .replace('#include <map_fragment>', `${DITHER} if (vSpot.y > .985 || abs(vSpot.x) > .985 || dots >= (vAway - uNear) / ${FADE.toFixed(1)}) discard;\n#include <map_fragment>
+        ${GRAIN} diffuseColor.a = clamp((diffuseColor.a * (1. + lod * .1) - mix(.25, .92, grain)) * 3. + .5, 0., 1.); if (diffuseColor.a < .05) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lit), .4 * step(diffuseColor.g, diffuseColor.r)); diffuseColor.rgb *= .8 * mix(.62, 1.3, fract(grain * 7.3)) * mix(.75, 1.25, smoothstep(.02, .12, lit));`)
       .replace('#include <normal_fragment_begin>', 'vec3 up = normalize(mat3(viewMatrix) * vec3(0., 1., 0.)); vec3 normal = normalize(vSide * vSpot.x * 1.1 + up * (.35 + vSpot.y * .5) + cross(vSide, up) * .55); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'))
       .replace('uniform mat4 viewMatrix_;', '');
   };
@@ -144,12 +148,18 @@ function shapes(ctx, gfx) {
   const { renderer } = ctx, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), old = { target: renderer.getRenderTarget(), colour: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear, tone: renderer.toneMapping };
   const bark = new THREE.MeshBasicMaterial({ map: gfx.texture('bark'), vertexColors: true, toneMapped: false }), leaves = new THREE.MeshBasicMaterial({ map: twigs, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, toneMapped: false });
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0x3c4a24, 0); renderer.setRenderTarget(sheet); renderer.clear();
+  // Each is drawn four times as large first, so that single twigs still count when it is made smaller.
+  const big = new THREE.WebGLRenderTarget(CELL * 4, CELL * 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); big.texture.colorSpace = THREE.SRGBColorSpace;
+  const shrink = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { map: { value: big.texture } }, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }', depthTest: false,
+    fragmentShader: 'uniform sampler2D map; varying vec2 at; void main() { vec4 c = textureLod(map, at, 2.), wide = textureLod(map, at, 5.); gl_FragColor = vec4(c.a > .02 ? (c.rgb - vec3(.0452, .0685, .0176) * (1. - c.a)) / c.a : wide.rgb, c.a); }' })); shrink.frustumCulled = false;
   for (const s of all) {
     const pair = [new THREE.Mesh(s.wood, bark), new THREE.Mesh(s.leaf, leaves)]; scene.add(...pair);
     Object.assign(cam, { left: -s.W, right: s.W, bottom: 0, top: s.H, near: 0.1, far: 60 }); cam.position.set(0, 0, 30); cam.updateProjectionMatrix();
+    renderer.setRenderTarget(big); renderer.clear(); renderer.render(scene, cam); scene.remove(...pair);
     sheet.viewport.set((s.cell % SHEET) * CELL, Math.floor(s.cell / SHEET) * CELL, CELL, CELL); sheet.scissor.copy(sheet.viewport); sheet.scissorTest = true;
-    renderer.setRenderTarget(sheet); renderer.render(scene, cam); scene.remove(...pair);
+    renderer.setRenderTarget(sheet); renderer.render(shrink, cam);
   }
+  big.dispose(); shrink.geometry.dispose(); shrink.material.dispose();
   renderer.setRenderTarget(old.target); renderer.setClearColor(old.colour, old.alpha); renderer.autoClear = old.auto; renderer.toneMapping = old.tone;
   bark.dispose(); leaves.dispose();
   return (grown = { all, sheet: sheet.texture, twigs, strip: edge(renderer, sheet.texture, all) });

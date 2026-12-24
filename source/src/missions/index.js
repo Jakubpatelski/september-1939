@@ -1,27 +1,34 @@
 // Missions: objectives, attack waves, reinforcements, and win and loss rules.
-// Both missions share one front line. Zones run from the German side to the Polish side;
-// zones before `front` are German-held, the rest are Polish-held. Germany can only take
-// zones[front] and Poland can only retake zones[front - 1].
+// Both missions share one front line. Zones run from the attacker's side (+Z) to the defender's side; the attacker is
+// Germany unless the battle says `attacker: 'poland'`. Zones before `front` are held by the attacker, the rest by the
+// defender. The attacker can only take zones[front] and the defender can only retake zones[front - 1].
 import { MOKRA } from './mokra.js';
 import { WESTERPLATTE } from './westerplatte.js';
 import { WARSAW } from './warsaw.js';
 import { WIZNA } from './wizna.js';
+import { CASSINO } from './cassino.js';
+import { RISING } from './rising.js';
 import { FINALE } from './finale.js';
+import { CHAPTERS, PLACES, LETTERS } from './story.js';
 import { createEvents } from './events.js';
 import { createOrders } from './orders.js';
 import { createSave } from './save.js';
 import * as C from './config.js';
 
 // In the order they are played: winning one leads to the next.
-const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW, wizna: WIZNA };
+const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW, wizna: WIZNA, cassino: CASSINO, rising: RISING };
 const ORDER = Object.keys(BATTLES);
 const battleOf = (id) => BATTLES[id] || MOKRA;
+const NATION = { poland: 'Polish', germany: 'German' };
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
 const FALLBACK_ZONES = [
   { id: 'outpost', name: 'Forward position', z: 30 },
   { id: 'village', name: 'Mokra village', z: 0 },
   { id: 'railway', name: 'Railway crossing', z: -45 },
 ];
+
+// The letter before a battle: { from, date, paragraphs }, or null. Only the Polish side has one.
+const storyFor = (id, side = 'poland') => (side === 'poland' && LETTERS[id]) || null;
 
 const small = (title) => title[0].toLowerCase() + title.slice(1); // names inside a title keep their capitals
 
@@ -46,7 +53,7 @@ export function create(ctx) {
       : FALLBACK_ZONES.map((o) => ({ id: o.id, name: o.name, position: new THREE.Vector3(0, 0, o.z), radius: 12 }));
     return listed
       .sort((a, b) => b.position.z - a.position.z)
-      .map((o) => ({ ...o, owner: 'poland', progress: 0, contested: false }));
+      .map((o) => ({ ...o, owner: other(battleOf(ctx.battle).attacker || 'germany'), progress: 0, contested: false }));
   }
 
   // How far back the line stands for an attack: `line` goes from 0 (the first place) to 1 (the last one).
@@ -57,12 +64,12 @@ export function create(ctx) {
     scripted.stop();
     orders.clear();
     const battle = battleOf(ctx.battle);
-    const defend = side === 'poland', endless = defend && mode === 'holdout';
+    const att = battle.attacker || 'germany', def = other(att), defend = side === def, endless = defend && mode === 'holdout';
     const zones = buildZones();
     const cfg = endless ? { ...C.ENDLESS, allies: C.ENDLESS.allies(0), waves: [] } : defend ? C.defendRules(battle.defend, difficulty) : C.invadeRules(battle.invade, difficulty);
     const from = !endless && again?.battle === battle.id && again.side === side ? again : null; again = null;
     m = {
-      side, difficulty, cfg, zones, defend, battle, endless,
+      side, att, def, difficulty, cfg, zones, defend, battle, endless,
       waves: endless ? [] : battle.waves,
       front: 0, floor: 0,
       units: { poland: [], germany: [] },
@@ -96,18 +103,18 @@ export function create(ctx) {
       m.lull = from ? C.RESUME_LULL : m.waves[0].lull || C.FIRST_CONTACT;
       m.timeLeft = m.lull;
       setLine(first);
-      garrison('poland', zones[m.front], cfg.allies);
+      garrison(def, zones[m.front], cfg.allies);
     } else {
       zones.forEach((z, i) => {
         m.objectives.push(objective(`take-${z.id}`, `Take: ${z.name}`, z));
         if (countered(i)) m.objectives.push(objective(`hold-${z.id}`, `Hold against the counterattack: ${z.name}`, z));
       });
       m.front = from ? from.step : 0;
-      for (let i = 0; i < m.front; i++) { zones[i].owner = 'germany'; quietly(find(`take-${zones[i].id}`)); quietly(find(`hold-${zones[i].id}`)); }
+      for (let i = 0; i < m.front; i++) { zones[i].owner = att; quietly(find(`take-${zones[i].id}`)); quietly(find(`hold-${zones[i].id}`)); }
       m.timeLeft = cfg.time;
       m.nextOrder = 16;
-      garrison('poland', zones[m.front], cfg.garrison);
-      for (let i = 0; i < cfg.allies; i++) spawnOne('germany');
+      garrison(def, zones[m.front], cfg.garrison);
+      for (let i = 0; i < cfg.allies; i++) spawnOne(att);
     }
     refreshActive();
     const b = battle.briefings[side];
@@ -140,7 +147,7 @@ export function create(ctx) {
     m.fallback = null;
     if (m.front >= line) return false;
     m.front = line;
-    m.zones.forEach((z, i) => { z.progress = 0; z.contested = false; if (i < line) z.owner = 'germany'; });
+    m.zones.forEach((z, i) => { z.progress = 0; z.contested = false; if (i < line) z.owner = m.att; });
     m.fallback = m.zones[line];
     return true;
   }
@@ -219,8 +226,8 @@ export function create(ctx) {
 
   // After a win: the next battle, or the closing words once the last one is won.
   function onward() {
-    const next = BATTLES[ORDER[ORDER.indexOf(m.battle.id) + 1]];
-    return next ? { next: { id: next.id, name: next.name } } : { finale: FINALE[m.side], first: { id: ORDER[0], name: BATTLES[ORDER[0]].name } };
+    const next = ORDER.slice(ORDER.indexOf(m.battle.id) + 1).map((id) => BATTLES[id]).find((b) => b.sides[m.side]); // the later battles can only be played as Poland
+    return next ? { next: { id: next.id, name: next.name, story: storyFor(next.id, m.side) } } : { finale: FINALE[m.side], first: { id: ORDER[0], name: BATTLES[ORDER[0]].name } };
   }
 
   function end(won, key) {
@@ -239,8 +246,9 @@ export function create(ctx) {
 
   function pickWeapon(side) {
     let r = Math.random();
-    for (const [id, share] of C.RIFLES[side]) { if ((r -= share) < 0) return id; }
-    return C.RIFLES[side][0][0];
+    const list = m.battle.rifles?.[side] || C.RIFLES[side];
+    for (const [id, share] of list) { if ((r -= share) < 0) return id; }
+    return list[0][0];
   }
 
   function onGround(x, z) {
@@ -254,16 +262,16 @@ export function create(ctx) {
     const near = ctx.map?.spawnsFor?.(front.id)?.[side];
     let points = near?.length ? near : ctx.map?.spawns?.[side];
     // An attack round one side. Left and right are meant facing the enemy: the German side is at +Z, so left is +X.
-    const flank = side === 'germany' && m.defend && m.lull <= 0 && m.waves[m.wave]?.flank;
+    const flank = side === m.att && m.defend && m.lull <= 0 && m.waves[m.wave]?.flank;
     if (flank && points?.length > 3) points = [...points].sort((a, b) => (flank === 'left' ? b.x - a.x : a.x - b.x)).slice(0, Math.ceil(points.length * 0.4));
     // Lorries bring the Germans where there are any. Further into the city about half still come through the houses.
-    if (side === 'germany' && !flank) {
+    if (side === m.att && !flank) {
       for (const lorry of scripted.arrivals) {
         if (!lorry.ready || (m.front > 0 && Math.random() < 0.4)) continue;
         for (let i = 0; i < 6; i++) { const p = lorry.door(); if (!m.units[side].some((a) => a.alive && a.position.distanceTo(p) < 0.9)) { lorry.seats--; return p; } }
       }
     }
-    if (!points?.length) return onGround((Math.random() - 0.5) * 60, side === 'poland' ? -85 : 85);
+    if (!points?.length) return onGround((Math.random() - 0.5) * 60, side === m.def ? -85 : 85);
     let choices = points;
     if (side !== m.side && ctx.player?.position) {
       const far = points.filter((p) => p.distanceTo(ctx.player.position) > C.SAFE_SPAWN_DISTANCE);
@@ -301,7 +309,7 @@ export function create(ctx) {
   function transport(dt) {
     const roads = ctx.map?.scene?.trucks; if (!roads || (m.truckTimer -= dt) > 0) return;
     m.truckTimer = 2;
-    const n = m.wave + (m.lull > 0 ? 1 : 0), w = m.waves[n]?.retake ? null : m.cfg.waves?.[n], left = m.defend ? (w ? w.size - (m.lull > 0 ? 0 : m.waveSpawned) : 0) : m.tickets - alive('germany');
+    const n = m.wave + (m.lull > 0 ? 1 : 0), w = m.waves[n]?.retake ? null : m.cfg.waves?.[n], left = m.defend ? (w ? w.size - (m.lull > 0 ? 0 : m.waveSpawned) : 0) : m.tickets - alive(m.att);
     if (left < 2 || (m.defend && m.lull > (m.front === 0 && roads[0].boat ? 14 : 11))) return;
     const here = scripted.arrivals.filter((t) => t.alive), free = roads.filter((r) => !scripted.arrivals.some((t) => t.road === r) && (m.front === 0 ? !r.late : r.near));
     const boats = !!free[0]?.boat; if (here.length >= (boats && ctx.map.scene.landings || 2) || !free.length) return;
@@ -311,7 +319,7 @@ export function create(ctx) {
   }
 
   function spawnOne(side, position = spawnPoint(side), role = 'line', weaponId = pickWeapon(side)) {
-    if (alive('poland') + alive('germany') >= C.MAX_SOLDIERS) return null;
+    if (alive(m.att) + alive(m.def) >= C.MAX_SOLDIERS) return null;
     const actor = ctx.ai?.spawn?.(side, position, { weaponId, difficulty: ctx.difficulty });
     if (!actor) return null;
     m.units[side].push(actor);
@@ -345,7 +353,7 @@ export function create(ctx) {
   function nest(at) {
     const men = [];
     for (let i = 0; i < 2; i++) {
-      const a = spawnOne('poland', onGround(at.x + i * 1.4 - 0.7, at.z), 'nest', i ? 'wz29' : 'wz28');
+      const a = spawnOne(m.def, onGround(at.x + i * 1.4 - 0.7, at.z), 'nest', m.def === 'poland' ? (i ? 'wz29' : 'wz28') : (i ? 'kar98k' : 'mg34'));
       if (a) { ctx.ai?.setOrder?.(a, { type: 'defend', position: at, radius: 4 }); men.push(a); }
     }
     return men;
@@ -361,14 +369,14 @@ export function create(ctx) {
 
   // Beaten Germans run back to where they came from and are gone once nobody sees them. Returns how many.
   function rout(most = Infinity) {
-    const men = m.units.germany.filter((a) => a.alive).sort(() => Math.random() - 0.5).slice(0, most);
+    const men = m.units[m.att].filter((a) => a.alive).sort(() => Math.random() - 0.5).slice(0, most);
     men.forEach(sendBack);
     return men.length;
   }
   function sendBack(a) {
-    const back = ctx.map?.spawns?.germany || [];
-    a.missionRole = 'retreat'; m.fleeing.push({ a, t: 0 }); m.units.germany = m.units.germany.filter((b) => b !== a);
-    ctx.ai?.setOrder?.(a, { type: 'retreat', position: back.length ? back[Math.floor(Math.random() * back.length)].clone() : onGround(a.position.x, 85) });
+    const back = ctx.map?.spawns?.[a.side] || [];
+    a.missionRole = 'retreat'; m.fleeing.push({ a, t: 0 }); m.units[a.side] = m.units[a.side].filter((b) => b !== a);
+    ctx.ai?.setOrder?.(a, { type: 'retreat', position: back.length ? back[Math.floor(Math.random() * back.length)].clone() : onGround(a.position.x, a.side === m.att ? 85 : -85) });
   }
   function updateFleeing(dt) {
     m.fleeing = m.fleeing.filter((f) => {
@@ -406,7 +414,7 @@ export function create(ctx) {
     if (['nest', 'retreat', 'squad', 'crew'].includes(actor.missionRole)) return; // these stay at their gun
     const last = m.zones.length - 1;
     let type, index;
-    if (actor.side === 'germany') {
+    if (actor.side === m.att) {
       const holding = m.counter || (m.defend && (m.lull > 0 || m.retake) && m.front > 0);
       type = holding ? 'defend' : 'attack';
       index = holding ? m.front - 1 : Math.min(m.front, last);
@@ -436,7 +444,7 @@ export function create(ctx) {
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   // Cover on his own side of the place, with a view of it.
   function fireSpot(actor, zone) {
-    const { THREE } = ctx, back = actor.side === 'germany' ? 1 : -1, from = new THREE.Vector3(), to = new THREE.Vector3();
+    const { THREE } = ctx, back = actor.side === m.att ? 1 : -1, from = new THREE.Vector3(), to = new THREE.Vector3();
     const spots = (ctx.map?.coverPoints || []).filter((c) => { const d = flat(c, zone.position); return d > zone.radius + 8 && d < 44 && (c.z - zone.position.z) * back > 8; })
       .sort((a, b) => flat(a, actor.position) - flat(b, actor.position)).slice(0, 10);
     const at = spots.find((c) => {
@@ -447,9 +455,9 @@ export function create(ctx) {
   }
   // Beside the place. Everybody in the same attack uses the same side. Left and right as in spawnPoint().
   function flankSpot(actor, zone) {
-    const key = `${actor.side}:${m.wave}:${zone.id}`, told = actor.side === 'germany' && m.defend && m.waves[m.wave]?.flank;
+    const key = `${actor.side}:${m.wave}:${zone.id}`, told = actor.side === m.att && m.defend && m.waves[m.wave]?.flank;
     const s = told ? (told === 'left' ? 1 : -1) : (m.sides[key] ||= Math.random() < 0.5 ? 1 : -1), edge = (ctx.map?.bounds?.max ?? 99) - 6;
-    const want = { x: Math.max(-edge, Math.min(edge, zone.position.x + s * (zone.radius + 15))), z: zone.position.z + (actor.side === 'germany' ? 6 : -6) };
+    const want = { x: Math.max(-edge, Math.min(edge, zone.position.x + s * (zone.radius + 15))), z: zone.position.z + (actor.side === m.att ? 6 : -6) };
     if (flat(actor.position, zone.position) < flat(want, zone.position) + 6) return null; // he is there already
     let best = null, gap = 13; for (const c of ctx.map?.coverPoints || []) { const d = flat(c, want); if (d < gap) { gap = d; best = c; } }
     return best && onGround(best.x, best.z);
@@ -491,9 +499,9 @@ export function create(ctx) {
     const target = m.zones[m.front];
     const behind = m.defend && m.front <= m.floor ? null : m.zones[m.front - 1]; // ground given up on orders is not fought over
     // While the counterattack runs, or the Poles are the ones attacking, the next zone is closed.
-    if (target && !m.counter && !m.retake && contest(target, 'germany', dt)) return taken(target);
+    if (target && !m.counter && !m.retake && contest(target, m.att, dt)) return taken(target);
     // Whoever already stands in the place when a Polish attack begins still has to meet the Germans there.
-    if (behind && !(m.retake && m.clock < m.retakeFrom) && contest(behind, 'poland', dt)) return retaken(behind);
+    if (behind && !(m.retake && m.clock < m.retakeFrom) && contest(behind, m.def, dt)) return retaken(behind);
   }
 
   function taken(zone) {
@@ -525,7 +533,7 @@ export function create(ctx) {
     m.zones.forEach((z) => { z.progress = 0; });
     phase('retaken', zone);
     if (m.defend) {
-      say(`Retaken: ${zone.name}`, m.retake && m.front > m.floor ? `Keep going. Next: ${m.zones[m.front - 1].name}.` : 'The forward line is back in Polish hands.', 'good');
+      say(`Retaken: ${zone.name}`, m.retake && m.front > m.floor ? `Keep going. Next: ${m.zones[m.front - 1].name}.` : `The forward line is back in ${NATION[m.def]} hands.`, 'good');
       if (m.retake && m.front <= m.floor) return endWave();
     } else {
       const o = find(`take-${zone.id}`);
@@ -545,7 +553,7 @@ export function create(ctx) {
   // ---------- defend mission ----------
 
   function updateDefend(dt) {
-    reinforce('poland', Math.min(m.cfg.allies, m.tickets), dt);
+    reinforce(m.def, Math.min(m.cfg.allies, m.tickets), dt);
     const place = m.zones[Math.min(m.front, m.zones.length - 1)].position;
 
     if (m.lull > 0) {
@@ -557,14 +565,14 @@ export function create(ctx) {
     }
     const w = m.cfg.waves[m.wave];
     if ((m.nextOrder -= dt) <= 0 && !orders.has('phone') && !orders.has('wounded') && !orders.has('officer')) { m.nextOrder = 45; orders.pick(m.retake ? ['phone', 'wounded'] : ['officer', 'phone', 'wounded'], place); }
-    if (reinforce('germany', w.alive, dt, w.size - m.waveSpawned)) m.waveSpawned++;
+    if (reinforce(m.att, w.alive, dt, w.size - m.waveSpawned)) m.waveSpawned++;
     if (m.retake) { // over when the place is Polish again, see retaken()
       setProgress(m.objectives[m.wave], m.zones[m.front - 1]?.progress || 0);
       return;
     }
     m.timeLeft = Math.max(0, m.timeLeft - dt);
     setProgress(m.objectives[m.wave], m.waveKilled / w.size);
-    const beaten = m.waveSpawned >= w.size && alive('germany') <= C.STRAGGLERS;
+    const beaten = m.waveSpawned >= w.size && alive(m.att) <= C.STRAGGLERS;
     if (beaten || m.timeLeft <= 0) endWave();
   }
 
@@ -580,8 +588,8 @@ export function create(ctx) {
     m.retake = !!w.retake && m.front > 0;
     if (m.retake) { // the Poles attack: the Germans hold the place in front, with the rest of the attack as their reserve
       m.floor = Math.max(0, m.front - (w.retake || 1)); m.retakeFrom = m.clock + C.RETAKE_FROM;
-      const men = Math.min(m.cfg.waves[m.wave].alive, C.MAX_SOLDIERS - alive('poland') - alive('germany'));
-      garrison('germany', m.zones[m.front - 1], Math.max(0, men)); m.waveSpawned = Math.max(0, men);
+      const men = Math.min(m.cfg.waves[m.wave].alive, C.MAX_SOLDIERS - alive(m.att) - alive(m.def));
+      garrison(m.att, m.zones[m.front - 1], Math.max(0, men)); m.waveSpawned = Math.max(0, men);
     }
     m.timeLeft = m.retake ? Infinity : m.cfg.waves[m.wave].time;
     say(w.clock ? `${w.clock}. ${w.title}` : w.title, w.text + side, m.retake ? 'info' : 'warning');
@@ -630,21 +638,21 @@ export function create(ctx) {
   function startCounter(zone) {
     const again = zone.countered, time = (m.cfg.hold || C.COUNTER_TIME) * (again ? 0.6 : m.front === m.zones.length ? 0.75 : 1); zone.countered = true; // shorter and weaker when the place had to be taken twice
     m.counter = { zone, time, left: time, toSpawn: Math.min(again ? Math.ceil(m.cfg.counter / 2) : m.cfg.counter, m.reserve), timer: 0 };
-    say('Polish counterattack', m.front === m.zones.length ? `Their last one. Hold ${zone.name}.` : `Hold ${zone.name}. More men have come up.`, 'warning');
+    say(`${NATION[m.def]} counterattack`, m.front === m.zones.length ? `Their last one. Hold ${zone.name}.` : `Hold ${zone.name}. More men have come up.`, 'warning');
     phase('counterattack', zone);
   }
 
   function updateInvade(dt) {
-    reinforce('germany', Math.min(m.cfg.allies, m.tickets), dt);
+    reinforce(m.att, Math.min(m.cfg.allies, m.tickets), dt);
     // Against the last place everybody comes, so there are fewer of them at a time.
-    if (reinforce('poland', m.cfg.enemies - (m.front === m.zones.length ? 3 : 0), dt, m.reserve)) m.reserve--;
+    if (reinforce(m.def, m.cfg.enemies - (m.front === m.zones.length ? 3 : 0), dt, m.reserve)) m.reserve--;
 
     const c = m.counter;
     if (c) {
       c.timer -= dt;
       if (c.toSpawn > 0 && m.reserve > 0 && c.timer <= 0) {
         c.timer = 0.6;
-        if (spawnOne('poland', undefined, 'counter')) { c.toSpawn--; m.reserve--; }
+        if (spawnOne(m.def, undefined, 'counter')) { c.toSpawn--; m.reserve--; }
       }
       c.left -= dt;
       const hold = find(`hold-${c.zone.id}`);
@@ -698,7 +706,7 @@ export function create(ctx) {
     if (side !== m.side) { if (m.defend && !['retreat', 'crew'].includes(actor.missionRole)) m.waveKilled++; return; } // those who ran are already counted
     m.tickets = Math.max(0, m.tickets - 1);
     if (m.tickets === 10) { say('Reserves are low', 'Ten reinforcements left.', 'warning'); phase('reserves'); }
-    if (m.tickets === 0) end(false, m.defend ? 'polandSpent' : 'germanySpent');
+    if (m.tickets === 0) end(false, `${m.side}Spent`);
   }
 
   ctx.events.on('actor:killed', onKilled);
@@ -707,6 +715,8 @@ export function create(ctx) {
 
   return {
     start,
+    // Before anyone is placed: who attacks from +Z in this battle, and which side is played (some battles have only one).
+    prepare(id, side) { const b = battleOf(id); ctx.attacker = b.attacker || 'germany'; return b.sides[side] ? side : Object.keys(b.sides)[0]; },
 
     update(dt) {
       if (!m || m.ended || ctx.state !== 'playing') return;
@@ -730,7 +740,10 @@ export function create(ctx) {
     reset() { m = null; scripted.stop(); orders.clear(); },
     settle() { scripted.stop(); orders.clear(); }, // the battle is over: no planes left hanging in the air
 
-    battles: Object.values(BATTLES).map(({ id, name, place, date, sides }) => ({ id, name, place, date, sides })),
+    // attacker: who comes from +Z. holdout: whether "Hold out" can be played. at: [latitude, longitude]. whatIf: a battle that never happened.
+    battles: Object.values(BATTLES).map(({ id, name, place, date, sides, attacker = 'germany', whatIf = false, defend }) => ({ id, name, place, date, sides, attacker, whatIf, holdout: !!defend, ...PLACES[id] })),
+    chapters: CHAPTERS,
+    storyFor,
     // Length of the next battle: 'battle', or 'holdout' for attacks without end (only as Poland).
     get mode() { return mode; },
     setMode(id) { mode = id === 'holdout' ? 'holdout' : 'battle'; },

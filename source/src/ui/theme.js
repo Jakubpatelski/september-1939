@@ -13,6 +13,8 @@ export const COLORS = {
   own: '#1f4fa3',        // your side: blue pencil
   enemy: '#b5231c',      // the enemy, damage and warnings: red pencil
   focus: '#c98a00',      // keyboard focus ring
+  // Lettering that lies straight on the battle, without paper behind it
+  light: '#f7f4e6', lightOwn: '#bcd7ff', lightEnemy: '#ffb0a3',
 };
 
 export const FONTS = {
@@ -26,10 +28,13 @@ export const TEXT = {
   modes: { battle: 'Battle', holdout: 'Hold out' }, holdout: 'Attacks without end. Hold for as long as you can.', record: 'Your record',
   sides: { poland: 'Poland', germany: 'Germany' },
   levels: { easy: 'Easy', normal: 'Normal', hard: 'Hard' },
+  // The map of the war
+  war: 'War map', chapter: 'September 1939', begin: 'Begin with', goOn: 'Go on to', replay: 'Play', letter: 'Letter',
+  whatIf: 'This mission is made up. It never happened.', allWon: 'You have come all the way. Pick any battle on the map to play it again.', tally: (won, all) => `${won} of ${all} won`,
   briefing: 'Briefing', controls: 'Controls', settings: 'Settings', intro: 'Watch the intro', films: 'History films', story: 'The true story', close: 'Close',
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
   wonAs: { poland: 'Won as Poland', germany: 'Won as Germany' }, // on the card of a battle
-  won: 'Battle won', lost: 'Battle lost', again: 'Play again', retry: 'Try again', restartAll: 'Start over', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Change battle or side',
+  won: 'Battle won', lost: 'Battle lost', again: 'Play again', retry: 'Try again', restartAll: 'Start over', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Back to the war map',
   dead: 'You were killed',
   goal: { losing: 'being lost', taking: 'being taken', here: 'hold here' }, // on the marker of a place
   // Shown one at a time in the very first battle.

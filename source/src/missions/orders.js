@@ -18,7 +18,7 @@ export function createOrders(ctx, m) {
 
   // An open spot between `near` and `far` metres from a place. `ahead` > 0 looks towards the enemy, < 0 behind the line.
   function spot(place, near, far, ahead, side) {
-    const way = (side === 'poland' ? 1 : -1) * Math.sign(ahead); // the German side is at +Z
+    const way = (side === (ctx.attacker || 'germany') ? -1 : 1) * Math.sign(ahead); // the attacker's side is at +Z
     const taken = list.map((o) => o.position).filter(Boolean);
     let fallback = null;
     for (let i = 0; i < 60; i++) {

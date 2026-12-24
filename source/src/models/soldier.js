@@ -37,9 +37,24 @@ function handPart(fine) {
     const j = bytes(h.j, Uint8Array).map(b => b < 2 ? 6 + b : FINGERS.L + b - 2), w = Float32Array.from(bytes(h.w, Uint8Array), v => v / 255), p = Float32Array.from(bytes(h.p, Int16Array), v => v / 16000), n = Float32Array.from(bytes(h.n, Int8Array), v => v / 127), u = Float32Array.from(bytes(h.u, Uint16Array), (v, i) => i % 2 ? 1 - v / 65535 : v / 65535);
     h.all = { p, n, u, j, w, i: bytes(h.i, Uint16Array), count: p.length / 3 };
     const at = bytes(h.near.s, Uint16Array), pick = (a, q) => { const r = new a.constructor(at.length * q); at.forEach((v, k) => { for (let c = 0; c < q; c++) r[k * q + c] = a[v * q + c]; }); return r; };
-    h.some = { p: pick(p, 3), n: pick(n, 3), u: pick(u, 2), j: pick(j, 4), w: pick(w, 4), c: bytes(h.near.c, Uint8Array), i: bytes(h.near.i, Uint16Array), count: at.length };
+    h.some = { p: pick(p, 3), n: pick(n, 3), u: pick(u, 2), j: pick(j, 4), w: pick(w, 4), i: bytes(h.near.i, Uint16Array), count: at.length };
   }
-  return fine ? h.all : h.some;
+  return fine ? h.fine ||= rounder(h.all) : h.some;
+}
+// Every triangle becomes four, and the new corners bulge out the way the shading says, so fingers are round and not many-sided.
+function rounder(k) {
+  const p = [...k.p], n = [...k.n], u = [...k.u], j = [...k.j], w = [...k.w], i = [], seen = new Map(), v = (a, q) => [a[q * 3], a[q * 3 + 1], a[q * 3 + 2]];
+  const between = (a, b) => {
+    const key = a < b ? a * 65536 + b : b * 65536 + a; if (seen.has(key)) return seen.get(key);
+    const A = v(p, a), B = v(p, b), NA = v(n, a), NB = v(n, b), at = p.length / 3, dot = N => N[0] * (B[0] - A[0]) + N[1] * (B[1] - A[1]) + N[2] * (B[2] - A[2]), da = -dot(NA), db = dot(NB), N = NA.map((x, c) => x + NB[c]), l = Math.hypot(...N) || 1;
+    for (let c = 0; c < 3; c++) { p.push((A[c] + B[c]) / 2 + 0.19 * (NA[c] * da + NB[c] * db)); n.push(N[c] / l); }
+    u.push((u[a * 2] + u[b * 2]) / 2, (u[a * 2 + 1] + u[b * 2 + 1]) / 2);
+    const sum = new Map(); for (const q of [a, b]) for (let c = 0; c < 4; c++) if (w[q * 4 + c]) sum.set(j[q * 4 + c], (sum.get(j[q * 4 + c]) || 0) + w[q * 4 + c]);
+    const top = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = top.reduce((s, x) => s + x[1], 0); for (let c = 0; c < 4; c++) { j.push(top[c]?.[0] ?? 0); w.push((top[c]?.[1] ?? 0) / all); }
+    seen.set(key, at); return at;
+  };
+  for (let t = 0; t < k.i.length; t += 3) { const [a, b, c] = [k.i[t], k.i[t + 1], k.i[t + 2]], x = between(a, b), y = between(b, c), z = between(c, a); i.push(a, x, z, x, b, y, z, y, c, x, y, z); }
+  return { p, n, u, j, w, i, count: p.length / 3 };
 }
 
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'uaL', 'faL', 'haL', 'uaR', 'faR', 'haR', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR'];
@@ -85,6 +100,20 @@ const KIT = {
     leather: mat(0x6a4123, 0.58, 0, L), boot: mat(0x4a2c1a, 0.52, 0, L), pack: mat(0x8b8262, 0.96, 0, W), metal: mat(0xa9aaa6, 0.4, 0.5), piping: mat(0x1f2c52, 0.8), canister: mat(0x8d8058, 0.95, 0, W), wrap: mat(0x827452, 0.96, 0, W), blanket: mat(0x7a6a48, 0.97, 0, C),
   },
 };
+
+// What the Poles wear after 1939. brim: a flat steel helmet with a wide rim. band: white and red on the left sleeve.
+// coats and legs: clothes of their own, one colour per man. caps: which men wear a cloth cap.
+const LATER = {
+  west: { tunic: 0x6f6047, helmet: 0x55553f, pack: 0x8c8768, strap: 0x857f60, wrap: 0x7d7758, boot: 0x1f1a17, brim: true },
+  rising: { tunic: 0x6b6250, helmet: 0x4c5150, pack: 0x6d6552, strap: 0x3a2a1e, wrap: 0x4b4438, boot: 0x2a1f18, band: true, caps: [1, 3, 5], coats: [0x5d5a4c, 0x3f4650, 0x6a5743, 0x554c44, 0x47503f, 0x6b6250], legs: [0x3f3c38, 0x4d463a, 0x36393e, 0x574d3e, 0x45423c, 0x3b352f] },
+};
+for (const [id, o] of Object.entries(LATER)) {
+  const dye = (m, hex) => ({ ...m, c: mat(hex).c }), P = KIT.poland;
+  KIT[`poland:${id}`] = { ...P, tunic: dye(P.tunic, o.tunic), collar: dye(P.collar, o.tunic), trousers: dye(P.trousers, o.tunic), helmet: dye(P.helmet, o.helmet), pack: dye(P.pack, o.pack), canister: dye(P.canister, o.pack), leather: dye(P.leather, o.strap), wrap: dye(P.wrap, o.wrap), boot: dye(P.boot, o.boot), brim: o.brim, band: o.band, caps: o.caps, coats: o.coats, legs: o.legs };
+}
+let look = {}; // side -> one of the kits above; the soldiers of 1939 have none
+export const setLook = (next) => { look = next || {}; };
+export const lookOf = (side) => (look[side] ? `${side}:${look[side]}` : side);
 
 const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const two = (a, b, t) => t <= 0 ? [[a, 1]] : t >= 1 ? [[b, 1]] : [[a, 1 - t], [b, t]];
@@ -165,9 +194,9 @@ function helmet(b, side, K, lo) {
   // dome that turns into a skirt: rim height and flare depend on the angle around the head
   for (let j = 0; j <= rows; j++) for (let i = 0; i < seg; i++) {
     const a = i / seg * Math.PI * 2, x = Math.sin(a), z = -Math.cos(a), t = j / rows, front = Math.max(0, -z), back = Math.max(0, z), sideK = Math.abs(x);
-    const rim = ger ? 1.683 - 0.052 * sm(0.55, 0.0, front) * 1 - 0.022 * back : 1.690 - 0.030 * sm(0.75, 0, front) - 0.012 * back;
-    const flare = ger ? 0.013 + 0.018 * front ** 3 + 0.030 * back ** 2 + 0.006 * sideK : 0.010 + 0.030 * front ** 4 + 0.010 * back ** 2 + 0.010 * sideK;
-    const top = 1.806 + (ger ? 0 : 0.006), shoulder = 1.70, dome = Math.min(1, t / 0.68), th = dome * Math.PI / 2;
+    const rim = K.brim ? 1.712 : ger ? 1.683 - 0.052 * sm(0.55, 0.0, front) * 1 - 0.022 * back : 1.690 - 0.030 * sm(0.75, 0, front) - 0.012 * back;
+    const flare = K.brim ? 0.034 + 0.008 * front ** 2 : ger ? 0.013 + 0.018 * front ** 3 + 0.030 * back ** 2 + 0.006 * sideK : 0.010 + 0.030 * front ** 4 + 0.010 * back ** 2 + 0.010 * sideK;
+    const top = 1.806 + (ger ? 0 : 0.006), shoulder = K.brim ? 1.722 : 1.70, dome = Math.min(1, t / 0.68), th = dome * Math.PI / 2;
     let r = Math.sin(th) ** (ger ? 0.90 : 0.96), y = shoulder + (top - shoulder) * Math.cos(th) ** (ger ? 0.94 : 1); const fl = Math.max(0, (t - 0.66) / 0.34);
     if (t > 0.68) y = shoulder + (rim - shoulder) * fl;
     P(x * (0.101 * r + flare * fl ** (ger ? 1.7 : 1.4)), y, z * (0.122 * r + flare * fl ** (ger ? 1.7 : 1.4)) + 0.002);
@@ -192,11 +221,29 @@ function helmet(b, side, K, lo) {
   }
 }
 
+// The end of the left sleeve, turned in and running a little way back up the wrist: cloth has a thickness and an inside.
+let cuffs = null;
+function cuff() {
+  if (cuffs) return cuffs; const S = part('sleeve'), wr = V3(J.wr), ax = V3(J.el).sub(wr).normalize(), v = new THREE.Vector3(), rim = new Map();
+  let low = 1; const along = i => v.fromArray(S.p, i * 3).sub(wr).dot(ax); for (let i = 0; i < S.count; i++) low = Math.min(low, along(i));
+  const x = new THREE.Vector3(0, 0, 1).cross(ax).normalize(), y = new THREE.Vector3().crossVectors(ax, x), mid = new THREE.Vector3(); let n = 0;
+  for (let i = 0; i < S.count; i++) if (along(i) < low + 0.0015) { const q = v.fromArray(S.p, i * 3).clone(); rim.set(q.toArray().map(c => c.toFixed(4)).join(), q); } for (const q of rim.values()) { mid.add(q); n++; } mid.divideScalar(n);
+  const ring = [...rim.values()].map(q => q.sub(mid)).sort((a, b) => Math.atan2(a.dot(y), a.dot(x)) - Math.atan2(b.dot(y), b.dot(x))), k = { p: [], n: [], u: [], j: [], w: [], i: [] };
+  const rows = [[0, 0, 0.7, -0.7], [0.0016, -0.0018, 0, -1], [0.0040, 0.0005, -0.8, -0.6], [0.0080, 0.014, -0.9, -0.4], [0.0200, 0.034, -0.7, -0.7]]; // closing on the wrist; inwards, up the arm, and which way it faces: out, up
+  for (const [inn, up, out, a] of rows) for (const q of ring) { const r = q.length(), d = q.clone().divideScalar(r); k.p.push(...mid.clone().addScaledVector(d, r - inn).addScaledVector(ax, up).toArray()); k.n.push(...d.multiplyScalar(out).addScaledVector(ax, a).normalize().toArray()); k.u.push(0, 0); k.j.push(6, 0, 0, 0); k.w.push(1, 0, 0, 0); }
+  for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < n; c++) { const d = (c + 1) % n, A = r * n + c, B = r * n + d, C = A + n, D = B + n; k.i.push(A, C, B, B, C, D); }
+  k.count = k.p.length / 3; return (cuffs = k);
+}
 export function arm(b, s, K, skin, lo, side, bare) {
   const o = { flip: s > 0, bones: s > 0 ? toRight : undefined, plain: false }, chest = 2;
-  b.raw(part(lo ? 'sleeve_lo' : 'sleeve'), K.tunic, o);
+  const from = b.pos.length / 3; b.raw(part(lo ? 'sleeve_lo' : 'sleeve'), K.tunic, o);
+  if (K.band && s < 0) { // the armband of the Home Army, white over red, on the left upper arm
+    const el = V3(J.el), axis = V3(J.sh).sub(el), l = axis.lengthSq(), p = new THREE.Vector3();
+    for (let i = from; i < b.pos.length / 3; i++) { const t = p.fromArray(b.pos, i * 3).sub(el).dot(axis) / l, c = t > 0.5 && t < 0.7 ? [0.62, 0.6, 0.56] : t > 0.3 && t <= 0.5 ? [0.5, 0.03, 0.04] : null; if (c) for (let k = 0; k < 3; k++) b.col[i * 3 + k] = c[k]; }
+  }
+  if (!lo) b.raw(cuff(), { ...K.tunic, c: K.tunic.c.clone().multiplyScalar(0.8) }, { ...o, plain: true });
   if (bare) b.raw(handPart(true), mat(0xffffff, 0.6, 0, KIND.skin), o); // painted
-  else b.raw(lo ? part('hand_lo') : handPart(), { ...skin, c: side === 'civilian' ? skin.c.clone().multiply(new THREE.Color(0.60, 0.50, 0.46)) : skin.c.clone().multiplyScalar(0.72) }, { ...o, plain: true });
+  else b.raw(lo ? part('hand_lo') : handPart(), { ...skin, c: side === 'civilian' ? skin.c.clone().multiply(new THREE.Color(0.60, 0.50, 0.46)) : skin.c.clone().multiplyScalar(0.72) }, lo ? { ...o, plain: true } : { ...o, u: x => x + 2 }); // + 2: the picture of the hand, not of a face
   if (lo || bare || side === 'civilian') return;
   // shoulder strap
   ribbon(b, [[s * 1.62, 1.452], [s * 1.60, 1.470], [s * 1.57, 1.485], [s * 1.55, 1.492]], 0.044, 0.003, side === 'germany' ? K.collar : K.tunic, 0.007, 8, () => [[chest, 1]]);
@@ -491,17 +538,18 @@ export function soil(b, d) { for (let i = 0; i < b.surf.length; i += 4) if ([C, 
 const DIRT = [0.45, 0.8, 0.6, 0.35, 1, 0.7];
 const cache = {};
 export function soldierGeometry(side, v, lo) {
-  const key = side + v + (lo ? 'lo' : 'hi'); if (cache[key]) return cache[key];
+  const key = lookOf(side) + v + (lo ? 'lo' : 'hi'); if (cache[key]) return cache[key];
   const done = (g) => { g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.2, -1.5), new THREE.Vector3(1, 2, 1.5)); return (cache[key] = g); };
   if (side === 'civilian') return done(civilianGeometry(v, lo));
-  const K = KIT[side], b = new Builder(), vox = lo ? 0.03 : 0.013;
-  const shade = [1, 0.88, 1.08, 0.95, 0.82, 1.02][v % MEN], K2 = { ...K, tunic: { ...K.tunic, c: K.tunic.c.clone().multiplyScalar(shade) }, trousers: { ...K.trousers, c: K.trousers.c.clone().multiplyScalar([1, 1.1, 0.92, 1.05, 0.88, 0.97][v % MEN]) } };
+  const K = KIT[lookOf(side)], b = new Builder(), vox = lo ? 0.03 : 0.013, own = (list, m) => (list ? mat(list[v % list.length]).c : m.c.clone()), capped = K.caps ? K.caps.includes(v) : CAPS(v);
+  const shade = [1, 0.88, 1.08, 0.95, 0.82, 1.02][v % MEN], K2 = { ...K, tunic: { ...K.tunic, c: own(K.coats, K.tunic).multiplyScalar(shade) }, trousers: { ...K.trousers, c: own(K.legs, K.trousers).multiplyScalar([1, 1.1, 0.92, 1.05, 0.88, 0.97][v % MEN]) } };
   if (side === 'poland') K2.collar = K2.tunic;
-  torso(b, side, K2, v, lo); head(b, headOf(side, v), lo, CAPS(v) ? capRoom : helmetRoom); (CAPS(v) ? cap : helmet)(b, side, K2, lo); if (v === 2) foliage(b, side, lo); if (v === 5) leader(b, K2, lo); for (const s of [-1, 1]) leg(b, s, K2, side, lo);
+  torso(b, side, K2, v, lo); head(b, headOf(side, v), lo, capped ? capRoom : helmetRoom); (capped ? cap : helmet)(b, side, K2, lo); if (v === 2) foliage(b, side, lo); if (v === 5) leader(b, K2, lo); for (const s of [-1, 1]) leg(b, s, K2, side, lo);
   b.bake(vox, 0.9); softShade(b, lo);
   const skin = { ...skinFor(0), c: handTone([4, 5, 8].includes(headOf(side, v)) ? 0 : headOf(side, v), 1.75) };
   for (const s of [-1, 1]) { arm(b, s, K2, skin, lo, side); b.bake(vox, 0.7); }
-  return done(soil(b, DIRT[v % MEN]).build());
+  soil(b, DIRT[v % MEN]); if ([4, 5, 8].includes(headOf(side, v))) for (let i = b.face[0]; i < b.face[1]; i++) b.surf[i * 4 + 1] *= 0.25; // their photographs carry the soot already
+  return done(b.build());
 }
 // Several index lists, each over its own geometry, as one geometry that keeps only the corners in use.
 // parts: [geometry, [start, count], bone]. bone: for parts without weights, the bone that carries them.
@@ -523,15 +571,15 @@ export const GUN_BONE = BONES.length;
 const lightRanges = g => g.userData.ranges ||= coarser(g, 0.034), ready = {};
 // Up close: the full body to look at, and behind it the light and the coarse one for its shadow.
 export function nearBody(side, v) {
-  const key = side + v; if (ready[key]) return ready[key];
+  const key = lookOf(side) + v; if (ready[key]) return ready[key];
   const hi = soldierGeometry(side, v, false), lo = soldierGeometry(side, v, true), [light, coarse] = lightRanges(lo), { geometry, ranges } = joined([[hi, [0, hi.index.count]], [lo, light], [lo, coarse]], hi);
   geometry.setDrawRange(...ranges[0]); return (ready[key] = { geometry, look: ranges[0], shadow: ranges[1], shadowFar: ranges[2] });
 }
 // Further off: the light body and the gun in one, drawn at once, and a coarser pair for the shadow. gun: from weaponData, or null.
 export function farBody(side, v, gun) {
-  const key = side + v + (gun ? gun.id : ''); if (ready[key + 'far']) return ready[key + 'far'];
+  const key = lookOf(side) + v + (gun ? gun.id : ''); if (ready[key + 'far']) return ready[key + 'far'];
   const lo = soldierGeometry(side, v, true), [light, coarse] = lightRanges(lo), { geometry, ranges: r } = joined(gun ? [[lo, light], [gun.merged, gun.ranges[1], GUN_BONE], [lo, coarse], [gun.merged, gun.ranges[2], GUN_BONE]] : [[lo, light], [lo, coarse]], lo), h = r.length / 2, both = i => [r[i][0], r.slice(i, i + h).reduce((n, q) => n + q[1], 0)];
   geometry.setDrawRange(...both(0)); return (ready[key + 'far'] = { geometry, look: both(0), shadow: both(h) });
 }
 export const skinFor = v => mat([0xd2ae98, 0xc49c84, 0xd6b29c][v % 3], 0.62, 0, KIND.skin);
-export const kitFor = side => KIT[side];
+export const kitFor = side => KIT[lookOf(side)];

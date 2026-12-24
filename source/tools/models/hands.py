@@ -102,9 +102,9 @@ for k in range(5):
         u = norm(F[k][i + 1] - F[k][i]); 
         if i: u = norm(u + norm(F[k][i] - F[k][i - 1]))
         q = pos - F[k][i]; t = q @ u + .0010 * mid + .0004 * noise(5, 20 + k); x = q @ np.cross(u, top); bk = sm(.05, .5, nor @ top) * m; pm = sm(.0, .45, -(nor @ top)) * m
-        near_ = line(t, .008 if i else .012); red += near_ * bk * (.9 if i else .7)
+        near_ = line(t, .008 if i else .012); red += near_ * bk * (.9 if i else .7) * (.5 if k == 0 and i == 1 else 1)
         if i:
-            for off, g_ in ((-.0046, .4), (-.0028, .7), (-.0011, 1), (.0007, .9), (.0025, .65), (.0044, .35)): crease += line(t - off - .10 * abs(x) * np.sign(off), .00038) * bk * g_ * np.clip(.75 + .35 * noise(7, 40 + k), .2, 1.2)
+            for off, g_ in ((-.0046, .4), (-.0028, .7), (-.0011, 1), (.0007, .9), (.0025, .65), (.0044, .35)): crease += line(t - off - .10 * abs(x) * np.sign(off), .00038) * bk * g_ * (.3 if k == 0 and i == 1 else .8) * np.clip(.75 + .35 * noise(7, 40 + k), .2, 1.2)
         for off, g_ in ((-.0009, .9), (.0012, .7)) if i else ((.012, .8),): crease += line(t - off, .0006) * pm * g_ * (.55 if i else .3)
     # nail, in the finger's own directions
     q = pos - tip; al = q @ dist; ac = q @ across; e = (np.abs((al - (-.0052 if k else -.0062)) / (r * .80)) ** 2.8 + np.abs(ac / (r * .72)) ** 2.8) ** (1 / 2.8)

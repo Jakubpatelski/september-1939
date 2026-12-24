@@ -75,8 +75,8 @@ export function createViewModel(ctx, makeModel) {
   let armsFor = null;
   function dress(side) {
     if (ctx.models?.handArm) { // the models part has real arms
-      if (armsFor !== side) for (const [a, s] of [[armR, 1], [armL, -1]]) { a.clear(); a.position.set(0, 0, 0); a.quaternion.identity(); a.add(overlay(ctx.models.handArm(side, s))); }
-      armsFor = side; return;
+      const wears = side + (ctx.map?.look?.[side] || ''); if (armsFor !== wears) for (const [a, s] of [[armR, 1], [armL, -1]]) { a.clear(); a.position.set(0, 0, 0); a.quaternion.identity(); a.add(overlay(ctx.models.handArm(side, s))); }
+      armsFor = wears; return;
     }
     const [main, dark] = side === 'poland' ? [0x7a7250, 0x5c5639] : [0x586052, 0x3e4a40];
     for (const m of clothMats) { if (m.color.r > 0.4) continue; if (m.userData.dark === undefined) m.userData.dark = m.color.g < 0.1; m.color.set(m.userData.dark ? dark : main); }

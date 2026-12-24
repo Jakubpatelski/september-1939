@@ -17,13 +17,13 @@ function stack(THREE, image, suffix, srgb) {
   return t;
 }
 
-/** masks: [cover (dirt, field, burnt, sand or paving), extra (forest floor, distance from the middle of the lane / 4 m)]. wet: 0 to 1. mud: the sand of this map is the muddy bed of a stream. */
-export function groundMaterial(THREE, { texture, image }, [mask, extra], half, { city = false, wet = 0, mud = false } = {}) {
+/** masks: [cover (dirt, field, burnt, sand or paving), extra (forest floor, distance from the middle of the lane / 4 m)]. wet: 0 to 1. mud: the sand of this map is the muddy bed of a stream. stony: it is broken white rock. */
+export function groundMaterial(THREE, { texture, image }, [mask, extra], half, { city = false, wet = 0, mud = false, stony = false } = {}) {
   const used = (t, channel) => { const d = t.image.data; for (let i = channel; i < d.length; i += 4) if (d[i] > 20) return true; return false; };
   if (city) return cityMaterial(THREE, texture, mask, half, wet);
   const sand = used(mask, 3), needles = used(extra, 0), fields = used(mask, 1); // skip the pictures this map has no use for
   layers ||= { colour: stack(THREE, image, '', true), bumps: stack(THREE, image, 'N', false) };
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('grass'), normalMap: texture('grassN', { srgb: false }) }); // the two pictures only switch on three's own code
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, map: texture(stony ? 'rubble' : 'grass'), normalMap: texture(stony ? 'rubbleN' : 'grassN', { srgb: false }) }); // the two pictures only switch on three's own code, except on stony ground, which shows them
   m.onBeforeCompile = (s) => {
     roughLight(s, 'material.roughness < .9'); // puddles and polished stones mirror the sky
     Object.assign(s.uniforms, { tMask: { value: mask }, tExtra: { value: extra }, tColour: { value: layers.colour }, tBumps: { value: layers.bumps }, uWet: { value: wet } });
@@ -54,7 +54,7 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         }
         float slow = textureLod(tColour, vec3(wp / 41., 3.), 3.).g / .29, slow2 = textureLod(tColour, vec3(wp / 23. + .4, 2.), 3.).g / .12;
         vec3 gr = gPic2(0.) * mix(vec3(1.25, 1.02, .72), vec3(.82, .98, .9), clamp(slow2 * .8 - .3, 0., 1.));
-        vec3 ro = gPic2(1.), so = gPic(2.), fi = gPic(3.), bu = gPic(4.), sa = ${sand ? (mud ? 'gPic2(2.) * vec3(1.25, 1.12, .8)' : 'gPic2(5.) * vec3(.86, .78, .66)') : 'vec3(.4)'}, ne = ${needles ? 'gPic2(6.)' : 'vec3(.1)'};
+        vec3 ro = gPic2(1.), so = gPic(2.), fi = gPic(3.), bu = gPic(4.), sa = ${sand ? (stony ? `vec3(gLum(mix(texture2D(map, gA * .8).rgb, texture2D(map, gB * 1.1).rgb, .4)) / .18) * mix(vec3(.30, .285, .25), vec3(.42, .405, .365), clamp(slow2 - .4, 0., 1.))` : mud ? 'gPic2(2.) * vec3(1.25, 1.12, .8)' : 'gPic2(5.) * vec3(.86, .78, .66)') : 'vec3(.4)'}, ne = ${needles ? 'gPic2(6.)' : 'vec3(.1)'};
         // Lanes: two ruts pressed into the earth, with grass left between them.
         float d = e.g * 4., wobble = (slow2 - 1.) * .25, lane = smoothstep(.35, .7, w.r) * smoothstep(3.8, 2.8, d), rut = gRut(d + wobble) * lane;
         vec2 stepTo = vec2(.4 / ${(2 * half).toFixed(1)}, 0.); gSlope = (vec2(gRut(texture2D(tExtra, mv + stepTo).g * 4. + wobble), gRut(texture2D(tExtra, mv + stepTo.yx).g * 4. + wobble)) * lane - rut) * .16 / .4;
@@ -64,7 +64,7 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         gPlough = smoothstep(.3, .7, e.b); gGreen = smoothstep(.42, .62, e.a + (textureLod(tColour, vec3(TURN * wp / 7., 2.), 5.).g / .12 - 1.) * .55 + (textureLod(tColour, vec3(wp / 3.3, 0.), 5.).g / .1 - 1.) * .35 + (gLum(gr) - .1) * .9);
         float across = wp.x + (slow - 1.) * .25, near1 = 1. - smoothstep(.25, .7, fwidth(across) / .24), near2 = 1. - smoothstep(.3, .9, fwidth(across) / .46), wave1 = across * 6.2832 / .24, wave2 = across * 6.2832 / .46;
         float row = mix(.5 + .5 * sin(wave1) * near1, .5 + .5 * sin(wave2) * near2, gPlough); gRowSlope = mix(cos(wave1) * near1 * .22, cos(wave2) * near2 * .55, gPlough);
-        gBurnt = smoothstep(.15, .75, w.b); gSand = ${sand ? `smoothstep(.3, .7, w.a + (gLum(sa) - ${mud ? '.1' : '.24'}) * .8)` : '0.'}; gNeedles = ${needles ? 'smoothstep(.3, .65, e.r + (gLum(ne) - gLum(gr)) * .8)' : '0.'};
+        gBurnt = smoothstep(.15, .75, w.b); gSand = ${sand ? `smoothstep(.3, .7, w.a + (gLum(sa) - ${stony ? '.34' : mud ? '.1' : '.24'}) * ${stony ? '1.7' : '.8'})` : '0.'}; gNeedles = ${needles ? 'smoothstep(.3, .65, e.r + (gLum(ne) - gLum(gr)) * .8)' : '0.'};
         gRoad = smoothstep(.3, .62, w.r + (gLum(ro) - gLum(gr)) * .9) * (1. - middle);
         gSoil = max(smoothstep(.02, .3, w.b), smoothstep(.62, .95, slow2 * .75 + (gLum(so) - .1) * 1.5) * .55 * (1. - lane));
         fi = mix(so * 1.35, fi * mix(vec3(1.02, .98, .88), vec3(1.2, 1.1, .92), clamp(slow2 - .4, 0., 1.)), smoothstep(-.1, .55, row * .55 + (gLum(fi) - .22) * 2.4));
@@ -74,9 +74,10 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         float track = d + (slow - 1.) * .5, marks = lane * (exp(-pow((track - 1.32) / .05, 2.)) + exp(-pow((track - .42) / .045, 2.)) * .8) * smoothstep(.8, 1.1, slow2) * smoothstep(.12, .03, fwidth(track));
         vec3 earth = mix(ro, so * 1.15, gSoil); earth *= mix(vec3(1.), vec3(.6, .57, .55), clamp(damp1, 0., 1.)); earth = mix(earth, vec3(gLum(earth)) * vec3(1.42, 1.32, 1.14), dry1 * .55); earth *= 1. - marks * .35;
         gPebble = vec4(0.); if (gRoad > .3) {
-          float bed = smoothstep(.3, .8, gRoad) * (1. - gSand * .8); vec4 big = gStone(wp + 5., .62, .2), few = gStone(TURN * wp, .19, .34 + .3 * dry1); gPebble = mix(few, big, big.z) * bed; float shade = min(big.w, 0.) + min(few.w, 0.);
-          earth *= 1. + shade * .45 * bed; earth = mix(earth, mix(vec3(.15, .135, .118), vec3(.27, .245, .21), fract(gPebble.w * 7.)) * (.75 + .5 * clamp(gPebble.w, 0., 1.)) * (.8 + gLum(ro)), gPebble.z * .85);
+          float bed = smoothstep(.3, .8, gRoad) * (1. - gSand * .8); vec4 big = gStone(wp + 5., .36, .1), few = gStone(TURN * wp, .13, .3 + .25 * dry1); gPebble = mix(few, big, big.z) * bed; float shade = min(big.w, 0.) + min(few.w, 0.);
+          earth *= 1. + shade * .45 * bed; earth = mix(earth, mix(vec3(.1, .09, .08), vec3(.17, .152, .13), fract(gPebble.w * 7.)) * (.7 + 1.5 * gLum(ro)) + earth * .25, gPebble.z * .8);
         }
+        ${stony ? 'earth = mix(earth, vec3(gLum(earth)) * vec3(1.5, 1.42, 1.28), .6);' : ''}
         vec3 c = mix(gr, ne, gNeedles); c = mix(c, fi, gField); c = mix(c, earth, gRoad); c = mix(c, sa * mix(.92, 1.1, clamp(slow2 - .5, 0., 1.)), gSand); c = mix(c, bu * vec3(1.5, 1.3, 1.1), gBurnt * .85);
         c *= 1. - .3 * clamp(rut, 0., 1.);
         // Rain water stands in the deepest parts of the ruts and in hollows, in separate puddles with a dark, wet rim.
@@ -92,13 +93,13 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1. - .35 * uWet * gRoad, .09, gPool);')
       .replace('#include <normal_fragment_maps>', `
         #define gBump(layer) texture(tBumps, vec3(gA, layer)).xyz
-        vec3 gn = gBump(0.); ${needles ? 'gn = mix(gn, gBump(6.), gNeedles);' : ''} gn = mix(gn, mix(gBump(3.), gBump(2.), gPlough), gField * (1. - gGreen)); gn = mix(gn, mix(gBump(1.), gBump(2.), gSoil), gRoad); ${sand ? `gn = mix(gn, ${mud ? 'gBump(2.)' : 'mix(vec3(.5, .5, 1.), gBump(5.), .55)'}, gSand);` : ''} gn = mix(gn, gBump(2.), gBurnt);
+        vec3 gn = gBump(0.); ${needles ? 'gn = mix(gn, gBump(6.), gNeedles);' : ''} gn = mix(gn, mix(gBump(3.), gBump(2.), gPlough), gField * (1. - gGreen)); gn = mix(gn, mix(gBump(1.), gBump(2.), gSoil), gRoad); ${sand ? `gn = mix(gn, ${stony ? 'texture2D(normalMap, gA * .8).xyz' : mud ? 'gBump(2.)' : 'mix(vec3(.5, .5, 1.), gBump(5.), .55)'}, gSand);` : ''} gn = mix(gn, gBump(2.), gBurnt);
         gn = normalize((gn * 2. - 1.) * vec3(1.3, 1.3, 1.));
         gn.x += gField * (1. - gRoad) * gRowSlope * (1. - gGreen);
-        gn.xy += vec2(gSlope.x, -gSlope.y) + vec2(gPebble.x, -gPebble.y) * .9; gn = mix(gn, vec3(gn.xy * .035, 1.), gPool);
+        gn.xy += vec2(gSlope.x, -gSlope.y) + vec2(gPebble.x, -gPebble.y) * .5; gn = mix(gn, vec3(gn.xy * .035, 1.), gPool);
         normal = normalize(tbn * normalize(gn));`);
   };
-  m.customProgramCacheKey = () => `gfx-ground-${half}-${sand}-${needles}-${fields}-${mud}`;
+  m.customProgramCacheKey = () => `gfx-ground-${half}-${sand}-${needles}-${fields}-${mud}-${stony}`;
   return m;
 }
 

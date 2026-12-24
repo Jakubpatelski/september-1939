@@ -1,9 +1,9 @@
-// Shown after the last battle is won: what the campaign of 1939 led to.
+// Shown after the last battle of a side is won. Germany's battles end in 1939.
 export const FINALE = {
   poland: {
-    title: 'You have held every battle',
-    text: 'In September 1939 Poland fought Germany and, from 17 September, the Soviet Union too. Warsaw held out until 28 September and the last large battle ended on 6 October. ' +
-      'The Polish state never surrendered. Its soldiers went on fighting in France, Britain, Italy and at home until 1945.',
+    title: 'The story so far',
+    text: 'You have followed the war from the first morning at Mokra to the ruins of Warsaw. In January 1945 the front moved again. Polish soldiers entered an empty, broken city, and went on to the west, ' +
+      'to the sea at Kołobrzeg and to Berlin. The war in Europe ended on 8 May 1945. About six million Polish citizens had been killed, half of them Jews.',
   },
   germany: {
     title: 'You have won every battle',

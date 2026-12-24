@@ -131,10 +131,13 @@ export async function loadGraphics(ctx) {
       if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gBlock = 0.; vec2 gLean = vec2(0.);').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (gBlock > 0.) { vec3 w = normalize(vFace), side = vec3(w.z, 0., -w.x); normal = normalize(normal + (viewMatrix * vec4(side * gLean.x + vec3(0., gLean.y, 0.), 0.)).xyz * .7); }`);
       if (inside && name === 'wood') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8)) * vec3(1.15, 1.1, 1.02) + .01, gRoom);');
+      // Wood out of doors goes grey in sun and rain, and is never black.
+      if (name === 'wood' || name === 'bark') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { float l = dot(diffuseColor.rgb, vec3(.3, .6, .1)), out1 = ${inside && weather ? '1. - gRoom' : '1.'}; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(l) * vec3(1.06, 1., .92), diffuseColor.rgb, .62) * (1. + 1.1 * smoothstep(.13, .01, l)), out1); }`);
       if (wall) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, .8));');
     };
-    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${['stone', 'brick', 'tile'].includes(name) ? name : ''}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
+    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${['stone', 'brick', 'tile', 'wood', 'bark'].includes(name) ? name : ''}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
     return m;
   }
 

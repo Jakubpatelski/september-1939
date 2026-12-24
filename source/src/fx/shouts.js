@@ -142,7 +142,14 @@ export function createShouts(ctx, audio) {
 
   // News for both sides: the player's own men first, the enemy a moment later if they are in earshot.
   const both = (id, first = ctx.side) => { ask(id, first, { rank: NEWS, delay: 0.5, patience: 9 }); ask(id, other(first), { rank: NEWS, delay: 3.5 }); };
+  // The lines were written for a Polish defence. Where Poland attacks, a place that falls has been won back, and the counterattacks are German.
+  const TURNED = { lost: 'retaken', retaken: 'lost' };
   on('mission:phase', ({ kind }) => {
+    if (ctx.attacker === 'poland') {
+      if (kind === 'counterattack') { queue = queue.filter((q) => q.id !== 'retaken'); ask('hold', 'poland', { rank: NEWS, delay: 0.5, patience: 9 }); return ask('wave', 'germany', { rank: NEWS, delay: 3.5 }); }
+      if (kind === 'stopped') return ask('repelled', 'poland', { rank: NEWS, delay: 0.5 });
+      kind = TURNED[kind] || kind;
+    }
     if (kind === 'reserves') ask('reserves', ctx.side, { rank: NEWS, delay: 1 });
     else if (kind === 'stopped') ask('lost', 'germany', { rank: NEWS, delay: 0.5 });
     else if (kind === 'counterattack') { queue = queue.filter((q) => q.id !== 'lost'); both('counterattack'); } // follows 'lost' in the same moment

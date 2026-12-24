@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PIC } from './kit.js';
 
-const W = 2048, H = 1024, S = 512, LAYERS = 5; // layers: wool, leather, wood, steel, canvas
+const W = 2048, H = 1024, S = 512, LAYERS = 6; // layers: wool, leather, wood, steel, canvas, and the skin of the soldiers' hands
 const fill = (n, c) => { const a = new Uint8Array(n * 4); for (let i = 0; i < a.length; i += 4) a.set(c, i); return a; };
 function setup(t, mip = true) { t.generateMipmaps = mip; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; }
 
@@ -37,6 +37,7 @@ export function loadPictures() {
     { const [x, y] = await Promise.all([pixels(PIC.facenx), pixels(PIC.faceny)]), d = new Uint8Array(x.data.length).fill(255); for (let i = 0; i < d.length; i += 4) { d[i] = x.data[i]; d[i + 1] = y.data[i]; } relief.dispose(); relief.image = { data: d, width: x.width, height: x.height }; relief.needsUpdate = true; }
     await showFaces();
     await mix(detail, ['lum', 'dnx', 'dny']);
-    for (const [tex, key] of [[hand, 'hand']]) { const s = await pixels(PIC[key]); tex.dispose(); tex.image = { data: new Uint8Array(s.data.buffer), width: s.width, height: s.height }; tex.needsUpdate = true; }
+    for (const [tex, key] of [[hand, 'hand']]) { const s = await pixels(PIC[key]); tex.dispose(); tex.image = { data: new Uint8Array(s.data.buffer), width: s.width, height: s.height }; tex.needsUpdate = true;
+      const d = detail.image.data, k = s.width / S; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) for (let c = 0; c < 3; c++) { let sum = 0; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) sum += s.data[((y * k + b) * s.width + x * k + a) * 4 + c]; d[((5 * S + y) * S + x) * 4 + c] = sum / (k * k); } detail.needsUpdate = true; }
   })().catch(e => console.warn('models: pictures did not load, using plain surfaces', e));
 }

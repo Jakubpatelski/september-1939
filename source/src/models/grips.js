@@ -35,7 +35,7 @@ GRIPS.kar98k_scope = GRIPS.kar98k; GRIPS.wz29_scope = GRIPS.wz29;
 const axis = FINGER_JOINTS.map(j => j.axis), rad = Math.PI / 180;
 // Hands that hold nothing special. Numbers per finger: how far the knuckle and the middle joint are closed, in degrees from the stored hand.
 const bent = (...f) => f.map(([a, b], k) => [axis[k].x * a, axis[k].y * a, axis[k].z * a, b]);
-export const LOOSE = bent([-6, -4], [-12, -14], [-10, -10], [-8, -8], [-6, -4]), FIST = bent([14, 24], [44, 42], [46, 44], [46, 44], [44, 42]), PINCH = bent([10, 12], [22, 26], [30, 34], [34, 38], [36, 38]);
+export const LOOSE = bent([-6, -4], [-12, -14], [-10, -10], [-8, -8], [-6, -4]), FIST = [[30, 30, 30, 40], ...bent([0, 0], [44, 42], [46, 44], [46, 44], [44, 42]).slice(1)], PINCH = bent([10, 12], [22, 26], [30, 34], [34, 38], [36, 38]);
 const turns = new Map(), v = new THREE.Vector3(), q = new THREE.Quaternion();
 // Quaternions of the ten finger bones; s = 1 mirrors them for the right hand.
 export function fingerTurns(bend, s) {

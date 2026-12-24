@@ -62,3 +62,8 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 - Two faces in one plane flicker. Within one material, keep them at least 5 mm apart or skip one (`skip`). Between materials, index.js ranks them with `polygonOffsetUnits`, so the higher rank is drawn; give a new material a rank there.
 - `B.at(...)` stays in force until the next `B.at` or `B.home()`. Call `B.home()` before placing things in map coordinates, or they float beside the house.
 - `CIVILIANS.spots` must be clear of walls and furniture, also of the tables and stoves inside shops.
+
+## Monte Cassino and the Uprising
+- `layouts/cassino.js` (data, ground), `cassino-dress.js` (rocks, stumps, poppies, `masonry()` for broken walls with windows, the ring of mountains). `layouts/rising.js` reuses `warsaw.js` and swaps the sides, light, posters and wrecks.
+- When Poland attacks, the Polish spawns are at +Z. `LOOK` {poland: 'west' | 'rising'}: uniforms after 1939. `STONY`: the sand of the ground cover is drawn as broken white rock, and there are no woods round the edge. `SCENE.raiseFlag`: flags go up when Poland wins instead of coming down when it loses.
+- A tank from the north needs a `SCENE.tank` road that starts at -Z; it stops in front of the place that is fought over, whichever way it comes.

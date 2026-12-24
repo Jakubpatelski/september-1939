@@ -102,8 +102,8 @@ if __name__ == '__main__':
     if len(sys.argv) > 3: bush(11, leaves('LeafSet024') + leaves('LeafSet001'), (98, 112, 56)).save(OUT); sys.exit()  # any third word: only the bush
 
     lime, birch, poplar, apple = leaves('LeafSet023', 90) + leaves('LeafSet004', 0), leaves('LeafSet014'), leaves('LeafSet024'), leaves('LeafSet022') + leaves('LeafSet003')
-    cells = [pine(1), pine(2), spray(3, lime, 1000, 56, (84, 104, 44), side=.56), spray(4, lime, 950, 56, (90, 106, 46), spread=70, bend=-60, side=.52), spray(5, birch, 900, 38, (112, 122, 52), n=13, spread=48, droop=.6, side=.36, bark=(92, 70, 60, 255)), spray(6, birch, 850, 38, (118, 124, 50), n=12, spread=52, droop=.7, bend=-50, side=.36, bark=(92, 70, 60, 255)),
-             spray(7, poplar, 900, 48, (88, 104, 50), spread=44, side=.5), spray(8, apple, 720, 56, (92, 108, 58), spread=66, side=.52)]
+    cells = [pine(1), pine(2), spray(3, lime, 1900, 40, (86, 96, 50), side=.56), spray(4, lime, 1800, 40, (92, 99, 52), spread=70, bend=-60, side=.52), spray(5, birch, 1200, 32, (110, 114, 58), n=13, spread=48, droop=.6, side=.36, bark=(92, 70, 60, 255)), spray(6, birch, 1150, 32, (115, 116, 56), n=12, spread=52, droop=.7, bend=-50, side=.36, bark=(92, 70, 60, 255)),
+             spray(7, poplar, 1500, 36, (90, 98, 56), spread=44, side=.5), spray(8, apple, 1100, 44, (92, 102, 60), spread=66, side=.52)]
     a = Image.new('RGBA', (2048, 1024))
     for i, im in enumerate(cells): a.paste(im, (i % 4 * 512, i // 4 * 512))
     a.save(OUT)

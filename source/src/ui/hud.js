@@ -39,7 +39,7 @@ export function createHud(ctx, art) {
   // Kept as small as it can be: rounds loaded, rounds left, grenades. The gun's name shows for a moment after a change.
   const ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), bombs = el('b'), bombRow = el('div', 'ui-bombs', svg(GRENADE), bombs);
   const arms = el('div', 'ui-arms', gun, el('div', 'ui-count', ammo, reserve), bombRow);
-  let gunUntil = 0;
+  let gunUntil = 0, hpUntil = 0, ordersUntil = 0; // what need not be seen all the time fades away
   const orders = el('div', 'ui-orders');
   const own = el('span', 'own'), time = el('time'), foe = el('span', 'foe');
   const clockRow = el('div', 'ui-clock', own, time, foe);
@@ -64,7 +64,7 @@ export function createHud(ctx, art) {
     shownGun = ordersKey = ''; base = null; baseTries = 0; rows = []; marks = new Map();
     goals.replaceChildren(); orders.replaceChildren(); feed.replaceChildren();
     froms.forEach((f) => { f.life = 0; f.style.opacity = 0; });
-    got.until = 0; gain.style.opacity = 0; take.hidden = true; subs.replaceChildren();
+    hpUntil = ordersUntil = now() + 6; got.until = 0; gain.style.opacity = 0; take.hidden = true; subs.replaceChildren();
     note.style.opacity = 0; hit.style.opacity = 0; dead.hidden = true; hint.hidden = true;
   }
   reset();
@@ -366,7 +366,7 @@ export function createHud(ctx, art) {
     const cur = ctx.missions?.current, list = cur?.objectives || [];
     const key = list.map((o) => `${o.id}${o.text}${o.done}${o.failed}${o.active}${o.progress > 0}`).join('|');
     if (key !== ordersKey) {
-      ordersKey = key;
+      ordersKey = key; ordersUntil = now() + 9;
       rows = list.map((o) => {
         const fill = el('i'), row = el('div', o.done || o.failed || o.active === false ? 'done' : 'lead', o.text || o.name || '', !o.done && o.progress > 0 ? el('div', 'ui-bar', fill) : null);
         return { row, fill };
@@ -401,6 +401,7 @@ export function createHud(ctx, art) {
     hitLife = Math.max(0, hitLife - dt); hit.style.opacity = Math.min(1, hitLife * 8);
     const hp = p?.vehicle ? p.vehicle.share * 100 : Math.max(0, Math.min(100, p?.health ?? 100)); // inside a tank, the state of the tank
     text(hpText, Math.ceil(hp)); hpFill.style.transform = `scaleX(${hp / 100})`; hpRow.classList.toggle('low', hp <= 35);
+    if (hp < 99.5) hpUntil = t + 2; hpRow.classList.toggle('full', t > hpUntil); orders.classList.toggle('calm', t > ordersUntil);
     hurtFlash = Math.max(0, hurtFlash - dt * 1.3);
     hurt.style.opacity = Math.min(1, Math.max(hurtFlash * 0.8, hp < 45 ? (45 - hp) / 45 : 0)).toFixed(3);
     const yaw = heading();

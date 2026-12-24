@@ -142,7 +142,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
     for (const s of 'NSEW') { // blank party walls
       if (shown.includes(s) || (!b.closed && s === backSide)) continue;
       if (b.cut) continue;
-      B.at(...side(b.r, s)); const L = length(b.r, s); flat('brick', -L / 2, h, L / 2, top, 0, 0x8f8078, 2.4); B.home();
+      B.at(...side(b.r, s)); const L = length(b.r, s); flat('brick', -L / 2, b.closed ? 0 : h, L / 2, top, 0, 0x8f8078, 2.4); B.home();
     }
     if (b.cut) return broken(b, h, backSide);
     if (b.floors > 1) { for (const s of new Set([...shown, ...(b.closed ? '' : backSide)])) facade(b, s, h, { fancy: s !== backSide || b.brick }); if (b.up) flat1(b, h, new Set([...shown, backSide])); B.solid(x0, b.up ? h + FLOOR : h, z0, x1, top, z1, base[3]); }

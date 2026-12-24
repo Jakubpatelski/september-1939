@@ -37,7 +37,7 @@ export function create(ctx) {
       if (s.order?.position) return s.order;
       let best = null;
       for (const o of ctx.map?.objectives ?? []) if (!best || dist2D(o.position, s.position) < dist2D(best.position, s.position)) best = o;
-      return { type: s.side === 'poland' ? 'defend' : 'attack', position: best?.position ?? (s.post ??= s.position.clone()), radius: best?.radius };
+      return { type: s.side === (ctx.attacker || 'germany') ? 'attack' : 'defend', position: best?.position ?? (s.post ??= s.position.clone()), radius: best?.radius };
     },
     /** A personal spot around the ordered position, so men do not pile up on one point. */
     slot(s, order) {
@@ -60,7 +60,7 @@ export function create(ctx) {
     inLane: s => world.inLane(s.position),
     /** At rest the squad looks to different sides. */
     watchYaw: s => lead.yaw + [0.9, -0.9, Math.PI, 0][Math.max(0, squad().indexOf(s)) % 4],
-    frontYaw: side => (side === 'poland' ? Math.PI : 0),
+    frontYaw: side => (side === (ctx.attacker || 'germany') ? 0 : Math.PI),
   };
 
   // The squad walks behind and beside the player, seen in the direction the player walks, never in front of the gun.

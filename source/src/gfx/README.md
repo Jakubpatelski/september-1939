@@ -4,7 +4,7 @@
 
 - `material(name, opts)`, `texture(name)`: scanned surfaces (`pictures.js`, `pictures-city.js`).
 - `ground([cover, extra], half, { city, wet })` (`ground.js`): blends the ground by the map's `cover()`: `[dirt, field, burnt, sand, forestFloor]` (city: the fourth is paving). Lanes from `ROADS` get ruts and, with `wet`, puddles. Its pictures share one texture array because a shader can use only 16 textures.
-- `trees(list, time)` (`trees.js`): kinds pine, birch, lime, apple, poplar. Each is grown from rules in `KINDS`. Within `NEAR` metres trees are drawn in full, further away as pictures taken once at the start.
+- `trees(list, time)` (`trees.js`): kinds pine, birch, lime, apple, poplar. Each is grown from rules in `KINDS`. Within `NEAR` metres trees are drawn in full, further away as pictures taken once at the start; `GRAIN` breaks up the edge of those pictures so that they do not look cut out. `puff` in `KINDS` spreads the twigs, for fuller and less even crowns.
 - Leaf cards: `tools/gfx/leaves.py` draws them from ambientCG LeafSets (CC0; GitHub mirror zuujis-cc0/ambientcg-atlases), `tools/gfx/swap.py` puts one picture into a pictures file. These replace the branch cards of `sprays.py`.
 - Woods around the map (`horizon` in `trees.js`): every battle except a city gets three rows of drawn forest edge, all in one mesh, with the loose trees of `backdrop` in front. `woodland` and `clearing` in `map/index.js` say where they stand: not in the sea, not where `FRINGE` gives no tree, and stepping back from lanes and rails. `FOREST = true` also draws strips of fields up to them (`ground.js`).
 - Fields are cut into strips by `parcel(x, z)` in `map/terrain.js`: stubble, ploughed or green, with grassy balks. The ground mask and the plants both read it.

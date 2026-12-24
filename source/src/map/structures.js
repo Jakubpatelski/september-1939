@@ -245,7 +245,13 @@ export function buildStructures(B, ground, windows, sacks) {
       }
     }),
     haystack(x, z, y) {
-      const prof = [[1.55, 0], [1.75, 0.8], [1.6, 1.6], [1.0, 2.4], [0.1, 3]]; for (let i = 0; i < 4; i++) B.cyl('hay', x, y - 0.1 + prof[i][1], z, prof[i][0], prof[i + 1][0], prof[i + 1][1] - prof[i][1], i ? 0xffffff : 0xc9c2ae, { seg: 14, caps: false, uv: 1.3 });
+      // Settled hay, combed downwards by rain: an uneven dome with loose locks that hang over the foot and stand off the sides
+      const r = (k) => { const v = Math.sin(x * 12.9 + z * 78.2 + k * 37.7) * 4375.5; return v - Math.floor(v); }, n = 22, turn = r(1) * 6, size = 0.92 + r(2) * 0.16;
+      const wave = (a, h) => 1 + 0.05 * Math.sin(a * 2 + turn) + 0.035 * Math.sin(a * 5 + h * 2.1 + turn * 3) + 0.02 * Math.sin(a * 11 + h * 5);
+      const prof = [[1.5, -0.15], [1.66, 0.25], [1.77, 0.7], [1.76, 1.15], [1.62, 1.6], [1.36, 2.02], [1.02, 2.4], [0.62, 2.72], [0.27, 2.94], [0.07, 3.08]], at = (a, h, out = 0) => { let k = 0; while (k < prof.length - 2 && prof[k + 1][1] < h) k++; const [p, q] = [prof[k], prof[k + 1]], t = Math.max(0, Math.min(1, (h - p[1]) / (q[1] - p[1]))), w = (p[0] + (q[0] - p[0]) * t) * wave(a, h) * size + out; return [Math.sin(a) * w, h * size, Math.cos(a) * w]; };
+      B.at(x, y, z); B.surface('hay', prof.map(([, h]) => Array.from({ length: n + 1 }, (_, k) => at((k / n) * 6.28318, h))), 0xcfd0cc, { from: [0, 1, 0], map: (i, k) => [(k / n) * 7, prof[i][1] * 0.62] });
+      for (let k = 0; k < 150; k++) { const low = k < 46, a = (low ? k / 46 : r(k + 200)) * 6.28318 + r(k) * 0.1, h = low ? 0.16 + r(k + 50) * 0.3 : 0.35 + r(k + 90) * 2.35, l = 0.28 + r(k + 130) * 0.4, w = 0.035 + r(k + 170) * 0.05, lean = (r(k + 210) - 0.5) * 0.24, p = at(a - w, h, -0.02), q = at(a + w, h, -0.02), e = at(a + lean, Math.max(-0.1, h - l), 0.05 + r(k + 250) * 0.13), v = r(k + 290) * 3; B.quad('hay', [e, q, p], [[v + 0.06, 0], [v + 0.14, l], [v, l]], [0xdfdccb, 0xbcb39c, 0xa39a80, 0xd0c9b0][k % 4], 0.8, true); }
+      B.home();
       B.cyl('wood', x, y, z, 0.05, 0.04, 3.6, BEAM); B.solid(x - 1.35, y - 0.3, z - 1.35, x + 1.35, y + 2.1, z + 1.35, 'hay', true);
     },
     stook(x, z, y) { // sheaves leaning together, tied in the middle, with loose ears at the top

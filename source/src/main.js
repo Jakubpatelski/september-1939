@@ -138,7 +138,9 @@ function wireFlow(ctx, guard) {
   events.on('game:start', ({ side = 'poland', difficulty = 'normal', battle = 'mokra' }) => {
     ctx.battle = battle;
     if (ctx.map?.use && ctx.map.id !== battle) guard('map', () => ctx.map.use(battle));
+    guard('models', () => ctx.models?.setLook?.(ctx.map?.look));
     guard('light', () => ctx.environment?.setMood(ctx.map?.mood));
+    side = ctx.missions?.prepare?.(battle, side) || side;
     ctx.side = player.side = side;
     ctx.difficulty = difficulty;
     input.clear();

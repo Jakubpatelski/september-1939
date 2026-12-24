@@ -4,6 +4,7 @@ import { FONTS } from './theme.js';
 import * as FIELD from '../map/layouts/mokra.js';
 import * as SPIT from '../map/layouts/westerplatte.js';
 import * as HILL from '../map/layouts/wizna.js';
+import { LAYOUTS } from '../map/layout.js';
 
 function rng(seed) {
   return () => {
@@ -344,6 +345,70 @@ function wizna(c) {
   word('Narew', 1010, 708, 28, river); word('zerwany most', 648, 704, 17, river); word('Wizna', 1004, 820, 28);
 }
 
+// Any other battlefield, drawn from what its layout exports. A layout can add `SHEET = { paper, wood, contour, sea, words: [[text, x, z, size]] }`.
+function anyField(c, L) {
+  const { w, h } = SHEET, look = L.SHEET || {}, n = noise(91), r = rng(91), half = L.HALF || 150, S = 360 / half, X = (x) => 850 + x * S, Y = (z) => 500 + z * S;
+  const paper = look.paper || MAP.paper, sea = look.sea || '#a9c3c7', edge = half - 12;
+  c.fillStyle = paper; c.fillRect(0, 0, w, h);
+  const ground = (x, z) => L.LAND?.height?.(Math.max(-half, Math.min(half, x)), Math.max(-half, Math.min(half, z))) ?? 0;
+  const step = 8, cols = w / step + 1, rows = h / step + 1, height = new Float32Array(cols * rows), bare = new Float32Array(cols * rows); let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const px = x * step, py = y * step, mx = (px - 850) / S, mz = (py - 500) / S, out = Math.min(1, Math.max(0, Math.hypot(Math.max(0, Math.abs(mx) - half * 0.8), Math.max(0, Math.abs(mz) - half * 0.8))) / 70);
+    const v = height[y * cols + x] = (bare[y * cols + x] = ground(mx, mz)) + (n(px / 150, py / 130) - 0.5) * 7 * out; if (out < 0.2) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  }
+  const wet = L.WATER != null && L.WATER > lo ? (x, z) => ground(x, z) < L.WATER : () => false;
+
+  // Woods with a loose edge. Those at the edge of the battlefield run on to the edge of the sheet.
+  const woods = (L.WOODS || []).map(({ r: [a, b, d, e] }) => [a < -edge ? -999 : a, b < -edge ? -999 : b, d > edge ? 999 : d, e > edge ? 999 : e]);
+  const wood = (px, py) => {
+    const x = (px - 850) / S, z = (py - 500) / S, loose = ((n(px / 32, py / 32) - 0.5) * 22 + 2) * (half / 150);
+    return woods.some(([a, b, d, e]) => x > a - loose && x < d + loose && z > b - loose && z < e + loose);
+  };
+  for (const [color, test] of [[look.wood || MAP.forest, wood], [sea, (px, py) => wet((px - 850) / S, (py - 500) / S)]]) {
+    c.fillStyle = color; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (test(x, y)) c.fillRect(x, y, 2.3, 2.3);
+  }
+  c.strokeStyle = 'rgba(31,38,34,.42)'; c.lineWidth = 0.8; c.beginPath();
+  for (let i = 0; i < 5200; i++) { const x = r() * (w - 8), y = r() * (h - 8); if (wood(x, y)) { c.moveTo(x + 2, y); c.arc(x, y, 2, 0, Math.PI); } }
+  c.stroke();
+  if (L.WATER != null && L.WATER > lo) { c.strokeStyle = MAP.ink; c.lineWidth = 1.8; c.stroke(contourPath(bare, cols, rows, L.WATER, step, step)); }
+  c.strokeStyle = look.contour || MAP.contour;
+  const gap = Math.max(0.5, (hi - lo) / 20), low = Math.max(lo, L.WATER ?? -Infinity);
+  for (let k = 0, at = low + gap / 2; k < 40 && at < hi + gap * 3; k++, at += gap) { c.lineWidth = k % 5 === 4 ? 1.5 : 0.7; c.globalAlpha = k % 5 === 4 ? 0.85 : 0.6; c.stroke(contourPath(height, cols, rows, at, step, step)); }
+  c.globalAlpha = 1; c.lineJoin = c.lineCap = 'round';
+
+  const road = (pts) => {
+    const p = pts.map(([x, z]) => [X(x), Y(z)]); c.beginPath(); c.moveTo(...p[0]);
+    for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+    c.lineTo(...p.at(-1));
+  };
+  const lines = [...(L.STREAM?.pts ? [{ ...L.STREAM, water: true }] : []), ...(L.ROADS || []).filter((o) => o.pts?.length > 1)];
+  for (const more of [2, 0]) for (const { w: wide, pts, water } of lines) { road(pts); c.strokeStyle = more ? MAP.ink : water ? MAP.water : MAP.road; c.lineWidth = wide * S * 0.9 + more; c.stroke(); }
+  c.lineCap = 'butt';
+  const box = ([a, b, d, e]) => c.fillRect(X(a), Y(b), (d - a) * S, (e - b) * S);
+  if (L.EMBANKMENT) { const y = Y(L.EMBANKMENT.z); c.strokeStyle = MAP.ink; c.lineWidth = 5; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); c.setLineDash([12, 12]); c.strokeStyle = paper; c.lineWidth = 2.6; c.stroke(); c.setLineDash([]); }
+  c.fillStyle = 'rgba(31,38,34,.38)'; for (const t of L.TRENCHES || []) if (t.r) box(t.r);
+  c.fillStyle = L.CITY ? '#9da292' : MAP.ink; for (const b of L.BUILDINGS || []) if (b.r) { box(b.r); if (L.CITY) { const [x, z, d, e] = b.r; c.strokeStyle = MAP.ink; c.lineWidth = 1.4; c.strokeRect(X(x), Y(z), (d - x) * S, (e - z) * S); } }
+  c.strokeStyle = 'rgba(31,38,34,.28)'; c.lineWidth = 0.7; c.beginPath();
+  for (let x = 100; x < w; x += 200) { c.moveTo(x, 0); c.lineTo(x, h); }
+  for (let y = 100; y < h; y += 200) { c.moveTo(0, y); c.lineTo(w, y); }
+  c.stroke();
+  c.fillStyle = MAP.ink; c.lineJoin = 'round';
+  const word = (t, x, y, size = 17) => { c.font = `500 ${size}px ${FONTS.title}`; c.strokeStyle = paper; c.lineWidth = 4; c.strokeText(t, x, y); c.fillText(t, x, y); };
+  if (look.words) for (const [t, x, z, size] of look.words) word(t, X(x), Y(z), size);
+  else (L.OBJECTIVES || []).forEach((o, i, all) => word(o.name, X(o.x) + 20, Y(o.z) + 6, i === all.length - 1 ? 26 : 19));
+}
+// Pencil marks for it: the defenders hold the first place, two arrows come from +Z and end at the last place.
+function anyMarks(L) {
+  const S = 360 / (L.HALF || 150), O = [...(L.OBJECTIVES || [])].sort((a, b) => b.z - a.z); if (!O.length) return null;
+  const X = (x) => Math.round(850 + x * S), Y = (z) => Math.round(500 + z * S), a = O[0], b = O.at(-1), x = X(a.x), y = Math.min(790, Y(a.z) + 34), bx = X(b.x), by = Y(b.z) + 26, my = Math.round((y + by) / 2);
+  const tip = (px, py, lean) => `M${px - 27 + lean} ${py + 36}L${px} ${py}L${px + 27 + lean} ${py + 36}`;
+  return {
+    line: [`M${x - 210} ${y - 14}C${x - 120} ${y + 4} ${x - 50} ${y + 6} ${x} ${y + 4}S${x + 140} ${y + 4} ${x + 210} ${y - 12}`], teeth: [-180, -108, -36, 36, 108, 180].map((d) => `M${x + d} ${y}l0 24`),
+    push: [-84, 84].map((d) => `M${x + d} 990C${x + d + 14} ${Math.round((990 + y) / 2) + 40} ${x + d - 10} ${y + 90} ${x + d} ${y + 46}`), tips: [-84, 84].map((d) => tip(x + d, y + 40, 0)),
+    taken: [-84, 84].map((d) => `M${x + d} ${y + 46}C${x + d - 10} ${my} ${bx + d * 0.6} ${my} ${bx + Math.sign(d) * 26} ${by}`), takenTips: [-1, 1].map((d) => tip(bx + d * 26, by, d * 8)),
+  };
+}
+
 const DRAW = { mokra, westerplatte, warsaw, wizna };
 
 // Pencil marks per battle: the Polish line, and the German arrows with their tips.
@@ -381,24 +446,24 @@ export function createMapView() {
   let drawn = '';
   function paint(id) {
     const c = canvas.getContext('2d'); c.setTransform(scale, 0, 0, scale, 0, 0); c.setLineDash([]); c.globalAlpha = 1;
-    (DRAW[id] || plain)(c);
+    if (DRAW[id]) DRAW[id](c); else if (LAYOUTS[id]) anyField(c, LAYOUTS[id]); else plain(c);
   }
   function plain(c) { c.fillStyle = MAP.paper; c.fillRect(0, 0, SHEET.w, SHEET.h); }
-  // state: 'plan' before the battle, 'held' when the Polish line stood, 'taken' when it broke.
-  function set(battle, side, state = 'plan') {
+  // state: 'plan' before the battle, 'held' when the defenders' line stood, 'taken' when it broke.
+  function set(battle, side, state = 'plan', attacker = 'germany') {
     if (battle !== drawn) {
       drawn = battle; paint(battle);
       document.fonts?.load(`500 17px ${FONTS.title}`, 'Młyn').then(() => { if (drawn === battle) paint(battle); }, () => {});
     }
-    const m = MARKS[battle];
+    const m = MARKS[battle] || (LAYOUTS[battle] && anyMarks(LAYOUTS[battle]));
     if (!m) { svg.replaceChildren(); return; }
-    const pole = side === 'poland' ? 'own' : 'foe', german = side === 'poland' ? 'foe' : 'own';
+    const line = side === attacker ? 'foe' : 'own', push = side === attacker ? 'own' : 'foe';
     const p = (d, cls, wait) => `<path pathLength="1" class="${cls}" style="animation-delay:${wait.toFixed(2)}s" d="${d}"/>`;
     let out = '';
-    if (state !== 'taken') out += m.line.map((d) => p(d, pole, 0)).join('') + m.teeth.map((d, i) => p(d, `${pole} tip`, 0.12 + i * 0.08)).join('');
-    if (state !== 'held') out += m.push.map((d, i) => p(d, german, 0.35 + i * 0.12)).join('');
-    if (state === 'plan') out += m.tips.map((d, i) => p(d, `${german} tip`, 0.98 + i * 0.12)).join('');
-    if (state === 'taken') out += m.taken.map((d, i) => p(d, german, 0.9 + i * 0.12)).join('') + m.takenTips.map((d, i) => p(d, `${german} tip`, 1.5 + i * 0.12)).join('');
+    if (state !== 'taken') out += m.line.map((d) => p(d, line, 0)).join('') + m.teeth.map((d, i) => p(d, `${line} tip`, 0.12 + i * 0.08)).join('');
+    if (state !== 'held') out += m.push.map((d, i) => p(d, push, 0.35 + i * 0.12)).join('');
+    if (state === 'plan') out += m.tips.map((d, i) => p(d, `${push} tip`, 0.98 + i * 0.12)).join('');
+    if (state === 'taken') out += m.taken.map((d, i) => p(d, push, 0.9 + i * 0.12)).join('') + m.takenTips.map((d, i) => p(d, `${push} tip`, 1.5 + i * 0.12)).join('');
     svg.innerHTML = out;
   }
   return { root, set };

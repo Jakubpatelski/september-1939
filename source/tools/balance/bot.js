@@ -1,5 +1,6 @@
 // Runs in the page. Plays one whole mission with a bot player and returns the result.
 window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) => {
+  const att = () => window.game.attacker || 'germany';
   const g = window.game, T = g.THREE, P = g.player, dt = 1/30;
   let res = null; const ev = []; let deaths = 0, kills = 0, peak = 0, t = 0;
   const own = {n:0};
@@ -20,8 +21,8 @@ window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) 
         const en = g.ai.actors.filter(a => a.alive && a.side !== side && sees(a)).sort((a,b) => a.position.distanceTo(P.position) - b.position.distanceTo(P.position));
         if (!en.includes(target)) { target = en[0] || null; seen = 0; }
       }
-      const all = c.zones.every(z => z.owner === 'germany'); let zi = c.zones.findIndex(z => z.owner === 'poland'); if (all) zi = c.zones.length - 1;
-      if ((c.phase === 'counterattack' && !all) || c.phase === 'retake' || (side === 'poland' && c.phase === 'lull')) zi = Math.max(0, zi - 1);
+      const all = c.zones.every(z => z.owner === att()); let zi = c.zones.findIndex(z => z.owner !== att()); if (all) zi = c.zones.length - 1;
+      if ((c.phase === 'counterattack' && !all) || c.phase === 'retake' || (side !== att() && c.phase === 'lull')) zi = Math.max(0, zi - 1);
       const errand = c.objectives.find(o => o.active && ['supply', 'phone', 'wounded'].includes(o.kind)); // does the small orders too
       const key = errand ? errand.id : zi + c.phase;
       const Z = c.zones[zi];
@@ -56,5 +57,5 @@ window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) 
     if (steps % 30 === 0) peak = Math.max(peak, g.ai.actors.filter(a => a.alive).length);
   }
   const c = g.missions.current;
-  return { battle, side, difficulty, won: res?.won ?? null, reason: res?.reason, t: Math.round(t), kills, deaths, lost: own.n, tickets: c?.tickets, front: c?.zones.filter(z => z.owner === 'germany').length, peak, ev, wall: Math.round((performance.now() - start)/1000) };
+  return { battle, side, difficulty, won: res?.won ?? null, reason: res?.reason, t: Math.round(t), kills, deaths, lost: own.n, tickets: c?.tickets, front: c?.zones.filter(z => z.owner === att()).length, peak, ev, wall: Math.round((performance.now() - start)/1000) };
 };

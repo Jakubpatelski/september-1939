@@ -23,7 +23,7 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
     ammo: 0, reloadLeft: 0, burst: 0, shotIn: 0, reaction: 0, throwLeft: 0,
     // movement
     goal: null, path: null, waypoint: 0, pace: 'run', stuck: 0, stuckCount: 0, lastX: position.x, lastZ: position.z,
-    yaw: opts.yaw ?? (side === 'poland' ? Math.PI : 0), lookYaw: null, scan: Math.random() * 6, step: null,
+    yaw: opts.yaw ?? (side === (ctx.attacker || 'germany') ? 0 : Math.PI), lookYaw: null, scan: Math.random() * 6, step: null,
     stride: 0.94 + Math.random() * 0.12, caution: 1, peeks: 0, fellBack: false,
     deadFor: 0, anim: '', animHold: 0, flinchIn: 0,
   };

@@ -5,7 +5,7 @@ import { GRIPS, LOOSE, FIST, PINCH, makeFingers } from './grips.js';
 import { makeMaterial } from './material.js';
 import { handUniforms, faceDetail } from './pictures.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
-import { nearBody, farBody, facePivots, FINGERS, BONES, PARENT, REST, BIND_INVERSE, FINGER_INVERSE, MEN, soil, arm, skinFor, kitFor } from './soldier.js';
+import { nearBody, farBody, facePivots, FINGERS, BONES, PARENT, REST, BIND_INVERSE, FINGER_INVERSE, MEN, soil, arm, skinFor, kitFor, setLook, lookOf } from './soldier.js';
 import { NF, basePose, aimPose, recoil, boltCycle, reloadPose, solve, strideRate, gaitOf, follow, settle, freeHands, NO_HANDS, ACTS, actPose, F, DIE_TIME } from './anim.js';
 import { createRagdoll } from './ragdoll.js';
 import { Builder } from './geo.js';
@@ -211,7 +211,7 @@ export function create(ctx) {
     const g = new THREE.Object3D(); basePose(cur, 'idle', S); aimPose(cur, 1, S); solve(cur, S, bones, g); bones[0].updateMatrixWorld(true); g.updateMatrix(); const gi = g.matrix.clone().invert();
     const K = kitFor(side);
     for (const [s, name] of [[-1, 'armL'], [1, 'armR']]) {
-      const key = side + name; let src = armCache[key]; if (!src) { const b = new Builder(); arm(b, s, K, skinFor(0), false, side); b.bake(0.008, 0.6); soil(b, 0.5); src = armCache[key] = b.build(); }
+      const key = lookOf(side) + name; let src = armCache[key]; if (!src) { const b = new Builder(); arm(b, s, K, skinFor(0), false, side); b.bake(0.008, 0.6); soil(b, 0.5); src = armCache[key] = b.build(); }
       const geo = src.clone(), P = geo.attributes.position, N = geo.attributes.normal, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, v = new THREE.Vector3(), a = new THREE.Vector3(), nn = new THREE.Vector3(), M = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(gi, b.matrixWorld).multiply(inv[i]));
       for (let i = 0; i < P.count; i++) { a.set(0, 0, 0); nn.set(0, 0, 0); for (let k = 0; k < 4; k++) { const wt = sw.getComponent(i, k); if (!wt) continue; const m = M[si.getComponent(i, k)]; a.addScaledVector(v.fromBufferAttribute(P, i).applyMatrix4(m), wt); nn.addScaledVector(v.fromBufferAttribute(N, i).transformDirection(m), wt); } P.setXYZ(i, a.x, a.y, a.z); nn.normalize(); N.setXYZ(i, nn.x, nn.y, nn.z); }
       geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeBoundingSphere(); geo.computeBoundingBox();
@@ -224,7 +224,7 @@ export function create(ctx) {
   // userData.place(wrist, turn, elbow) puts the hand bone somewhere and lets the forearm run towards the elbow, userData.fingers.pose(a, b, k) bends the fingers (grips.js).
   function handArm(side, s) {
     if (side !== 'germany') side = 'poland';
-    const key = side + 'hand' + s, first = s > 0 ? 9 : 6, inv = BIND_INVERSE;
+    const key = lookOf(side) + 'hand' + s, first = s > 0 ? 9 : 6, inv = BIND_INVERSE;
     if (!armCache[key]) {
       const b = new Builder(), v = a => new THREE.Vector3(...a).multiply(new THREE.Vector3(-s, 1, 1)); arm(b, s, kitFor(side), skinFor(0), false, side, true);
       // straighten the elbow so that the sleeve runs out of the picture
@@ -247,7 +247,7 @@ export function create(ctx) {
   }
 
   return {
-    soldier, civilian, viewmodel, handArm, grips: { GRIPS, LOOSE, FIST, PINCH }, weaponIds: WEAPON_IDS,
+    soldier, civilian, viewmodel, handArm, setLook, grips: { GRIPS, LOOSE, FIST, PINCH }, weaponIds: WEAPON_IDS,
     weapon: id => makeWeapon(id, gun),
     // A gun lying on the ground: one drawing, simpler from a few steps away. It lies flat, so it casts no shadow.
     droppedWeapon(id) {

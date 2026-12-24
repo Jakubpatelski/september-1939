@@ -1,6 +1,6 @@
 # September 1939
 
-A first-person shooter for the browser, set in September 1939. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw.
+A first-person shooter for the browser, set in the Second World War. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw. Two story missions, Monte Cassino and the Warsaw Uprising, are played as Poland.
 
 **Play:** https://jakubpatelski.github.io/september-1939/
 
@@ -12,4 +12,4 @@ A first-person shooter for the browser, set in September 1939. Play as Poland or
 
 Voices: the soldiers' and civilians' voices are computer-generated with ElevenLabs (https://elevenlabs.io), recorded on the free plan, so they may not be used commercially. They include strong swearing in Polish and German.
 
-Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`), surfaces, plants and sky from [Poly Haven](https://polyhaven.com) (CC0), leaves from [ambientCG](https://ambientcg.com) (CC0), heads from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars (MIT licence, see `source/tools/models/ROCKETBOX-LICENSE.txt`), hands from [MakeHuman](http://www.makehumancommunity.org) (CC0), and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).
+Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`), surfaces, plants and sky from [Poly Haven](https://polyhaven.com) (CC0), leaves from [ambientCG](https://ambientcg.com) (CC0), heads from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars (MIT licence, see `source/tools/models/ROCKETBOX-LICENSE.txt`), hands from [MakeHuman](http://www.makehumancommunity.org) (CC0), map data from [Natural Earth](https://www.naturalearthdata.com) (public domain), and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).
