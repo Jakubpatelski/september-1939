@@ -30,17 +30,18 @@ export function buildStructures(B, ground, windows, sacks) {
     const ends = (l, r) => (alongX ? (l ? 'W' : '') + (r ? 'E' : '') : (l ? 'N' : '') + (r ? 'S' : ''));
     const piece = (s, e, y0, y1, l = true, r = true) => { const p = P(s, y0, l0), q = P(e, y1, l1); wallPiece(w, b.color, p[0], p[1], p[2], q[0], q[1], q[2], ends(l, r) + (y0 <= 0 ? 'B' : '') + ' '); };
     const reveal = (at, from, y0, y1) => { const p = P(Math.min(at, from), y0, l0), q = P(Math.max(at, from), y1, l1), keep = ends(at < from, at > from); B.box(w[0], ...p, ...q, b.color, { uv: w[1], turn: w[2], skip: 'NSEWTB'.replace(keep, '') }); };
-    const deco = (mat, hex, s, e, y0, y1, d0, d1, uv = 1.5) => { const p = P(s, y0, Math.min(d0, d1)), q = P(e, y1, Math.max(d0, d1)); B.box(mat, p[0], p[1], p[2], q[0], q[1], q[2], hex, { uv }); };
+    const deco = (mat, hex, s, e, y0, y1, d0, d1, uv = 1.5) => { const p = P(s, y0, Math.min(d0, d1)), q = P(e, y1, Math.max(d0, d1)); B.box(mat, p[0], p[1], p[2], q[0], q[1], q[2], hex, { uv, turn: mat === 'wood' && e - s > y1 - y0 }); };
     let a = a0;
     for (const o of [...openings].sort((p, q) => p.c - q.c)) {
       const s = o.c - o.w / 2, e = o.c + o.w / 2;
       piece(a, s, 0, h, a > a0); piece(s, e, 0, o.y0); piece(s, e, o.y1, h); reveal(s, s - 0.01, o.y0, o.y1); reveal(e, e + 0.01, o.y0, o.y1);
       a = e;
       const face = out > 0 ? line : line - 0, f0 = face - out * 0.12, f1 = face + out * (b.wall === 'log' ? 0.1 : 0.05), leaf = b.wall === 'log' ? 0.12 : 0.06;
-      deco('wood', trim, s - 0.1, s, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1); deco('wood', trim, e, e + 0.1, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1);
-      deco('wood', trim, s, e, o.y1, o.y1 + 0.12, f0, f1);
+      const lap = 0.008; // frames reach a little into the opening: in one plane with the wall they would flicker
+      deco('wood', trim, s - 0.1, s + lap, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1); deco('wood', trim, e - lap, e + 0.1, Math.max(o.y0 - 0.1, 0), o.y1 + 0.12, f0, f1);
+      deco('wood', trim, s + lap, e - lap, o.y1 - lap, o.y1 + 0.12, f0, f1);
       if (o.y0 > 0) {
-        deco('wood', trim, s - 0.12, e + 0.12, o.y0 - 0.1, o.y0, f0, face + out * 0.12);
+        deco('wood', trim, s - 0.12, e + 0.12, o.y0 - 0.1, o.y0 + lap, f0, face + out * 0.12);
         if (o.glass) { // four panes in a wooden cross, some already gone
           const m = (o.y0 + o.y1) * 0.5 + 0.12, g0 = face - out * 0.09, g1 = face - out * 0.045, z = face - out * 0.067;
           deco('wood', trim, o.c - 0.025, o.c + 0.025, o.y0, o.y1, g0, g1); deco('wood', trim, s, e, m - 0.02, m + 0.02, g0, g1);
@@ -184,15 +185,17 @@ export function buildStructures(B, ground, windows, sacks) {
     for (let i = 0; i < 4; i++) for (const x of [cx - 2.8, cx + 2.8]) { const z = r0 + 2.5 + i * 2.6; if (x < cx && i === 1) continue; B.box('wood', x - 1.3, 0.42, z - 0.2, x + 1.3, 0.5, z + 0.2, 0x6b4b31).box('wood', x - 1.3, 0, z - 0.28, x + 1.3, 1, z - 0.2, 0x6b4b31); B.solid(x - 1.3, 0, z - 0.28, x + 1.3, 1, z + 0.2, 'wood', true); }
   }
 
+  const crumbs = rng(77);
   function ruin(b, w) { // burnt-out house: broken wall tops, no roof, charred beams
     const [x0, z0, x1, z1] = b.r;
     for (const side of 'SNEW') {
       const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + 1, a1 = ax ? x1 : z1 - 1, line = { S: z1, N: z0, E: x1, W: x0 }[side], l0 = side === 'S' || side === 'E' ? line - T : line;
-      let last = 2.4;
+      let last = 2.4, before = 0;
       for (let a = a0; a < a1; a++) {
         if (b.doors.some((d) => d[0] === side && Math.abs(d[1] - a - 0.5) < 1)) continue;
         const corner = a === a0 || a === a1 - 1; last = corner && ax ? 2.9 : Math.max(0.9, Math.min(3, last + (R() - 0.55) * 1.7));
-        const n = 2; for (let i = 0; i < n; i++) { const y = last + (R() - 0.5) * 0.25, s = a + i / n, e = s + 1 / n; ax ? B.box(w[0], s, 0, l0, e, y, l0 + T, b.color, { uv: 2, shade: 0.55 }) : B.box(w[0], l0, 0, s, l0 + T, y, e, b.color, { uv: 2, shade: 0.55 }); }
+        R(); R(); const from = before || last; before = last; // the top falls and rises brick by brick
+        for (let i = 0; i < 5; i++) { const y = Math.round((from + (last - from) * (i + 0.5) / 5 + (crumbs() - 0.5) * 0.34) / 0.075) * 0.075, s = a + i / 5, e = s + 0.2, g = 0.03 + crumbs() * 0.05; for (const [y0, y1, d] of [[0, y - 0.15, 0], [y - 0.15, y, g]]) ax ? B.box(w[0], s, y0, l0 + d, e, y1, l0 + T - d, b.color, { uv: 2, shade: y0 ? 1 : 0.55, skip: y0 ? 'B' : 'TB' }) : B.box(w[0], l0 + d, y0, s, l0 + T - d, y1, e, b.color, { uv: 2, shade: y0 ? 1 : 0.55, skip: y0 ? 'B' : 'TB' }); }
         ax ? B.solid(a, 0, l0, a + 1, last, l0 + T, 'brick', last < 1.5) : B.solid(l0, 0, a, l0 + T, last, a + 1, 'brick', last < 1.5);
       }
     }
@@ -216,7 +219,8 @@ export function buildStructures(B, ground, windows, sacks) {
       }
     });
     if (type === 'sandbag') for (let l = 0; l < 6; l++) for (let a = (l % 2) * 0.27 + 0.05; a < len - 0.2; a += 0.54) for (const s of l < 5 ? [-0.17, 0.17] : [0]) {
-      const x = alongX ? x0 + a + 0.25 : x0 + s, z = alongX ? z0 + s : z0 + a + 0.25; sacks.push([x, ground(alongX ? x : x0, alongX ? z0 : z) + 0.07 + l * 0.165, z, (alongX ? 0 : 1.5708) + (R() - 0.5) * 0.25, 0.9 + R() * 0.2, l]);
+      const x = alongX ? x0 + a + 0.25 : x0 + s, z = alongX ? z0 + s : z0 + a + 0.25, turn = (R() - 0.5) * 0.25, size = 0.9 + R() * 0.2, inset = l * 0.09 - 0.04;
+      if (a >= inset && a + 0.5 <= len - inset + 0.04) sacks.push([x, ground(alongX ? x : x0, alongX ? z0 : z) + 0.07 + l * 0.165, z, (alongX ? 0 : 1.5708) + turn, size, l]); // the ends of the wall lean inwards, nothing hangs in the air
     }
   }
 
@@ -230,7 +234,8 @@ export function buildStructures(B, ground, windows, sacks) {
     wagon(x, z, y, q) { // farm cart, long axis along z before turning
       B.at(x, y, z, q * 1.5708); B.box('wood', -0.75, 0.75, -1.7, 0.75, 0.85, 1.7, PLANK, { uv: 1.6 });
       for (const s of [-1, 1]) { B.at(x, y, z, q * 1.5708); B.box('wood', s * 0.75 - 0.04, 0.85, -1.7, s * 0.75 + 0.04, 1.4, 1.7, PLANK, { turn: true, uv: 1.3 }); for (const e of [-1.05, 1.05]) wheel(s * 0.92, 0.55, e, 0.55); }
-      B.box('wood', -0.75, 0.85, -1.74, 0.75, 1.4, -1.66, PLANK, { turn: true }); B.box('hay', -0.7, 0.85, -1.6, 0.7, 1.3, 1.2, 0xffffff, { uv: 1.2 }); B.box('wood', -0.05, 0.5, 1.7, 0.05, 0.6, 3.1, BEAM);
+      B.box('wood', -0.75, 0.85, -1.74, 0.75, 1.4, -1.66, PLANK, { turn: true }); B.box('hay', -0.7, 0.85, -1.6, 0.7, 1.3, 1.2, 0xffffff, { uv: 1.2 }); B.box('wood', -0.05, 0.5, 1.05, 0.05, 0.6, 3.1, BEAM);
+      for (const e of [-1.05, 1.05]) B.box('wood', -0.9, 0.49, e - 0.06, 0.9, 0.61, e + 0.06, BEAM).box('wood', -0.6, 0.61, e - 0.08, 0.6, 0.75, e + 0.08, BEAM); // axles and what the bed rests on
       B.home(); const r = turnBox(x, z, q, 0.95, 1.75); B.solid(r[0], y, r[1], r[2], y + 1.4, r[3], 'wood', true);
     },
     crates: (x, z, y) => B.unit('crates', () => {

@@ -25,6 +25,8 @@ export function fbm(x, y, period = 0, oct = 4) {
   for (let i = 0; i < oct; i++) { s += a * noise(x, y, period); n += a; a *= 0.5; x *= 2; y *= 2; period *= 2; }
   return s / n;
 }
+// Metres by which the edge of a field wanders at a place: long bays with a small fringe on them.
+export const ragged = (x, z) => (noise(x / 3.1 + 40, z / 3.1 + 7) - 0.5) * 2.6 + (noise(x * 1.3 + 9, z * 1.3) - 0.5) * 0.9;
 export function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);

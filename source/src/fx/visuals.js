@@ -239,6 +239,7 @@ export async function createVisuals(ctx) {
       soft.update(dt); bits.update(dt); debris.update(dt); boards.update(dt); glow.update(dt);
     },
 
+    tidy() { debris.clear(); boards.clear(); },
     reset() {
       emitters.clear(); tracers.length = 0;
       soft.reset(); bits.clear(); glow.clear(); marks.clear(); debris.clear(); boards.clear();

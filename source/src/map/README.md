@@ -48,7 +48,7 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 - `builder.pane(x0, y0, x1, y1, z, whole)` adds one breakable pane; all panes of a map are drawn at once. Bullets break the panes they cross, grenades all panes near the blast. A new battle puts the glass back. Panes stop nobody: not bullets, soldiers or sight.
 
 ## Depth on the houses (detail.js)
-- `createDetail(B)` adds looks only, never colliders: `wall` (logs, battens, brick cornice, foot, doors, firewood, benches), `corners`, `roof` (rafters, straw lip and ridge, gutters, tiles), `flat` (concrete buildings). structures.js calls it for every building that is not `own` or `ruin`, so new battles get it by themselves. In Warsaw, `shopfront` in warsaw-city.js does the street side.
+- `createDetail(B)` adds looks only, except that firewood and benches are solid: `wall` (logs, battens, brick cornice, foot, doors, firewood, benches), `corners`, `roof` (rafters, straw lip and ridge, gutters, tiles), `flat` (concrete buildings). structures.js calls it for every building that is not `own` or `ruin`, so new battles get it by themselves. In Warsaw, `shopfront` in warsaw-city.js does the street side.
 
 ## Rooms (rooms.js)
 - `Rooms.room(rect, height, openings, kind)` fills a room: `home`, `army` (flat concrete buildings), `store` (tall brick ones) or `school`. Furniture with colliders keeps to free stretches of wall, away from doors, windows and spawn points; the rest is only for the eye. structures.js picks the kind from the building. Warsaw's shops use only `clutter`, `hangings` and `chair`.
@@ -59,3 +59,6 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 - `B.unit(kind, make)` in the builder: everything drawn with the material `splinter` and made solid inside `make` breaks as one thing. Kinds: `crates` (25 rifle hits), `fence` (15); other guns count half; explosions within about 3 m break both. All pieces of a map are one mesh.
 - A broken thing loses its colliders, path blocks and cover points (`point.gone = true`, taken out of `coverPoints`). `reset()` brings all back. At most a third round an objective may go; the rest there only shows damage.
 - Sandbag walls stay as cover; explosions only knock off top bags.
+- Two faces in one plane flicker. Within one material, keep them at least 5 mm apart or skip one (`skip`). Between materials, index.js ranks them with `polygonOffsetUnits`, so the higher rank is drawn; give a new material a rank there.
+- `B.at(...)` stays in force until the next `B.at` or `B.home()`. Call `B.home()` before placing things in map coordinates, or they float beside the house.
+- `CIVILIANS.spots` must be clear of walls and furniture, also of the tables and stoves inside shops.

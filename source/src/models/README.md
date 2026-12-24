@@ -25,20 +25,25 @@ From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use 
 `userData.size` {x,y,z} for colliders, `userData.setDestroyed(bool)`. Wheels and tracks roll by themselves when the vehicle moves.
 
 ## Look
-- `kit.js`: draped uniforms, nine heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads and hands come from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
+- `kit.js`: draped uniforms, sixteen heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads come from Microsoft Rocketbox (MIT), hands from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
 - `pictures.js`: decodes them. Until then, or if decoding fails, surfaces stay plain.
-- `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left), with its own finer, painted hand (`ownR`, `ownL`, made by tools/models/hands.py and pack-hands.mjs). Origin = what the hand holds, forearm along +Z.
+- `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left), with a finer, painted hand. `userData.place(wrist, turn, elbow)` sets it, `userData.fingers.pose(a, b, k)` bends the fingers.
+- Hands: `MESH.own` in kit.js is one left hand, stored half closed, with two joints per finger (made by tools/models/hands.py, thin-hands.mjs and pack-hands.mjs). The player sees all of it, soldiers have some of its corners, far soldiers the stiff hand_lo. Finger bones are 23 to 32 (left) and 33 to 42 (right).
+- `grips.js`: where the hands lie on each gun and how the fingers bend. tools/models/grips.py works that out so that nothing goes into the gun: export the guns' corners, fit, paste the table. A gun whose shape changes near a hand needs a new fit.
 - Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
 - Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.
 - `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. 4 to 7 are the same kinds in other clothes; asked for 0 to 3, every second round of four gets those by itself. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.
 - `flinch(x, z, k)`: a hit from which he recovers, pushing him along (x, z) in the world. Called by ai/soldier.js.
 
 ## Soldiers far away
-- Beyond LOW_DETAIL a soldier is one simple mesh. Its head keeps some of the points of the full one (headLo in kit.js: which points, and the triangles between them), its hand is hand_lo.
+- Beyond LOW_DETAIL a soldier is one simple mesh. Its head is the light one of the same man, its hand is hand_lo.
 
 ## Heads and skin
-- `PEOPLE` in soldier.js: head shape, one of four painted faces (young, unshaven, older with moustache, woman), tint and eyes. 0 to 5 are soldiers, 6 to 8 civilians.
-- All heads share corners, weights and map with head0, so a new one costs about 25 KB. `tools/models/heads.py` shapes them from the MakeHuman base mesh (CC0) and paints the skin, `tools/models/pack-heads.mjs` puts both into kit.js.
+- Sixteen heads from the Microsoft Rocketbox avatars (MIT; the licence text is packed into the html by tools/build.mjs and must stay there). 0 to 11 are soldiers, even ones Poles, odd ones Germans (`headOf(side, variant)`); 12 is an old man with a grey beard, 13 to 15 women. Civilians choose theirs with `who` in `CIVIL`.
+- Each head has its own shape, map and weights in `MESH.people` (kit.js), about 3,000 triangles, and a light one of about 800 that keeps some of its corners. Eyes and the inside of the mouth are part of it.
+- The pictures share one 4 x 4 sheet, 1024 pixels each (`PIC.faces`), with a relief of half that size. On Low the sheet is halved (`faceDetail`). Hair and beards are in the picture; there is no separate hair.
+- `helmetRoom`, `capRoom` and `scarfRoom` press the hair flat under what he wears: change them with the helmet or cap.
+- To rebuild: tools/models/get-people.sh, people.py (who, expression, skin colour), pack-people.mjs.
 - Cloth and skin have no metal, so `surf.y` holds their dirt there (0 clean to 1), set by `soil()`.
 
 ## Falling, feet and shadows
@@ -51,8 +56,6 @@ From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use 
 ## Faces
 
 - `face.js` moves a face: `model.face.shout(seconds)` opens the mouth, `model.face.hurt()` runs by itself on `actor:damaged`. Blinking, looking around and heavy breathing need no call. Only the close version has these bones (`FACE` in soldier.js, after the gun's bone).
-- All nine heads share corners, weights and map; `kit.js` holds only their different shapes. Rebuild with `tools/models/heads.py` and `pack-heads.mjs`.
-- Civilians' hair (`hairOn`) is lifted from the corners of the head itself, so it fits every head.
 
 ## The player's own gun
 

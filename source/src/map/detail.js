@@ -1,4 +1,4 @@
-// The small things that give a house depth: round logs, battens, doors, gutters, rafters, ridges, firewood. Only looks, nothing here stops a bullet.
+// The small things that give a house depth: round logs, battens, doors, gutters, rafters, ridges, firewood. Only looks, except that firewood and benches are solid.
 import { rng } from './util.js';
 
 const T = 0.4, BEAM = 0x5b4632, PLANK = 0x8a7053, ZINC = 0x6f7473, LOG = 0.264, IRONWORK = 0x3a3c3a;
@@ -33,10 +33,15 @@ export function createDetail(B) {
     for (const y of [0.33, h - 0.32]) B.box('metal', 0, y, -0.055, w * 0.6, y + 0.05, 0.055, 0x2e2c2a);
     B.box('metal', w - 0.14, h * 0.48, -0.07, w - 0.05, h * 0.48 + 0.03, 0.07, 0x2e2c2a);
   }
+  // Firewood and benches stop people, or soldiers walk through them.
+  function block(x0, x1, y, z0, z1) {
+    const V = B.THREE.Vector3, p = new V(x0, 0, z0).applyMatrix4(B.m), q = new V(x1, 0, z1).applyMatrix4(B.m); B.solid(p.x, p.y, p.z, q.x, p.y + y, q.z, 'wood');
+  }
   function firewood(x, w) {
+    block(x, x + w, 1.05, 0, 0.42);
     for (let r = 0; r < 7; r++) for (let i = 0; i * 0.17 < w - 0.17; i++) { if (r === 6 && R() < 0.4) continue; const q = 0.075 + R() * 0.015; B.cyl('wood', x + 0.09 + i * 0.17 + (r % 2) * 0.08, 0.08 + r * 0.145, 0.03, q, q, 0.36 + R() * 0.06, [0xb39267, 0xa3835c, 0x8c6f50, 0xc2a273][(R() * 4) | 0], { axis: 'z', seg: 5, uv: 0.7 }); }
   }
-  function bench(x) { B.box('wood', x, 0.42, 0.1, x + 1.3, 0.48, 0.45, PLANK, { turn: true }); for (const e of [0.12, 1.1]) B.box('wood', x + e, 0, 0.14, x + e + 0.08, 0.42, 0.41, BEAM); }
+  function bench(x) { block(x, x + 1.3, 0.48, 0.08, 0.45); B.box('wood', x, 0.42, 0.1, x + 1.3, 0.48, 0.45, PLANK, { turn: true }); for (const e of [0.12, 1.1]) B.box('wood', x + e, 0, 0.14, x + e + 0.08, 0.42, 0.41, BEAM); }
 
   /** One side of a house after its wall has been built. */
   function wall(b, side, a0, a1, line, h, openings) {
@@ -98,9 +103,9 @@ export function createDetail(B) {
     if (!b.chapel) for (const e of [0, 1]) { // a small window or hatch under the ridge
       const l = e ? l1 - over : l0 + over; if (ridgeX) B.at(l, 0, c, e ? 1.5708 : -1.5708); else B.at(c, 0, l, e ? 0 : 3.14159);
       const y = h + 0.45, w = 0.34, H = 0.75, wood = b.barn || b.wall === 'log' || b.roof === 'thatch';
-      if (wood) { const u = span / 2; for (let x = -u + 0.4; x < u - 0.3; x += 0.4) { const yTop = h + (u - Math.abs(x)) * pitch - 0.03, inside = Math.abs(x) < w + 0.12; if (!inside) B.box('wood', x - 0.025, h, 0, x + 0.025, yTop, 0.025, PLANK, { uv: 1.3, skip: 'NBT' }); else if (yTop > y + H + 0.15) B.box('wood', x - 0.025, y + H + 0.1, 0, x + 0.025, yTop, 0.025, PLANK, { skip: 'NBT' }); } B.box('wood', -u, h - 0.06, 0, u, h + 0.1, 0.05, BEAM, { turn: true, uv: 1.4 }); }
-      if (b.barn) { B.box('wood', -w, y, 0, w, y + H, 0.045, BEAM, { uv: 1 }); continue; }
-      B.box('wood', -w - 0.09, y - 0.09, 0, w + 0.09, y + H + 0.09, 0.05, 0xd9d2bf, { uv: 1.2 }); for (const s of [-1, 1]) for (const v of [0, 1]) B.box('metal', s < 0 ? -w : 0.025, y + v * (H / 2 + 0.02), 0.03, s < 0 ? -0.025 : w, y + v * (H / 2 + 0.02) + H / 2 - 0.02, 0.056, 0x15191b, { skip: 'NTBEW' });
+      if (wood) { const u = span / 2; for (let x = -u + 0.4; x < u - 0.3; x += 0.4) { const yTop = h + (u - Math.abs(x)) * pitch - 0.03, inside = Math.abs(x) < w + 0.12; if (!inside) B.box('wood', x - 0.025, h, 0, x + 0.025, yTop, 0.025, PLANK, { uv: 1.3, skip: 'NBT' }); else if (yTop > y + H + 0.15) B.box('wood', x - 0.025, y + H + 0.1, 0, x + 0.025, yTop, 0.025, PLANK, { skip: 'NBT' }); } B.box('wood', -u, h - 0.06, 0, u, h + 0.1, 0.05, BEAM, { turn: true, uv: 1.4, skip: 'N' }); }
+      if (b.barn) { B.box('wood', -w, y, 0, w, y + H, 0.045, BEAM, { uv: 1, skip: 'N' }); continue; }
+      B.box('wood', -w - 0.09, y - 0.09, 0, w + 0.09, y + H + 0.09, 0.05, 0xd9d2bf, { uv: 1.2, skip: 'N' }); for (const s of [-1, 1]) for (const v of [0, 1]) B.box('metal', s < 0 ? -w : 0.025, y + v * (H / 2 + 0.02), 0.03, s < 0 ? -0.025 : w, y + v * (H / 2 + 0.02) + H / 2 - 0.02, 0.056, 0x15191b, { skip: 'NTBEW' });
     }
     B.home();
   }
@@ -124,6 +129,7 @@ export function createDetail(B) {
       const n = Math.max(1, Math.round((u1 - u0) / 14)); for (let i = 0; i <= n; i++) { const x = u0 + 0.3 + ((u1 - u0 - 0.6) * i) / n; if (i && i < n && side === 'N') continue; B.cyl('metal', x, 0.15, 0.13, 0.055, 0.055, top - 0.2, ZINC, { seg: 6, caps: false }); for (let y = 0.8; y < top; y += 1.8) B.box('metal', x - 0.075, y, 0, x + 0.075, y + 0.04, 0.2, 0x55595a); }
     }
     if (upper) { // vents and an aerial on the roof, a ladder up to it
+      B.home();
       for (let i = 0, n = Math.max(1, Math.round((x1 - x0) / 9)); i < n; i++) { const x = x0 + 2 + i * 9, z = (z0 + z1) / 2 + (i % 2 ? 1.5 : -1); B.cyl('metal', x, top + 0.28, z, 0.13, 0.13, 0.7, ZINC, { seg: 7, caps: false }).cyl('metal', x, top + 0.98, z, 0.26, 0.05, 0.16, ZINC, { seg: 7 }); }
       const mx = x0 + 1.5, mz = z0 + 1.5; B.cyl('metal', mx, top + 0.28, mz, 0.05, 0.025, 5, 0x3c3e3d, { seg: 5 }); for (const y of [3.6, 4.6]) B.box('metal', mx - 0.7, top + y, mz - 0.015, mx + 0.7, top + y + 0.03, mz + 0.015, 0x3c3e3d);
       face('N', z0); for (const e of [0, 0.42]) B.box('metal', -x1 + 1.2 + e, 0.6, 0.12, -x1 + 1.24 + e, top + 0.9, 0.16, IRONWORK); for (let y = 0.8; y < top + 0.8; y += 0.32) B.box('metal', -x1 + 1.2, y, 0.125, -x1 + 1.64, y + 0.03, 0.155, IRONWORK);

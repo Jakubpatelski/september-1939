@@ -16,12 +16,15 @@ export function createGlass(ctx, list) {
       float gh(float a) { return fract(sin(a * 91.7 + vState.w * 37.1) * 4375.5); }`)
       .replace('#include <map_fragment>', `
       gEdge = 0.; float px = length(fwidth(vPane * vSize.xy));
-      if (vState.x > .5) { // what is left are pointed splinters in the frame, longer in the corners
-        vec2 at = vPane * vSize.xy, rim = min(vPane, 1. - vPane) * vSize.xy; bool side = rim.x < rim.y;
-        float a = (side ? at.y + 5. * step(.5, vPane.x) : at.x + 9. + 5. * step(.5, vPane.y)) / .11 + gh(1.) * 3., k = floor(a), f = a - k, tip = .3 + .4 * gh(k + 7.);
-        float spike = f < tip ? f / tip : (1. - f) / (1. - tip), corner = smoothstep(.16, .0, max(rim.x, rim.y)) * .08;
-        float far = spike * (.03 + .24 * gh(k) * gh(k + 2.)) + corner - min(rim.x, rim.y); if (far < 0.) discard;
-        gEdge = (1. - smoothstep(0., .007, far)) * clamp(.006 / px, 0., 1.);
+      if (vState.x > .5) { // cracks run from the hit to the frame; between them stand pieces of different length, and some have fallen out
+        const float N = 13.; vec2 at = vPane * vSize.xy, c = clamp(vState.yz, .15, .85) * vSize.xy, d = at - c, rim = min(vPane, 1. - vPane) * vSize.xy;
+        float x = fract(atan(d.y, d.x) / 6.28318 + 1.) * N, k = floor(x); if (x < k + .7 * gh(k)) k -= 1.;
+        float lo = k + .7 * gh(mod(k, N)), hi = k + 1. + .7 * gh(mod(k + 1., N)), n1 = mod(k, N), mid = (lo + hi) * .5 / N * 6.28318, r = length(d);
+        vec2 way = vec2(cos(mid), sin(mid)), to = mix(c, vSize.xy - c, step(0., way)) / max(abs(way), vec2(.001)); float reach = min(to.x, to.y), luck = gh(n1 + 20.);
+        float hole = luck < .3 ? 9. : reach * mix(.5, 1., sqrt(gh(n1 + 40.))), lean = mid + (gh(n1 + 60.) - .5) * 1.1, far = dot(d, vec2(cos(lean), sin(lean))) - hole;
+        float stub = .004 + .012 * gh(floor((at.x + at.y) / .07) + 80.) - min(rim.x, rim.y); far = max(far, stub); if (far < 0.) discard; // crumbs stay in the putty
+        float crack = r * sin(min(min(x - lo, hi - x), 3.) / N * 6.28318);
+        gEdge = max(1. - smoothstep(0., .006, far), (1. - smoothstep(0., .003, crack)) * .8) * clamp(.006 / px, 0., 1.);
       }`)
       // hand-made panes: each sits a little askew and the sheet is wavy, so every window mirrors another piece of the sky
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

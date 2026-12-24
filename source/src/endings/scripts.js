@@ -7,14 +7,15 @@ export function win() {
   return {
     fade: 0.6, seconds: 14.6,
     cast: {
-      a: { at: [-0.5, 0.9], face: [0.6, 1.0], act: 'fist' }, b: { at: [0.55, 1.0], face: [-0.6, 0.9], act: 'cheer' },
+      // a and b stand far enough apart, and turned a little to the camera, that no gun reaches into the other man
+      a: { at: [-0.7, 0.9], face: [0.35, 1.6], act: 'fist' }, b: { at: [0.95, 1.0], face: [0.0, 1.9], act: 'cheer' },
       c: { at: [-1.75, 0.0], face: [-0.4, 6], act: 'cheer' }, d: { at: [1.8, -0.1], face: [0, 6], act: 'lift' },
       e: { at: [-0.75, -1.4], face: [0, 6], act: 'lift' }, f: { at: [0.7, -1.7], face: [0, 6], act: 'fist' },
       g: { at: [-4.2, -2.6], face: [0, 0] }, h: { at: [3.9, -3.2], face: [0, 0] },
     },
     shots: [
       { at: 0, seconds: 5.4, fov: 52, from: [[-2.3, 1.05, 5.0], [-1.0, 1.35, 4.5]], look: [[0, 1.35, 0], [0.1, 1.4, 0]] },
-      { at: 5.4, seconds: 5.4, fov: 38, from: [[1.35, 1.6, 3.6], [0.95, 1.58, 3.5]], look: [[0.02, 1.42, 0.9]] },
+      { at: 5.4, seconds: 5.4, fov: 40, from: [[1.35, 1.6, 3.9], [0.95, 1.58, 3.8]], look: [[0.1, 1.42, 0.9]] },
       { at: 10.8, seconds: 4.2, fov: 54, from: [[0.6, 1.5, 4.6], [1.6, 4.4, 7.6]], look: [[0, 1.4, 0], [0, 1.0, -0.4]] },
     ],
     cues: sort([

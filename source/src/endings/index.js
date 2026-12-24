@@ -36,6 +36,8 @@ export function create(ctx) {
     ctx.player.showViewModel(false);
     s.stage = findStage(ctx);
     const { origin } = s.stage;
+    ctx.fx?.tidy?.(); // no lumps of earth right in front of the camera
+    if (s.script.cast.me) for (const [x, z, r] of [[0, 0.2, 2.6], [1.6, 2.8, 2]]) { toWorld(x, 0, z, eye); ctx.map?.flatten?.(eye.x, eye.z, r); } // tall grass would hide the man on the ground
     s.hidden = [];
     const hide = (a) => { if (a.object3D?.visible) { a.object3D.visible = false; s.hidden.push(a.object3D); } };
     for (const a of ctx.ai?.actors || []) if (a.alive || a.position.distanceTo(origin) < 7) hide(a);

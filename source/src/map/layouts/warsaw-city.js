@@ -50,7 +50,7 @@ export function surfaces(THREE, gfx, std, canvasTexture) {
   }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 1 });
   return {
     glass: new THREE.MeshStandardMaterial({ color: 0x1c2326, roughness: 0.12, metalness: 0.1, envMapIntensity: 1.5, vertexColors: true }),
-    facade: std(gfx ? 'facade' : 'plaster'), front: std(gfx ? 'facade' : 'plaster', gfx ? { joints: true } : {}), granite: std(gfx ? 'granite' : 'stone'), slabs: std(gfx ? 'slabs' : 'stone'), rubble: std(gfx ? 'rubble' : 'dirt'), cobble: std(gfx ? 'cobble' : 'stone'), boards: signs, posters, soot, mural,
+    facade: std(gfx ? 'facade' : 'plaster'), front: std(gfx ? 'facade' : 'plaster', gfx ? { joints: true } : {}), enamel: std('paint', { roughness: 0.42, envMapIntensity: 1.3 }), granite: std(gfx ? 'granite' : 'stone'), slabs: std(gfx ? 'slabs' : 'stone'), rubble: std(gfx ? 'rubble' : 'dirt'), cobble: std(gfx ? 'cobble' : 'stone'), boards: signs, posters, soot, mural,
   };
 }
 
@@ -100,7 +100,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
         } else { const up = Math.min(2.4, y0 + top * FLOOR - 0.5 - head), v = (up + 0.5) / 2.9; pictureQuad('soot', a - 0.75, head - 0.5, e + 0.75, head + up, 0.025, [[0, 0], [1, 0], [1, v], [0, v]]); }
         B.box('granite', a - 0.12, sill - 0.09, -0.02, e + 0.12, sill, 0.13, trim, { uv: 2, skip: 'NB' });
         if (fancy && !b.brick && !b.plain && !b.far) {
-          for (const [p, q, u, v] of [[a - 0.15, sill, a, head], [e, sill, e + 0.15, head]]) B.box('plaster', p, q, -0.01, u, v, 0.05, trim, { skip: 'NTB' });
+          for (const [p, q, u, v] of [[a - 0.15, sill, a, head], [e, sill, e + 0.15, head]]) B.box('plaster', p, q, 0, u, v, 0.05, trim, { skip: 'NTB' });
           B.box('plaster', a - 0.15, head, -0.01, e + 0.15, head + 0.2, 0.06, trim, { skip: 'N' });
           if (f < 2) B.box('plaster', a - 0.26, head + 0.2, -0.01, e + 0.26, head + 0.31, 0.2, trim, { skip: 'N' });
         }
@@ -112,7 +112,8 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
     if (!bays || !from) for (let f = 0; f < (bays ? 1 : top); f++) if (fancy && f < 2) B.box(b.brick ? 'brick' : 'plaster', -L / 2, y0 + f * FLOOR - 0.12, -0.02, L / 2, y0 + f * FLOOR + 0.12, 0.13, trim, { uv: 3, skip: 'N' });
     if (!bays && !b.far) for (const x of [-L / 2 + 0.14, ...(L > 9 ? [L / 2 - 0.14] : [])]) { B.cyl('metal', x, 0.2, 0.2, 0.065, 0.065, y0 + top * FLOOR - 0.6, 0x5d615f, { seg: 6, caps: false }); for (let y = 1; y < y0 + top * FLOOR - 1; y += 2.4) B.box('metal', x - 0.09, y, 0, x + 0.09, y + 0.05, 0.28, 0x4a4d4c); }
     if (!bays && fancy) { // cornice
-      const y = y0 + top * FLOOR; B.box('plaster', -L / 2 - 0.1, y - 0.5, -0.02, L / 2 + 0.1, y - 0.2, 0.18, trim, { uv: 3, skip: 'N' }).box('granite', -L / 2 - 0.3, y - 0.2, -0.3, L / 2 + 0.3, y + 0.05, 0.5, trim, { uv: 3 });
+      const n1 = ((buildings.indexOf(b) * 4 + 'SENW'.indexOf(s)) % 7) * 0.006, y = y0 + top * FLOOR; // neighbours' cornices overlap at the ends; no two in one plane, or they flicker
+      B.box('plaster', -L / 2 - 0.1 - n1, y - 0.5 - n1, -0.02, L / 2 + 0.1 + n1, y - 0.2, 0.18 + n1, trim, { uv: 3, skip: 'N' }).box('granite', -L / 2 - 0.3 - n1, y - 0.2 - n1, -0.3, L / 2 + 0.3 + n1, y + 0.05 + n1, 0.5 + n1, trim, { uv: 3 });
       if (!b.brick && !b.plain && !b.far) for (let x = -L / 2 + 0.4; x < L / 2; x += 0.8) B.box('plaster', x - 0.09, y - 0.45, 0.1, x + 0.09, y - 0.2, 0.42, trim, { skip: 'NT' });
     }
     B.home();
@@ -179,7 +180,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
       for (let i = 0; i < n; i++) {
         const c = -L / 2 + (i + 0.5) * w, door = i % 3 === 1, a = c - (door ? 0.75 : 1.05), e = c + (door ? 0.75 : 1.05), y = door ? 0 : 0.85, k = b.h ? 2.4 : 2.9;
         B.box('wood', a - 0.12, y, 0, e + 0.12, k + 0.12, 0.08, shade(TRIM, 0.7), { uv: 2, skip: 'N' }); if (door || R() < 0.6) B.box('wood', a, y, 0.02, e, k, 0.1, door ? 0x4a3527 : pick([0x5e5a4d, 0x47544c, 0x6b5442]), { uv: 0.9, skip: 'N' }); else flat('cloth', a, y, e, k, 0.1, 0x0f0d0b);
-        if (!door && !b.h && R() < 0.5) { const t = board(pick(BOARDS.slice(0, 28))); pictureQuad('boards', a - 0.2, k + 0.2, e + 0.2, k + 0.52, 0.12, t); }
+        if (!door && !b.h && R() < 0.5) { const t = board(pick(BOARDS.slice(0, 28))); B.box('wood', a - 0.23, k + 0.17, 0, e + 0.23, k + 0.55, 0.112, 0x3d2f24, { uv: 2, skip: 'N' }); pictureQuad('boards', a - 0.2, k + 0.2, e + 0.2, k + 0.52, 0.12, t); }
       }
     }
     B.home(); B.solid(b.r[0], 0, b.r[1], b.r[2], h, b.r[3], b.brick ? 'brick' : 'plaster');
@@ -229,8 +230,8 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
       wall(look, s !== backSide && (open[s] || (b.faces || '').includes(s)) && !b.brick ? ['front', ...base.slice(1)] : base, s, p0, p1, line, h, list, [0x6d7668, 0x74604c, 0x6a747c, 0x7d5247][Math.abs(Math.round(b.r[0] * 3 + b.r[1])) & 3]);
     }
     for (const s of [b.front, ...(b.faces || '')]) shopfront(b, s, h, open[s] || [], s === b.front);
-    const floorBox = (mat, hex, y, y2, o) => B.box(mat, x0 + T, y, z0 + T, x1 - T, y2, z1 - T, hex, { uv: 2.2, ...o });
-    floorBox('wood', 0x8a7258, -0.05, 0.1, { uv: 1.6, skip: 'BNSEW' }); B.solid(x0 + T, -0.5, z0 + T, x1 - T, 0.1, z1 - T, 'wood');
+    const floorBox = (mat, hex, y, y2, o) => B.box(mat, x0 + 0.28, y, z0 + 0.28, x1 - 0.28, y2, z1 - 0.28, hex, { uv: 2.2, ...o }); // reaches under the doorsills
+    floorBox('wood', 0x8a7258, -0.05, 0.1, { uv: 1.6, skip: 'B' }); B.solid(x0 + T, -0.5, z0 + T, x1 - T, 0.1, z1 - T, 'wood');
     const well = b.up && { a0: a1 - T - 1.25, a1: a1 - T, d0: db - inner * (T + 0.95), d1: db - inner * (T + 4.85) }; // where the stairs come up
     if (well) upstairs(well); else { floorBox('plaster', 0x8d8474, h - 0.02, h, { skip: 'TNSEW' }); B.solid(x0, h, z0, x1, h + 0.2, z1, 'plaster'); }
     for (let a = a0 + 1.4; a < a1 - 0.8; a += 2.1) if (!well || a + 0.15 < well.a0) box('wood', a - 0.11, h - 0.24, d0 + T, a + 0.11, h, d1 - T, 0x3c2f24, { uv: 2, skip: 'T' });
@@ -254,12 +255,21 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
         const cc = i ? u0 + 1.5 : u1 - 1.5, k = split - inner * 2.5; for (let e = -0.8; e < 0.85; e += 0.22) if (Q() < 0.6) { const m = P(cc + e, k); B.cyl(Q() < 0.5 ? 'plaster' : 'metal', m[0], 1.18, m[1], 0.05, 0.05 + Q() * 0.02, 0.1 + Q() * 0.14, pick2([0xd9d2bf, 0x8a3a2c, 0x46586b, 0xb79a55]), { seg: 5 }); }
       }
     });
+    // Tins with a paper band, bottles and cartons, one kind beside the other as in a grocer's
+    function goods(a, y, front, tall, hex) {
+      const at = (u, d) => P(u, front(d)), kind = (y * 20 + a * 3 | 0) % 3;
+      if (kind === 0) for (const u of [0.04, 0.13]) { const p = at(a + u, 0.33), h = 0.1 + tall * 0.05; B.cyl('metal', p[0], y, p[1], 0.04, 0.04, h, 0xb9b8b0, { seg: 7, caps: true }).cyl('paint', p[0], y + 0.015, p[1], 0.0415, 0.0415, h - 0.03, hex, { seg: 7, caps: false }); }
+      else if (kind === 1) for (const u of [0.03, 0.11]) { const p = at(a + u, 0.33), h = 0.16 + tall * 0.05, c = tall < 0.5 ? 0x33452f : 0x4a3320; B.cyl('paint', p[0], y, p[1], 0.033, 0.033, h, c, { seg: 7, caps: false }).cyl('paint', p[0], y + h, p[1], 0.033, 0.012, 0.045, c, { seg: 7, caps: false }).cyl('paint', p[0], y + h + 0.045, p[1], 0.012, 0.012, 0.05, 0xb9a98a, { seg: 5 }).cyl('paint', p[0], y + 0.04, p[1], 0.0342, 0.0342, 0.07, 0xd9d0b8, { seg: 7, caps: false }); }
+      else { const h = 0.12 + tall * 0.16; box('paint', a, y, front(0.26), a + 0.15, y + h, front(0.38), hex); box('paint', a + 0.02, y + h * 0.35, front(0.375), a + 0.13, y + h * 0.75, front(0.383), 0xe0d8c2); }
+    }
     function furnish(wallAt, dir, u0, u1, sp, i) {
       // Counter in the shop, shelves behind it, a table and a stove in the back room. Doorways stay clear.
       const cc = i ? u0 + 1.5 : u1 - 1.5, c0 = cc - 0.95, c1 = cc + 0.95, k = sp - inner * 2.5; box('wood', c0, 0.1, k - 0.3, c1, 1.12, k + 0.3, 0x5f442e, { uv: 1.4, skip: 'B' }); box('wood', c0 - 0.05, 1.12, k - 0.36, c1 + 0.05, 1.18, k + 0.36, 0x83684c, { uv: 1.4 }); solid(c0, 0, k - 0.32, c1, 1.18, k + 0.32, 'wood', true);
       if (u1 - u0 > 5) {
         const s0 = i ? u0 + 0.1 : u1 - 1.7, q = sp - inner * 0.45; box('wood', s0, 0.1, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 0x4c382a, { uv: 1.6 }); solid(s0, 0, q - 0.22, s0 + 1.6, 2.3, q + 0.22, 'wood');
-        for (let y = 0.45; y < 2.2; y += 0.45) for (let a = s0 + 0.12; a < s0 + 1.45; a += 0.2) if (R() < 0.7) box('cloth', a, y, q - inner * 0.23, a + 0.13, y + 0.12 + R() * 0.2, q - inner * 0.36, pick([0xa33a2c, 0x35506b, 0xc9b98c, 0x5b6b45, 0xd9d2bf]));
+        const front = (d) => q - inner * d; for (let y = 0.43; y < 2.3; y += 0.45) box('wood', s0, y - 0.03, front(0.22), s0 + 1.6, y, front(0.42), 0x6a503c, { uv: 1.6 });
+        for (const e of [0, 0.78, 1.56]) box('wood', s0 + e, 0.1, front(0.22), s0 + e + 0.04, 2.3, front(0.42), 0x6a503c, { uv: 1.6 });
+        for (let y = 0.43; y < 2.1; y += 0.45) for (let a = s0 + 0.12; a < s0 + 1.45; a += 0.2) { const some = R() < 0.7, tall = some ? R() : 0, hex = some ? pick([0xa33a2c, 0x35506b, 0xc9b98c, 0x5b6b45, 0xd9d2bf]) : 0; if (some) goods(a, y, front, tall, hex); }
       }
       if (b.up && i) return; // the stairs stand here
       const t = i ? u1 - 1.5 : u0 + 1.5, m = db - inner * 2.6; box('wood', t - 0.65, 0.82, m - 0.42, t + 0.65, 0.88, m + 0.42, BOARD, { uv: 1.2 }); for (const [p, q] of [[-0.58, -0.35], [0.5, -0.35], [-0.58, 0.27], [0.5, 0.27]]) box('wood', t + p, 0.1, m + q, t + p + 0.08, 0.82, m + q + 0.08, BEAM); solid(t - 0.65, 0, m - 0.42, t + 0.65, 0.88, m + 0.42, 'wood', true);
@@ -338,9 +348,11 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
       }
       for (let i = 0; i < 5; i++) { const x = cx + (R() - 0.5) * w, z = cz + (R() - 0.5) * d; B.at(x, ground(x, z) + 0.3, z, R() * 6, (R() - 0.5) * 0.9).box('wood', -0.09, -0.09, -1.8, 0.09, 0.09, 1.8, shade(0x584433, 0.6 + R() * 0.6), { uv: 2 }); }
     }
-    for (let i = 0; i < 520; i++) { const x = (R() - 0.5) * 118, z = -98 + R() * 196, s = 0.05 + R() * 0.12; if (buildings.some(({ r }) => x > r[0] - 0.2 && x < r[2] + 0.2 && z > r[1] - 0.2 && z < r[3] + 0.2)) continue; B.at(x, ground(x, z) + (Math.abs(x) > 7.5 ? 0.12 : 0) + s * 0.3, z, R() * 6, R()).box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xcdb6a8, 0.7 + R() * 0.5), { uv: 1 }); }
+    for (let i = 0; i < 520; i++) { const x = (R() - 0.5) * 118, z = -98 + R() * 196, s = 0.05 + R() * 0.12; if (buildings.some(({ r }) => x > r[0] - 0.2 && x < r[2] + 0.2 && z > r[1] - 0.2 && z < r[3] + 0.2)) continue; B.at(x, onTop(x, z) + s * 0.3, z, R() * 6, R()).box('brick', -s, -s * 0.5, -s * 0.6, s, s * 0.5, s * 0.6, shade(0xcdb6a8, 0.7 + R() * 0.5), { uv: 1 }); }
     B.home();
   }
+  // The ground, or the pavement where there is one.
+  const onTop = (x, z) => B.colliders.reduce((y, b) => (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y < y + 0.3 && b.max.y > y ? b.max.y : y), ground(x, z));
   function pavement(x0, z0, x1, z1) {
     B.box('slabs', x0, 0, z0, x1, 0.14, z1, 0xffffff, { uv: 3, skip: 'BNSEW' });
     for (const [a, b, c, d] of [[x0 - 0.16, z0 - 0.16, x1 + 0.16, z0], [x0 - 0.16, z1, x1 + 0.16, z1 + 0.16], [x0 - 0.16, z0, x0, z1], [x1, z0, x1 + 0.16, z1]]) B.box('granite', a, -0.1, b, c, 0.15, d, 0xc4beb1, { uv: 1.8, skip: 'B' });
@@ -360,15 +372,24 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
 
   // Red and cream Warsaw tram, 9.6 m long. o.over lays it on its side.
   function tram(x, z, ry, o = {}) {
-    const y = ground(x, z), rz = o.over ? -1.5708 : o.tilt || 0, lift = o.over ? 1.1 : 0, red = o.burnt ? 0x2b2320 : 0x8e2b22, cream = o.burnt ? 0x3a332c : 0xc9b98f, at = () => B.at(x, y + lift, z, ry, 0, rz), L = 4.8, W = 1.1; at();
+    const y = ground(x, z), rz = o.over ? -1.5708 : o.tilt || 0, lift = o.over ? 1.1 : 0, red = o.burnt ? 0x54392b : 0x8e2b22, cream = o.burnt ? 0x5e5046 : 0xd2c39b, roof = o.burnt ? 0x4d4139 : 0x77736a, at = () => B.at(x, y + lift, z, ry, 0, rz), L = 4.8, W = 1.1; at();
     if (o.over) B.m.multiply(new B.THREE.Matrix4().makeTranslation(-0.0, -1.6, 0));
-    B.box('paint', -W, 0.55, -L + 0.9, W, 1.55, L - 0.9, red, { uv: 2 }).box('paint', -W, 2.5, -L + 0.9, W, 2.85, L - 0.9, cream).box('paint', -W * 0.95, 2.85, -L, W * 0.95, 3, L, 0x6d675b).box('paint', -W * 0.6, 3, -L + 1.2, W * 0.6, 3.25, L - 1.2, 0x6d675b).box('metal', -0.9, 0.35, -L + 0.3, 0.9, 0.55, L - 0.3, 0x22201d);
+    for (const s of [-1, 1]) B.surface('enamel', [-L + 0.9, 0, L - 0.9].map((q) => [[s * (W - 0.12), 0.5, q], [s * (W - 0.05), 0.66, q], [s * (W - 0.008), 0.95, q], [s * W, 1.25, q], [s * W, 1.55, q]]), red, { from: [0, 1, 0] });
+    B.box('paint', -W + 0.1, 0.5, -L + 0.9, W - 0.1, 0.56, L - 0.9, red).box('paint', -W, 2.5, -L + 0.9, W, 2.85, L - 0.9, cream).box('metal', -0.9, 0.35, -L + 0.3, 0.9, 0.55, L - 0.3, 0x22201d);
+    // Roof: a low vault that comes down over both platforms, with a raised middle that lets air in
+    const arch = (q, w, y0, h, n = 10) => Array.from({ length: n + 1 }, (_, k) => { const a = (k / n) * Math.PI, c = Math.cos(a); return [Math.sign(c) * Math.abs(c) ** 0.8 * w, y0 + Math.sin(a) ** 0.8 * h, q]; });
+    B.surface('paint', [[-L - 0.14, 0.55, 2.8, 0.03], [-L - 0.08, 0.86, 2.82, 0.1], [-L + 0.12, 1.04, 2.84, 0.19], [-L + 0.6, 1.14, 2.84, 0.25], [L - 0.6, 1.14, 2.84, 0.25], [L - 0.12, 1.04, 2.84, 0.19], [L + 0.08, 0.86, 2.82, 0.1], [L + 0.14, 0.55, 2.8, 0.03]].map(([q, w, y0, h]) => arch(q, w, y0, h)), roof, { from: [0, 2, 0] });
+    B.surface('paint', [[-L + 1.0, 0.5, 3.02, 0.02], [-L + 1.15, 0.62, 3.03, 0.2], [-L + 1.5, 0.66, 3.03, 0.27], [L - 1.5, 0.66, 3.03, 0.27], [L - 1.15, 0.62, 3.03, 0.2], [L - 1.0, 0.5, 3.02, 0.02]].map(([q, w, y0, h]) => arch(q, w, y0, h, 8)), shade(roof, 0.92), { from: [0, 2, 0] });
+    B.box('paint', -W, 2.82, -L + 0.2, W, 2.845, L - 0.2, shade(cream, 0.7), { skip: 'T' });
     for (const s of [-1, 1]) {
       const n = 6; for (let i = 0; i <= n; i++) { const q = -L + 0.9 + (i * (2 * L - 1.8)) / n; B.box('paint', s * W - 0.05, 1.55, q - 0.07, s * W + 0.05, 2.5, q + 0.07, cream); }
       for (let i = 0; i < n; i++) { const q0 = -L + 0.97 + (i * (2 * L - 1.8)) / n, q1 = q0 + (2 * L - 1.8) / n - 0.14, whole = !o.burnt && R() < 0.35, clear = !o.burnt && !o.over && !o.tilt; const p = [[s * (W - 0.03), 1.55, q1], [s * (W - 0.03), 1.55, q0], [s * (W - 0.03), 2.5, q0], [s * (W - 0.03), 2.5, q1]]; if (s < 0) p.reverse(); if (clear) { B.m.multiply(new B.THREE.Matrix4().makeRotationY(s * 1.5708).setPosition(s * (W - 0.02), 0, (q0 + q1) / 2)); const u = (q1 - q0) / 2; B.pane(-u, 1.55, u, 2.22, 0, whole || Q() < 0.4); B.pane(-u, 2.26, u, 2.5, 0, Q() < 0.8); B.box('wood', -u, 2.21, -0.02, u, 2.27, 0.03, 0x8a6a42, { turn: true, uv: 1 }); at(); } else B.quad(whole ? 'glass' : 'cloth', p, UV, whole ? GLASS : 0x0b0a09); }
       for (let q = -L + 1.3; q < L - 1; q += 1.18) B.box('paint', s * (W + 0.012) - 0.012, 0.6, q - 0.025, s * (W + 0.012) + 0.012, 1.5, q + 0.025, shade(red, 0.85)); for (const [y, t, hex] of [[1.47, 0.08, cream], [0.78, 0.03, o.burnt ? 0x3a332c : 0xb99a55], [2.44, 0.05, shade(cream, 0.8)]]) B.box('paint', s * (W + 0.02) - 0.03, y, -L + 0.9, s * (W + 0.02) + 0.03, y + t, L - 0.9, hex);
-      for (const e of [-L + 0.45, L - 0.45]) { B.box('wood', s * (W - 0.02) - 0.16, 0.3, e - 0.42, s * (W - 0.02) + 0.16, 0.34, e + 0.42, 0x4a3b2c); for (const g of [-0.36, 0.36]) B.cyl('metal', s * (W - 0.04), 0.7, e + g, 0.018, 0.018, 1.7, 0xa08a55, { seg: 5, caps: false }); }
-      B.box('paint', -W, 0.55, s * L - 0.06, W, 1.45, s * L + 0.06, red).box('paint', -W, 2.5, s * L - 0.06, W, 2.9, s * L + 0.06, cream); for (const e of [-W, -0.35, 0.27, W - 0.08]) B.box('paint', e, 1.45, s * L - 0.05, e + 0.08, 2.5, s * L + 0.05, cream);
+      for (const e of [-L + 0.45, L - 0.45]) { B.box('wood', s * (W - 0.02) - 0.16, 0.3, e - 0.42, s * (W - 0.02) + 0.16, 0.34, e + 0.42, 0x4a3b2c); for (const g of [-0.36, 0.02]) B.cyl('metal', s * (W - 0.04), 0.7, e + Math.sign(e) * g, 0.018, 0.018, 1.7, 0xa08a55, { seg: 5, caps: false }); }
+      // Rounded front: the dash plate bends round the driver, and so does the board above the windows
+      const bow = (y0) => [-1, -0.94, -0.8, -0.5, 0, 0.5, 0.8, 0.94, 1].map((u) => [u * W * 0.98, y0, s * (L + 0.06 - 0.42 * Math.abs(u) ** 3.2)]);
+      B.surface('enamel', [bow(0.52).map(([a, b, c]) => [a * 0.94, b, c - s * 0.05]), bow(0.7), bow(1.1), bow(1.46)], red, { from: [0, 1, s * (L - 1)] }).surface('enamel', [bow(1.46).map(([a, b, c]) => [a * 0.95, b, c - s * 0.05]), bow(1.1).map(([a, b, c]) => [a * 0.95, b, c - s * 0.05]), bow(0.6).map(([a, b, c]) => [a * 0.95, b, c - s * 0.05])], shade(cream, 0.7), { from: [0, 1, s * (L + 3)] });
+      B.surface('enamel', [bow(1.44).map(([a, b, c]) => [a * 1.012, b, c + s * 0.012]), bow(1.5).map(([a, b, c]) => [a * 1.012, b, c + s * 0.012])], cream, { from: [0, 1.4, s * (L - 1)] }).surface('enamel', [bow(2.48), bow(2.84)], cream, { from: [0, 2.6, s * (L - 1)] }); for (const e of [-W + 0.02, -0.39, 0.31, W - 0.1]) { const d = s * (L + 0.02 - 0.42 * Math.abs((e + 0.04) / W) ** 3.2); B.box('paint', e, 1.45, d - 0.04, e + 0.08, 2.5, d + 0.04, cream); } if (!o.burnt) for (const [e, g] of [[-0.31, 0.31]]) B.quad('glass', s > 0 ? [[e, 1.5, L], [g, 1.5, L], [g, 2.48, L], [e, 2.48, L]] : [[g, 1.5, -L], [e, 1.5, -L], [e, 2.48, -L], [g, 2.48, -L]], UV, GLASS);
       B.box('metal', -W, 0.5, s * (L - 0.45) - 0.5, W, 0.58, s * (L - 0.45) + 0.5, 0x2c2925).cyl('metal', 0, 1.05, s > 0 ? L + 0.04 : -L - 0.12, 0.13, 0.13, 0.08, 0xb9b39a, { axis: 'z', seg: 12 });
       const v = board('9    OKĘCIE'), z1 = s * (L + 0.075), q = [[-0.7 * s, 2.55, z1], [0.7 * s, 2.55, z1], [0.7 * s, 2.82, z1], [-0.7 * s, 2.82, z1]]; if (!o.burnt) B.quad('boards', q, v);
       for (const e of [-1.35, 1.35]) B.cyl('metal', s * 0.76 - 0.05, 0.42, e, 0.42, 0.42, 0.1, 0x2d2a27, { axis: 'x', seg: 14 });
@@ -378,7 +399,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
       for (const s of [-1, 1]) { B.at(x, y + lift, z, ry, 0, rz); B.m.multiply(new B.THREE.Matrix4().makeRotationX(-0.35).setPosition(s * 0.62, 3.2, 0.4)); B.box('metal', -0.025, 0, -0.025, 0.025, 1.35, 0.025, 0x3a3b3a); } B.at(x, y + lift, z, ry, 0, rz); B.box('metal', -0.75, 4.44, -0.11, 0.75, 4.49, -0.05, 0x3a3b3a); at();
       for (const s of [-1, 1]) { B.cyl('metal', 0, 1.05, s > 0 ? L + 0.06 : -L - 0.16, 0.18, 0.16, 0.1, 0x2d2c29, { axis: 'z', seg: 12, caps: false, inside: true }); B.box('metal', -0.75, 0.28, s * (L + 0.12) - 0.04, 0.75, 0.42, s * (L + 0.12) + 0.04, 0x2c2925); B.box('metal', -0.12, 0.5, s * (L + 0.16) - 0.1, 0.12, 0.62, s * (L + 0.16) + 0.1, 0x2c2925); }
     }
-    for (let q = -L + 0.8; q < L - 0.5; q += 1.3) B.box('paint', -W * 0.98, 2.99, q, W * 0.98, 3.03, q + 0.06, 0x57524a); for (const q of [-2.4, 0, 2.4]) B.box('paint', -0.22, 3.25, q - 0.3, 0.22, 3.38, q + 0.3, 0x57524a); // roof ribs and vents
+    for (const q of [-2.4, 0, 2.4]) for (const g of [-0.16, 0.16]) B.cyl('metal', g, 3.26, q, 0.09, 0.07, 0.1, 0x57524a, { seg: 8 }); // roof ribs and vents
     for (const e of [-3.1, 0, 3.1]) B.box('metal', -0.62, 0.22, e - 0.5, 0.62, 0.5, e + 0.5, 0x383430); for (const x of [-0.8, 0.8]) B.box('metal', x - 0.05, 0.28, -L + 0.4, x + 0.05, 0.42, L - 0.4, 0x4a3c32); for (const e of [-1.35, 1.35]) B.cyl('metal', -0.8, 0.42, e, 0.07, 0.07, 1.6, 0x4a3c32, { axis: 'x', seg: 8 });
     B.home(); const turned = Math.abs(Math.sin(ry)) > 0.7, hx = turned ? L : o.over ? 1.6 : W, hz = turned ? (o.over ? 1.6 : W) : L; B.solid(x - hx, y, z - hz, x + hx, y + (o.over ? 2.2 : 3.1), z + hz, 'metal');
   }
@@ -426,16 +447,42 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
 
   // ---------- everyday things left in the streets ----------
   // A small saloon car of the thirties. o.burnt leaves the shell.
+  // A small saloon of the thirties, much like the Polish Fiat 508 that most Warsaw taxis were. Its nose points to -z.
   function car(x, z, ry, o = {}) {
-    const y = ground(x, z), col = o.burnt ? 0x2f2825 : o.color || 0x2c3a35, dark = o.burnt ? 0x1b1816 : 0x171716, glass = o.burnt ? 'cloth' : 'glass', gh = o.burnt ? 0x0c0a09 : GLASS; B.at(x, y - (o.burnt ? 0.12 : 0), z, ry);
-    const slab = (mat, hex, p, y0, q, y1) => { // a box whose top (q) differs from its foot (p): [x half, z front, z back]
-      const [a, f, k] = p, [c, g, m] = q, V = [[-a, y0, k], [a, y0, k], [a, y0, f], [-a, y0, f], [-c, y1, m], [c, y1, m], [c, y1, g], [-c, y1, g]], F = (i, j, n, r) => B.quad(mat, [V[i], V[j], V[n], V[r]], UV, hex); F(0, 1, 5, 4); F(2, 3, 7, 6); F(1, 2, 6, 5); F(3, 0, 4, 7); F(4, 5, 6, 7);
-    };
-    slab('paint', col, [0.62, -0.7, 1.75], 0.32, [0.66, -0.7, 1.7], 0.98); slab('paint', col, [0.44, -1.72, -0.6], 0.36, [0.36, -1.66, -0.6], 1); slab('paint', shade(col, 0.85), [0.66, -0.62, 1.55], 0.98, [0.56, -0.38, 1.25], 1.56);
-    slab(glass, gh, [0.54, -0.632, -0.5], 1.04, [0.47, -0.43, -0.4], 1.46); for (const s of [-1, 1]) for (const [a, e] of [[-0.42, 0.28], [0.38, 1.1]]) { const q = [[s * 0.662, 1.04, s > 0 ? e : a], [s * 0.662, 1.04, s > 0 ? a : e], [s * 0.585, 1.46, s > 0 ? a : e], [s * 0.585, 1.46, s > 0 ? e : a]]; B.quad(glass, q, UV, gh); }
-    B.box('metal', -0.3, 0.42, -1.76, 0.3, 0.94, -1.7, o.burnt ? 0x3a332d : 0x8f9088).box('metal', -0.74, 0.34, -1.95, 0.74, 0.42, -1.89, 0x6f7069).box('metal', -0.74, 0.34, 1.86, 0.74, 0.42, 1.92, 0x6f7069).box('paint', -0.74, 0.3, -0.62, -0.6, 0.36, 0.8, dark).box('paint', 0.6, 0.3, -0.62, 0.74, 0.36, 0.8, dark);
-    for (const s of [-1, 1]) for (const e of [-1.25, 1.2]) { B.cyl('metal', s * 0.62 - 0.07, 0.3, e, 0.3, 0.3, 0.14, dark, { axis: 'x', seg: 12 }).cyl('paint', s * 0.62 - 0.08, 0.3, e, 0.15, 0.15, 0.16, o.burnt ? 0x3a2d25 : 0xa9a28c, { axis: 'x', seg: 10 }); B.box('paint', s * 0.64 - 0.13, 0.58, e - 0.36, s * 0.64 + 0.13, 0.64, e + 0.36, dark).box('paint', s * 0.64 - 0.13, 0.36, e + 0.32, s * 0.64 + 0.13, 0.6, e + 0.38, dark); }
-    for (const s of [-1, 1]) B.cyl('metal', s * 0.5, 0.86, -1.66, 0.1, 0.1, 0.12, 0xa5a59b, { axis: 'z', seg: 10 }); B.home();
+    const y = ground(x, z), burnt = o.burnt, col = burnt ? 0x4a352a : o.color || 0x2c3a35, dark = burnt ? 0x211b18 : 0x141414, trim = burnt ? 0x3a302a : 0xa9aaa4, skin = 'enamel', gh = burnt ? 0x0c0a09 : GLASS, glass = burnt ? 'cloth' : 'glass';
+    B.at(x, y - (burnt ? 0.13 : 0), z, ry); const both = (row) => [...row, ...row.slice(0, -1).reverse().map(([a, b, c]) => [-a, b, c])];
+    // Cabin: [z, half width, waist, edge of the roof, top]
+    const cabin = [[-0.64, 0.5, 0.97, 1, 1.02], [-0.6, 0.55, 0.98, 1.04, 1.07], [-0.44, 0.61, 1, 1.39, 1.45], [-0.32, 0.635, 1, 1.46, 1.535], [0.1, 0.655, 1, 1.48, 1.565], [0.6, 0.655, 1, 1.47, 1.56], [1, 0.635, 0.99, 1.42, 1.51], [1.24, 0.61, 0.98, 1.32, 1.41], [1.42, 0.58, 0.96, 1.16, 1.24], [1.58, 0.54, 0.92, 1.0, 1.05], [1.7, 0.5, 0.78, 0.84, 0.87], [1.76, 0.47, 0.6, 0.62, 0.64]];
+    const flank = (w, waist, edge, k) => w * (0.985 - 0.115 * Math.min(1, (edge - waist) / 0.45) * k);
+    B.surface(skin, cabin.map(([d, w, waist, edge, top]) => both([[w * 0.95, 0.33, d], [w * 0.995, 0.5, d], [w, 0.74, d], [w * 0.985, waist, d], [flank(w, waist, edge, 0.5), (waist + edge) / 2, d], [flank(w, waist, edge, 1), edge, d], [w * 0.76, edge + (top - edge) * 0.55, d], [w * 0.42, top - 0.012, d], [0, top, d]])), col, { from: [0, 0.8, 0.4] });
+    // Bonnet, rounded over the engine
+    B.surface(skin, [[-1.64, 0.27, 0.95], [-1.58, 0.29, 0.98], [-1.2, 0.36, 1], [-0.85, 0.44, 1.02], [-0.6, 0.53, 1.03]].map(([d, w, top]) => both([[w * 0.98, 0.4, d], [w, 0.62, d], [w * 0.97, top - 0.15, d], [w * 0.84, top - 0.05, d], [w * 0.5, top - 0.01, d], [0, top, d]])), col, { from: [0, 0.6, -1] });
+    // Wings that run down to the running boards
+    for (const s of [-1, 1]) {
+      const ROUND = [[0.44, -0.02], [0.52, 0.02], [0.62, 0.028], [0.71, 0.008], [0.755, -0.04], [0.76, -0.1]];
+      for (const [mid, path] of [[-1.25, [[-1.7, 0.4], [-1.655, 0.56], [-1.53, 0.675], [-1.34, 0.725], [-1.14, 0.7], [-0.96, 0.595], [-0.8, 0.45], [-0.64, 0.365], [-0.5, 0.345]]], [1.2, [[0.66, 0.345], [0.78, 0.4], [0.88, 0.54], [1.0, 0.66], [1.16, 0.72], [1.34, 0.7], [1.52, 0.6], [1.66, 0.45], [1.74, 0.34]]]]) {
+        B.surface(skin, path.map(([d, h]) => { const out = Math.atan2(h - 0.25, d - mid); return ROUND.map(([u, k]) => [s * u, h + k * Math.max(0.35, Math.sin(out)), d + k * Math.cos(out)]); }), shade(col, 0.72), { from: [s * 0.6, 0.3, mid] });
+      }
+      B.box('metal', s > 0 ? 0.6 : -0.76, 0.3, -0.56, s > 0 ? 0.76 : -0.6, 0.345, 0.72, dark);
+      for (const e of [-1.25, 1.2]) { // tyre with rounded shoulders, pressed steel disc, chromed cap
+        const at = s * 0.62, r = burnt ? 0.24 : 0.305; for (const [a, l, r0, r1] of [[-0.065, 0.03, r - 0.04, r], [-0.035, 0.07, r, r], [0.035, 0.03, r, r - 0.04]]) B.cyl('metal', at + a, 0.305, e, r0, r1, l, dark, { axis: 'x', seg: 16, caps: a !== -0.035 });
+        B.cyl(skin, at + (s > 0 ? 0.045 : -0.075), 0.305, e, s > 0 ? 0.19 : 0.17, s > 0 ? 0.17 : 0.19, 0.03, burnt ? 0x4a352a : 0xb5ab92, { axis: 'x', seg: 14 }).cyl('metal', at + (s > 0 ? 0.075 : -0.1), 0.305, e, s > 0 ? 0.06 : 0.03, s > 0 ? 0.03 : 0.06, 0.025, trim, { axis: 'x', seg: 10 });
+      }
+      // Side windows in dark rubber, door seams, handles and the slits in the bonnet
+      const side = (a, e, y0, y1, off, mat, hex) => { const X = (v) => s * (0.652 * (0.985 - 0.115 * ((v - 1) / 0.47)) + off), q = s > 0 ? [[X(y0), y0, e], [X(y0), y0, a], [X(y1), y1, a], [X(y1), y1, e]] : [[X(y0), y0, a], [X(y0), y0, e], [X(y1), y1, e], [X(y1), y1, a]]; B.quad(mat, q, UV, hex); };
+      for (const [a, e] of [[-0.33, 0.24], [0.33, 0.9]]) { side(a - 0.025, e + 0.025, 1.035, 1.425, 0.008, 'metal', dark); side(a, e, 1.06, 1.4, 0.013, glass, gh); }
+      for (const d of [-0.4, 0.285, 0.95]) side(d - 0.006, d + 0.006, 0.45, 1.0, 0.012, 'metal', 0x0c0c0c); for (const d of [0.16, 0.86]) B.box('metal', s > 0 ? 0.655 : -0.69, 0.93, d - 0.06, s > 0 ? 0.69 : -0.655, 0.95, d + 0.05, trim);
+      for (let k = 0; k < 9; k++) { const d = -1.36 + k * 0.07, w = 0.302 + (d + 1.6) * 0.165; B.box('metal', s > 0 ? w : -w - 0.012, 0.62, d, s > 0 ? w + 0.012 : -w, 0.8, d + 0.018, 0x0e0e0e); }
+      B.cyl('metal', s * 0.46, 0.86, -1.52, 0.1, 0.045, 0.16, trim, { axis: 'z', seg: 12, caps: false }).cyl('metal', s * 0.46, 0.86, -1.535, 0.09, 0.1, 0.015, burnt ? 0x15110f : 0xe9e6da, { axis: 'z', seg: 12 }); B.box('metal', s * 0.46 - 0.015, 0.66, -1.47, s * 0.46 + 0.015, 0.78, -1.44, dark); // headlamps
+    }
+    // Windscreen in two halves, small rear window
+    const flat2 = (w0, y0, d0, w1, y1, d1, mat, hex) => B.quad(mat, d0 < 0 ? [[w0, y0, d0], [-w0, y0, d0], [-w1, y1, d1], [w1, y1, d1]] : [[-w0, y0, d0], [w0, y0, d0], [w1, y1, d1], [-w1, y1, d1]], UV, hex);
+    flat2(0.5, 1.07, -0.62, 0.47, 1.4, -0.462, 'metal', dark); flat2(0.475, 1.09, -0.62, 0.45, 1.38, -0.48, glass, gh); B.quad('metal', [[0.012, 1.08, -0.63], [-0.012, 1.08, -0.63], [-0.012, 1.4, -0.478], [0.012, 1.4, -0.478]], UV, dark); flat2(0.27, 1.16, 1.455, 0.23, 1.33, 1.34, glass, gh);
+    // Radiator, bumpers, number plates, spare wheel
+    B.box('metal', -0.27, 0.4, -1.72, 0.27, 0.97, -1.63, trim).box('metal', -0.225, 0.45, -1.73, 0.225, 0.92, -1.72, 0x0b0b0b); for (let k = -4; k < 5; k++) B.box('metal', k * 0.048 - 0.007, 0.45, -1.74, k * 0.048 + 0.007, 0.92, -1.725, trim); B.cyl('metal', 0, 0.97, -1.68, 0.03, 0.02, 0.05, trim, { seg: 8 });
+    for (const d of [-1.9, 1.86]) { B.box('metal', -0.7, 0.36, d, 0.7, 0.43, d + 0.035, trim); for (const u of [-0.32, 0.32]) B.box('metal', u - 0.02, 0.37, Math.min(d, Math.sign(d) * 1.6), u + 0.02, 0.41, Math.max(d, Math.sign(d) * 1.6), dark); }
+    B.box('cloth', -0.2, 0.44, -1.905, 0.2, 0.54, -1.9, burnt ? 0x2a2522 : 0xd9d6ca).box('cloth', 0.2, 0.62, 1.79, 0.5, 0.71, 1.8, burnt ? 0x2a2522 : 0xd9d6ca); if (!burnt) B.cyl('metal', -0.08, 0.72, 1.74, 0.27, 0.27, 0.12, dark, { axis: 'z', seg: 16 }).cyl(skin, -0.08, 0.72, 1.86, 0.17, 0.14, 0.015, 0xb5ab92, { axis: 'z', seg: 14 });
+    B.home();
     const t = Math.abs(Math.sin(ry)) > 0.7, hx = t ? 1.85 : 0.72, hz = t ? 0.72 : 1.85; B.solid(x - hx, y - 0.2, z - hz, x + hx, y + 1.02, z + hz, 'metal', true); B.solid(x - hx * (t ? 0.55 : 0.85), y + 1.02, z - hz * (t ? 0.85 : 0.55), x + hx * (t ? 0.55 : 0.85), y + 1.52, z + hz * (t ? 0.85 : 0.55), 'metal');
   }
   function kiosk(x, z) { // eight-sided newspaper kiosk
@@ -464,7 +511,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
     const wall2 = (x0, z0, x1, z1, y0, y1) => { B.box('brick', x0, y0, z0, x1, y1, z1, 0xd8bfb2, { uv: 2.4, skip: 'B', shade: y0 ? 1 : 0.75 }); B.solid(x0, y0, z0, x1, y1, z1, 'brick'); };
     wall2(-11.5, -104, 11.5, -85, 0, 13); wall2(-5.2, -93, 5.2, -83.2, 0, 31); wall2(-8, -90, -5.2, -84, 0, 19); wall2(5.2, -90, 8, -84, 0, 19);
     for (const [y, o] of [[8.5, 0.18], [17, 0.15], [25, 0.15], [30.4, 0.35]]) B.box('granite', -5.2 - o, y, -93 - o, 5.2 + o, y + 0.35, -83.2 + o, 0xb9ae9d, { uv: 2.4 });
-    for (const s of [-1, 1]) for (const x of [4.4]) B.box('brick', s * x - 0.8, 0, -83.3, s * x + 0.8, 24, -82.7, 0xcfb4a6, { uv: 2.4, skip: 'BN' });
+    for (const s of [-1, 1]) for (const x of [4.4]) B.box('brick', s * x - 0.79, 0, -83.3, s * x + 0.79, 24, -82.7, 0xcfb4a6, { uv: 2.4, skip: 'BN' });
     const arch = (c, y, w, h2, z, mat, hex, d = 0.05) => { const r = w / 2, n = 10; B.quad(mat, [[c - r, y, z + d], [c + r, y, z + d], [c + r, y + h2 - r, z + d], [c - r, y + h2 - r, z + d]], UV, hex); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, b = ((i + 1) / n) * Math.PI; B.quad(mat, [[c, y + h2 - r, z + d], [c + Math.cos(a) * r, y + h2 - r + Math.sin(a) * r, z + d], [c + Math.cos(b) * r, y + h2 - r + Math.sin(b) * r, z + d]], [[0.5, 0], [1, 0], [0, 1]], hex, 1, true); } };
     const z = -83.2; arch(0, 0, 4.8, 6.6, z, 'granite', 0xb9ae9d, 0.02); arch(0, 0, 3.9, 6, z, 'brick', 0x8d6f62, 0.04); arch(0, 0, 3, 5.2, z, 'wood', 0x3f2c20, 0.06); B.box('metal', -0.04, 0, z + 0.05, 0.04, 4.6, z + 0.1, 0x191613);
     for (const x of [-2.6, 0, 2.6]) { arch(x, 10, 1.5, 5.6, z, 'granite', 0xb9ae9d, 0.02); arch(x, 10.2, 1.1, 5.1, z, 'cloth', 0x0e0c0b, 0.04); arch(x, 19, 1.5, 4.8, z, 'granite', 0xb9ae9d, 0.02); arch(x, 19.2, 1.1, 4.3, z, 'cloth', 0x0a0908, 0.04); }

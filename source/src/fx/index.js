@@ -188,6 +188,7 @@ export async function create(ctx) {
       visuals.update(dt);
     },
 
+    tidy() { visuals.tidy(); }, // takes away the pieces lying about
     reset() {
       later.length = 0; walkers = new WeakMap(); tracks = new WeakMap(); rounds = new WeakMap(); nextTick = 0;
       front = null; plane = null; nextDistant = now + 2; nextBeat = nextRicochet = 0;

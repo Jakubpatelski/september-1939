@@ -1,5 +1,5 @@
 # Poses and paints the hands the player sees, starting from the MakeHuman base mesh and its rig weights (CC0).
-# Reads kit.js as JSON (kit.json), writes hands.json and hands.png. Usage: MH=<makehuman checkout> python3 hands.py <folder>
+# Reads kit.js as JSON (kit.json), writes hands.json (stored half closed, with joints and weights) and hands.png. Usage: MH=<makehuman checkout> python3 hands.py <folder>
 import sys, json, base64, numpy as np
 from body import *
 from scipy.ndimage import gaussian_filter as gf, distance_transform_edt
@@ -46,8 +46,8 @@ def pose(bend, spread, thumb):
             if i == 0 and k == 0: r = R(hd, np.radians(thumb[0])) @ R(side, np.radians(thumb[1])) @ r
             m = np.eye(4); m[:3, :3] = r; m[:3, 3] = p - r @ p; T = T @ m; out = out + WT[k][i][:, None] * (X0 @ T[:3, :3].T + T[:3, 3])
     return out
-POSES = dict(right=pose([(12, 22, 30), (38, 48, 22), (56, 74, 42), (60, 76, 44), (62, 74, 42)], [0, 4, 0, -2, -5], (18, 0)),
-             left=pose([(0, 10, 12), (30, 52, 30), (34, 54, 32), (38, 54, 32), (44, 52, 30)], [0, 5, 1, -3, -8], (-6, 0)))
+# The hand is stored half closed. In the game each finger has two joints (the knuckle, and the middle one that takes the tip along) and bends from there.
+REST_BEND = [(4, 14, 16), (26, 40, 30), (28, 42, 32), (30, 42, 32), (34, 40, 30)]; HALF = pose(REST_BEND, [0, 3, 0, -2, -5], (0, 0))
 
 # ---- into the place of the light hand in the draped uniform
 KJ = {k: np.array(v) for k, v in kit['J'].items()}; kf = np.array(kit['fing']); kp = np.array(kit['palm'])
@@ -61,9 +61,16 @@ pairs, inv = np.unique(np.stack([NQ.ravel(), NT.ravel()], 1), axis=0, return_inv
 tris = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]]); tris = tris[(tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])]; tri3 = lambda: np.concatenate([NQ[:, [0, 1, 2]], NQ[:, [0, 2, 3]]])
 def normals(P): t = tri3(); n = np.zeros_like(P); fn = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); [np.add.at(n, t[:, k], fn) for k in range(3)]; return norm(n)
 nrest = normals(NX); outward = np.sign((nrest * (NX - NX.mean(0))).sum()); print('winding', outward)
-for name, P in POSES.items():
-    X = place(P); n = normals(X) * outward
-    q = X[pairs[:, 0]]; out[name] = dict(p=enc(np.round(q * 16000), '<i2'), n=enc(np.round(n[pairs[:, 0]] * 127), 'i1')); print(name, len(q), len(tris), q.min(0).round(3), q.max(0).round(3))
+X = place(HALF); n = normals(X) * outward; q = X[pairs[:, 0]]; out.update(p=enc(np.round(q * 16000), '<i2'), n=enc(np.round(n[pairs[:, 0]] * 127), 'i1')); print(len(q), len(tris), q.min(0).round(3), q.max(0).round(3))
+# weights: 0 forearm, 1 hand, then knuckle and middle joint of thumb, index, middle, ring and little finger
+WJ = np.zeros((len(X0), 12)); WJ[:, 0] = sm(.004, .040, (X0 - wr) @ norm(el - wr))
+for k in range(5): WJ[:, 2 + 2 * k] = WT[k][0]; WJ[:, 3 + 2 * k] = WT[k][1] + WT[k][2]
+WJ[:, 1] = 0; over = np.maximum(1, WJ.sum(1, keepdims=True)); WJ /= over; WJ[:, 1] = 1 - WJ.sum(1); four = np.argsort(-WJ, 1)[:, :4]; fw = np.take_along_axis(WJ, four, 1); fw /= fw.sum(1, keepdims=True); wi = np.round(fw * 255).astype(int); wi[:, 0] += 255 - wi.sum(1); four[wi == 0] = 1
+out['j'], out['w'] = enc(four[pairs[:, 0]], 'u1'), enc(wi[pairs[:, 0]], 'u1')
+# the joints in the stored pose, and round which way each finger bends (a turn round it closes the finger)
+half = lambda k: (lambda ax: F[k][0] + R(ax, np.radians(REST_BEND[k][0])) @ (F[k][1] - F[k][0]))(norm(np.cross(norm(F[k][3] - F[k][0]), pal)) if k else norm(np.cross(norm(F[0][2] - F[0][1]), norm(pal * .35 - side * .94))))
+axis = lambda k: norm(np.cross(norm(F[k][3] - F[k][0]), pal)) if k else norm(np.cross(norm(F[0][2] - F[0][1]), norm(pal * .35 - side * .94)))
+out['joints'] = [[(A @ (p - wr) + KJ['wr']).round(5).tolist() for p in (F[k][0], half(k))] for k in range(5)]; out['axes'] = [(A @ axis(k)).round(4).tolist() for k in range(5)]; out['palm'] = (A @ pal).round(4).tolist()
 out['u'] = enc(np.round(NU[pairs[:, 1]] * 65535), '<u2'); out['i'] = enc(tris if outward > 0 else tris[:, [0, 2, 1]], '<u2'); json.dump(out, open(O + '/hands.json', 'w')); print('KB', len(json.dumps(out)) >> 10)
 
 # ---- paint: every dot of the picture knows where on the resting hand it lies
@@ -108,4 +115,6 @@ vein = np.clip(1 - np.abs(noise(16, 7)) * 6, 0, 1) * back * sm(.02, .035, own); 
 C *= (1 + .028 * fine + .022 * dots)[..., None]; C *= (1 - .36 * np.clip(crease, 0, 1))[..., None]
 C = mix(C, [.76, .59, .51], np.clip(nail, 0, 1) * .8); C = mix(C, [.88, .74, .67], np.clip(moon * nail, 0, 1) * .5); C = mix(C, [.80, .72, .60], np.clip(edge * nail, 0, 1) * .7); C *= (1 - .28 * np.clip(rim * (1 - .8 * nail), 0, 1))[..., None]
 dirt = np.clip(crease * .22 + rim * .25 + sm(.3, 1.6, mid * .6 + big * .7 + fine * .25) * .22, 0, .75) * (1 - .6 * nail); C *= 1 - dirt[..., None] * (1 - np.array([.50, .41, .33]))
+# the soldiers' hands have no picture: they take its colour, a little blurred, at their corners
+soft = np.stack([gf(C[..., i], 3) for i in range(3)], -1); soft = soft / soft[hit].mean(0); uv = np.clip((PU).astype(int), 0, N - 1); h = json.load(open(O + '/hands.json')); h['c'] = enc(np.clip(soft[uv[:, 1], uv[:, 0]] * 128, 0, 255), 'u1'); json.dump(h, open(O + '/hands.json', 'w'))
 im = Image.fromarray((np.clip(C, 0, 1) * 255).astype('u1')); im.save(O + '/hands.png'); im.save(O + '/hands.webp', quality=78, method=6); import os; print('picture KB', os.path.getsize(O + '/hands.webp') >> 10)

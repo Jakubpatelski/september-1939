@@ -75,7 +75,7 @@ export function createRooms(B, keep = []) {
   function clutter([x0, z0, x1, z1], h, kind, floor = 0) {
     B.home(); const w = x1 - x0, d = z1 - z0;
     for (let i = 0, n = Math.round(w * d * (floor ? 0.16 : 0.3)); i < n; i++) { const x = x0 + 0.2 + R() * (w - 0.4), z = z0 + 0.2 + R() * (d - 0.4), s = 0.03 + R() * R() * 0.09, paper = R() < 0.3 && kind !== 'store'; B.at(x, floor + 0.03, z, R() * 6); if (paper) B.quad('cloth', [[-0.1, 0.008, 0.14], [0.1, 0.012, 0.14], [0.1, 0.008, -0.14], [-0.1, 0.02, -0.14]], [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]], 0xd8d0ba); else B.box(kind === 'store' ? 'hay' : 'plaster', -s, 0, -s * 0.7, s, s * 0.5, s * 0.7, 0xb8b0a0, { skip: 'B', uv: 1 }); }
-    if (h < 4.3 && w > 2.5) { const x = (x0 + x1) / 2 + 0.3, z = (z0 + z1) / 2; B.home(); B.box('metal', x - 0.006, h - 0.75, z - 0.006, x + 0.006, h - 0.15, z + 0.006, IRON, { skip: 'TB' }); B.cyl('metal', x, h - 0.85, z, 0.19, 0.05, 0.12, kind === 'army' ? 0x4c5a4a : 0xc9c2ae, { seg: 10, caps: false, inside: true }); B.cyl('plaster', x, h - 0.88, z, 0.03, 0.04, 0.07, 0xe9e0c0, { seg: 6 }); }
+    if (h < 4.3 && w > 2.5) { const x = (x0 + x1) / 2 + 0.3, z = (z0 + z1) / 2; B.home(); B.box('metal', x - 0.006, h - 0.75, z - 0.006, x + 0.006, h - 0.02, z + 0.006, IRON, { skip: 'TB' }); B.cyl('metal', x, h - 0.85, z, 0.19, 0.05, 0.12, kind === 'army' ? 0x4c5a4a : 0xc9c2ae, { seg: 10, caps: false, inside: true }); B.cyl('plaster', x, h - 0.88, z, 0.03, 0.04, 0.07, 0xe9e0c0, { seg: 6 }); }
     B.home();
   }
 

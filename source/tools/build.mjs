@@ -29,6 +29,6 @@ const res = await build({
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 let html = readFileSync(join(root, 'index.html'), 'utf8');
 html = html.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
-html = html.replace(/<script type="module"[^>]*><\/script>/, () => `<!-- Uses three.js r188, MIT licence, three.js authors -->\n<script>${js}</script>`);
+html = html.replace(/<script type="module"[^>]*><\/script>/, () => `<!-- Uses three.js r188, MIT licence, three.js authors -->\n<!-- Heads made from the Microsoft Rocketbox Avatar Library.\n${readFileSync(join(root, 'tools/models/ROCKETBOX-LICENSE.txt'), 'utf8').trim()} -->\n<script>${js}</script>`);
 writeFileSync(out, html);
 console.log(out, (html.length / 1e6).toFixed(2) + ' MB');

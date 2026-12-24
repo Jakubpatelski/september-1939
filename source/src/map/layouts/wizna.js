@@ -1,7 +1,7 @@
 // Wizna, 7 to 10 September 1939, compressed to 300 x 300 m. German side at +Z (the river Narew), Polish rear at -Z.
 // The river runs along +Z with the bridge the Poles blew up. Behind it lie the flood bank, the meadows with the raised road,
 // the hamlet of Kurpiki and the bare hill of Strękowa Góra with its concrete bunkers. The command bunker stands on the crest.
-import { fbm, smooth, clamp, segDist } from '../util.js';
+import { fbm, smooth, clamp, ragged, segDist } from '../util.js';
 import { dress } from './wizna-dress.js';
 
 export const NAME = 'Wizna, September 1939';
@@ -12,7 +12,7 @@ export const WATER = -1.6;
 
 // The sun goes down behind the far bank. September 1939 was hot and dry, with dust and smoke in the air.
 export const MOOD = {
-  sun: [-0.5, 0.2, 0.84], haze: 0xb39f98, fog: 0.0044, sunColor: 0xffbc8a, sunLight: 4.4, sky: 0x9f9cc0, ground: 0x6b5348, skyLight: 1.1, reflect: 0.95,
+  sun: [-0.5, 0.2, 0.84], haze: 0xb39f98, fog: 0.0044, sunColor: 0xffcaa0, sunLight: 4.4, sky: 0x9f9cc0, ground: 0x6b5348, skyLight: 1.1, reflect: 0.95,
   tint: [1.05, 0.88, 0.84], smoke: 0.12, photo: 'sky', mist: [0.012, -1.4, 1.8], glow: 0.8, wet: 0, columns: 1, rays: 1, exposure: 1.15, cloudShadow: 0.2,
   motes: { count: 220, colour: 0xffc890, bright: 1.6, size: 0.012, wind: 0.3, fall: 0.02, shine: 1 }, birds: { count: 18, colour: 0x1c1816, high: 26, size: 0.8 },
 };
@@ -222,8 +222,8 @@ export const LAND = {
     return y;
   },
   cover(x, z, dirt, burnt, n2) {
-    const shore = smooth(98.5, 101, z + (n2 - 0.5) * 1.5), g = gully(x, z);
-    let field = 0; for (const [a, b, c, d] of fields) field = Math.max(field, smooth(0, 1.6, Math.min(x - a, c - x, z - b, d - z) + (n2 - 0.5)));
+    const shore = smooth(98.5, 101, z + (n2 - 0.5) * 1.5) * smooth(158, 150, z), g = gully(x, z);
+    const fx = x + ragged(x, z), fz = z + ragged(z + 60, x); let field = 0; for (const [a, b, c, d] of fields) field = Math.max(field, smooth(0, 1.8, Math.min(fx - a, c - fx, fz - b, d - fz) + (n2 - 0.5)));
     for (const { r, bank } of PADS) if (bank && x > r[0] - 6 && x < r[2] + 6 && z > r[1] - 6 && z < r[3] + 6) { const d = boxDist(r, x, z); if (d < 6) dirt = Math.max(dirt, smooth(5.5, 1.5, d + (n2 - 0.5) * 2)); }
     const pit = boxDist(PIT.r, x, z); if (pit < 7) dirt = Math.max(dirt, smooth(7, 3, pit + n2 * 2));
     dirt = Math.max(dirt, g > 1 ? 0.55 * smooth(0.4, 0.6, n2) : 0, shore * 0.95); // mud, with a little sand in it

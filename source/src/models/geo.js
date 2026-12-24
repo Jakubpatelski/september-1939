@@ -1,7 +1,7 @@
 // Geometry kit: builds one merged mesh out of many shaped parts, with per-vertex colour, surface type and baked occlusion.
 import * as THREE from 'three';
 
-export const KIND = { plain: 0, cloth: 1, skin: 2, wood: 3, leather: 4, camo: 5, paint: 6, earth: 7, canvas: 9 };
+export const KIND = { plain: 0, cloth: 1, skin: 2, wood: 3, leather: 4, camo: 5, paint: 6, earth: 7, canvas: 9, helmet: 27 };
 // c colour, r roughness, m metalness, k surface kind
 export const mat = (c, r = 0.8, m = 0, k = 0) => ({ c: new THREE.Color(c), r, m, k });
 
@@ -39,13 +39,13 @@ export class Builder {
     return this;
   }
 
-  // Finished mesh with its own weights and map. flip mirrors it across x; bones maps a bone index to another, tile picks one of the four faces in the skin picture,
+  // Finished mesh with its own weights and map, and perhaps a shade of colour per corner (c, 128 = unchanged). flip mirrors it across x; bones maps a bone index to another, tile picks one of the sixteen faces in the picture of faces,
   // u changes where on the picture of folds a point looks, cut and above leave out what lies below or above a height.
   raw(k, m, o = {}) {
     const base = this.pos.length / 3, s = o.flip ? -1 : 1; this.skinned = true;
     for (let i = 0; i < k.count; i++) {
       this.pos.push(k.p[i * 3] * s, k.p[i * 3 + 1], k.p[i * 3 + 2]); this.nor.push(k.n[i * 3] * s, k.n[i * 3 + 1], k.n[i * 3 + 2]);
-      this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : o.tile ? this.map.push((o.tile[0] + k.u[i * 2]) / 2, (1 - o.tile[1] + k.u[i * 2 + 1]) / 2) : this.map.push(o.u ? o.u(k.u[i * 2]) : k.u[i * 2], k.u[i * 2 + 1]);
+      k.c ? this.col.push(m.c.r * k.c[i * 3] / 128, m.c.g * k.c[i * 3 + 1] / 128, m.c.b * k.c[i * 3 + 2] / 128) : this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : o.tile ? this.map.push((o.tile[0] + k.u[i * 2]) / 4, (3 - o.tile[1] + k.u[i * 2 + 1]) / 4) : this.map.push(o.u ? o.u(k.u[i * 2]) : k.u[i * 2], k.u[i * 2 + 1]);
       for (let j = 0; j < 4; j++) { const b = k.j[i * 4 + j]; this.si.push(o.bones ? o.bones(b) : b); this.sw.push(k.w[i * 4 + j]); }
     }
     for (let i = 0; i < k.i.length; i += 3) if (!(o.above && Math.min(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.above) && (!o.cut || Math.max(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.cut)) s < 0 ? this.idx.push(base + k.i[i], base + k.i[i + 2], base + k.i[i + 1]) : this.idx.push(base + k.i[i], base + k.i[i + 1], base + k.i[i + 2]);

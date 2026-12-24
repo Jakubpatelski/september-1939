@@ -7,6 +7,7 @@ import { Nav } from './nav.js';
 import { buildStructures } from './structures.js';
 import { treeList, buildTrees, clumpMeshes, grassTiles } from './foliage.js';
 import { makeTextures, canvasTexture } from './textures.js';
+import { sandbags } from './sandbags.js';
 import { createGlass } from './glass.js';
 import { createBreakables } from './breakables.js';
 import { rng, segDist, fbm, smooth } from './util.js';
@@ -28,7 +29,7 @@ export function create(ctx) {
 
 function build(ctx) {
   const { THREE } = ctx, V = THREE.Vector3, terrain = new Terrain(), groundHeight = terrain.height;
-  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'mural', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint']); } // fewer things to draw
+  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'mural', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint', 'enamel']); } // fewer things to draw
   if (HALF > 100) { B.chunk = 75; B.wide = new Set(['plaster', 'stone', 'metal', 'hay']); B.flat = new Set(['dirt', 'gravel', 'cloth', 'paint', 'sign']); B.whole = new Set(['splinter', ...B.flat, 'thatch', 'tile', 'bark']); }
 
   B.whole.add('flag'); B.flat.add('flag');
@@ -53,7 +54,7 @@ function build(ctx) {
   const phases = Object.fromEntries(Object.entries(PHASE_SPAWNS).map(([k, s]) => [k, both(s)]));
 
   const root = new THREE.Group(); root.name = 'map';
-  const time = { value: 0 }; let tiles = [], sails = null, flags = null, glass = null, breakable = null, pieces = null, bags = [], tick = 0, growth = [], fresh = true;
+  const time = { value: 0 }; let tiles = [], sails = null, flags = null, glass = null, breakable = null, pieces = null, bags = null, tick = 0, growth = [], fresh = true;
   if (typeof document !== 'undefined' && ctx.scene) { draw(); ctx.scene.add(root); }
 
   function draw() {
@@ -65,15 +66,17 @@ function build(ctx) {
     const tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: gfx ? std('cloth') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: gfx ? std('paint') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: gfx ? gfx.texture('sandN', { srgb: false }) : std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
+    // Where two materials lie in one plane, the one with the higher number is drawn, instead of both flickering.
+    for (const [k, n] of Object.entries({ brick: 1, plaster: 2, facade: 2, front: 2, stone: 3, granite: 3, tile: 3, wood: 4, hay: 4, cloth: 5, paint: 5, metal: 6, sign: 7 })) if (mats[k] && !mats[k].polygonOffset) { mats[k].polygonOffset = true; mats[k].polygonOffsetFactor = 0; mats[k].polygonOffsetUnits = -4 * n; }
     mats.splinter = mats.wood; mats.flag = mats.cloth; const built = B.meshes(mats); flags = built.find((o) => o.name === 'map-flag'); pieces = built.find((o) => o.name === 'map-splinter'); if (pieces) pieces.userData.moves = true; bags = sandbags(THREE, sacks, tex, gfx);
-    root.add(...built, groundMesh(THREE, terrain, tex, gfx), ...(gfx ? [] : clumpMeshes(THREE, clumps, time)), ...bags);
+    root.add(...built, groundMesh(THREE, terrain, tex, gfx), ...(gfx ? [] : clumpMeshes(THREE, clumps, time)), ...bags.meshes, ...bags.add);
     glass = createGlass(ctx, B.panes); root.add(glass.group);
     if (WINDMILL) { sails = windmillSails(THREE, mats.wood); root.add(sails); }
     if (WATER != null) root.add(waterMesh(THREE, WATER, time, gfx && groundHeight, FOREST));
-    const open = (x, z) => nav.isClear(x, z) && !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9);
+    const free = (x, z) => !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9), open = (x, z) => nav.isClear(x, z) && free(x, z), grows = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && nav.grows(x, z) && free(x, z);
     const clear = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && open(x, z);
     if (gfx) {
-      growth = [gfx.trees(clumps.trees, time, CITY ? null : { half: HALF, ground: groundHeight, wood: (x, z, row) => woodland(groundHeight, x, z, row), clearing: (x, z) => clearing(groundHeight, x, z) }), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
+      growth = [gfx.trees(clumps.trees, time, CITY ? null : { half: HALF, ground: groundHeight, wood: (x, z, row) => woodland(groundHeight, x, z, row), clearing: (x, z) => clearing(groundHeight, x, z) }), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, grows, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
       root.add(...growth.map((g) => g.group)); return;
     }
     tiles = grassTiles(THREE, groundHeight, time, clear);
@@ -89,7 +92,7 @@ function build(ctx) {
 
   const objectives = OBJECTIVES.map((o) => ({ id: o.id, name: o.name, position: at([o.x, o.z]), radius: o.radius }));
   const coverPoints = findCover(THREE, nav, B.low, windows, groundHeight);
-  if (pieces) breakable = createBreakables(ctx, { units: B.units, mesh: pieces, bags, colliders, nav, coverPoints, objectives });
+  if (pieces) breakable = createBreakables(ctx, { units: B.units, mesh: pieces, bags: bags.meshes, colliders, nav, coverPoints, objectives });
   return {
     name: NAME, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
     panes: B.panes, rooms: B.rooms, breakable, colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
@@ -103,7 +106,7 @@ function build(ctx) {
       return () => { const i = colliders.indexOf(box); if (i >= 0) { colliders.splice(i, 1); nav.patch(box, false); ctx.physics?.refresh?.(); } };
     },
     update(dt) {
-      time.value += dt; if (sails) sails.rotation.z -= dt * 0.35; glass?.update(dt);
+      time.value += dt; if (sails) sails.rotation.z -= dt * 0.35; glass?.update(dt); if (ctx.camera) bags?.update(ctx.camera.position, ctx.settings?.quality);
       for (const g of growth) g.update(ctx.camera, ctx.settings?.quality, fresh); fresh = false;
       if (tick++ % 10 === 0) setGrass();
     },
@@ -159,23 +162,6 @@ function groundMesh(THREE, terrain, tex, gfx) {
         diffuseColor.rgb *= c;`);
   };
   const mesh = new THREE.Mesh(terrain.geometry(THREE), m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.name = 'map-ground'; mesh.renderOrder = 0.5; return mesh; // after everything that stands on it, so that hidden ground costs nothing
-}
-
-function sandbags(THREE, list, tex, gfx) {
-  const g = gfx ? new THREE.SphereGeometry(1, 9, 5).rotateZ(Math.PI / 2) : new THREE.SphereGeometry(1, 8, 4), p = g.attributes.position; // squash a ball into a filled sack
-  for (let i = 0; i < p.count; i++) { const f = (v, e) => Math.sign(v) * Math.abs(v) ** e; p.setXYZ(i, f(p.getX(i), 0.6) * 0.27, f(p.getY(i), 0.75) * 0.095, f(p.getZ(i), 0.6) * 0.17); }
-  if (gfx) for (let i = 0; i < p.count; i++) { // tied, flat ends, and the weave laid along the sack
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), end = Math.min(1, Math.abs(x) / 0.27) ** 5; p.setXYZ(i, x * (1 + end * 0.06), y * (1 - end * 0.45) - end * 0.02, z * (1 - end * 0.22)); g.attributes.uv.setXY(i, x * 2.6, (z + y * 1.6) * 2.6);
-  }
-  g.computeVertexNormals();
-  // For the shadow a plain block per sack is enough: it hangs behind the real shape in the same geometry, and the hooks below switch to it.
-  const full = g.index.count, box = new THREE.BoxGeometry(0.5, 0.15, 0.29), first = p.count;
-  for (const name of ['position', 'normal', 'uv']) { const a = g.attributes[name], b = box.attributes[name], joined = new Float32Array(a.array.length + b.array.length); joined.set(a.array); joined.set(b.array, a.array.length); g.setAttribute(name, new THREE.BufferAttribute(joined, a.itemSize)); }
-  g.setIndex([...g.index.array, ...Array.from(box.index.array, (i) => i + first)]); g.setDrawRange(0, full);
-  const mat = gfx ? gfx.material('sack') : new THREE.MeshStandardMaterial({ map: tex.sack.map, normalMap: tex.sack.normalMap, roughness: 1 }), o = new THREE.Object3D(), c = new THREE.Color(), R = rng(3);
-  const bands = new Map(); for (const b of list) { const k = Math.floor((b[2] + 6) / 50); if (!bands.has(k)) bands.set(k, []); bands.get(k).push(b); } // strips of the map, so that those behind the player are not drawn
-  return [...bands.values()].map((part) => { const m = new THREE.InstancedMesh(g, mat, part.length); part.forEach(([x, y, z, ry, s], i) => { o.position.set(x, y, z); o.rotation.set((R() - 0.5) * 0.12, ry, (R() - 0.5) * 0.12); o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const k = 0.8 + R() * 0.3; m.setColorAt(i, c.setRGB(k, k * 0.98, k * 0.92)); });
-  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.name = 'map-sandbags'; m.userData.bags = part; m.onBeforeShadow = () => g.setDrawRange(full, box.index.count); m.onAfterShadow = () => g.setDrawRange(0, full); return m; });
 }
 
 function windmillSails(THREE, mat) {

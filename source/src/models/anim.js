@@ -18,32 +18,37 @@ const LOW = { gx: 0.13, gy: 0.02, gz: -0.27, grx: -0.42, gry: 0.38, grz: 0.12 };
 const PORT = { gx: 0.15, gy: -0.02, gz: -0.26, grx: 0.55, gry: 0.85, grz: 0.25 };     // across the chest
 const LOWP = { gx: 0.10, gy: -0.02, gz: -0.36, grx: -0.6, gry: 0.1, grz: 0 };
 
+// Every man has his own way of moving: how far he leans, how high he bounces, how he carries the gun.
+const own = (seed, n) => { const x = Math.sin((seed + 1) * 127.1 * n) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }; // -1..1
+export const gaitOf = seed => ({ lean: own(seed, 1), bounce: 1 + own(seed, 2) * 0.25, roll: 1 + own(seed, 3) * 0.4, lift: 1 + own(seed, 4) * 0.18, high: own(seed, 5), across: own(seed, 6), head: own(seed, 7), wide: own(seed, 8), pace: 1 + own(seed, 9) * 0.06, port: own(seed, 10) > 0.1 });
 export function basePose(o, st, S) { // S: {t, phase, speed, mx, mz, pistol, seed, dieT, dieV}
   put(o, STAND); put(o, S.pistol ? LOWP : LOW);
-  const br = Math.sin(S.t * 1.7 + S.seed * 9), sway = Math.sin(S.t * 0.55 + S.seed * 20), moving = S.speed > 0.25;
+  const puff = S.puff || 0, br = Math.sin(S.breath ?? S.t * 1.7 + S.seed * 9) * (1 + puff * 2.6), sway = Math.sin(S.t * 0.55 + S.seed * 20), moving = S.speed > 0.25;
   if (st === 'die') return diePose(o, S);
   if (st === 'crouch' && !moving) {
     put(o, { py: -0.435, pz: 0.04, srx: -0.16, prx: -0.06, flx: -0.13, flz: -0.36, frx: 0.14, fry: 0.125, frz: 0.40, frp: -1.15, kn: 0.25 });
     o[F.srx] += br * 0.008; o[F.gy] += br * 0.003; return;
   }
   if (moving) {
-    const cr = st === 'crouch', v = Math.min(S.speed, 7), k = sm((v - 1.6) / 2.4), p = S.phase, duty = lerp(0.6, 0.36, k);
-    put(o, S.pistol ? LOWP : (k > 0.4 && !cr ? PORT : LOW));
-    const freq = strideRate(v), half = Math.min(v * duty / freq / 2, 0.5), dn = cr ? -0.27 : lerp(-0.015, -0.06, k), back = S.mz > 0 ? -1 : 1;
+    const cr = st === 'crouch', v = Math.min(S.speed, 7), k = sm((v - 1.6) / 2.4), p = S.phase, G = S.gait || gaitOf(S.seed || 0), freq = strideRate(v) * G.pace, duty = Math.min(lerp(0.6, 0.36, k), 1.0 * freq / v); // a longer stride than a leg can reach means less time on the ground, never a sliding foot
+    put(o, S.pistol ? LOWP : (!cr && (k > 0.4 || G.port) ? PORT : LOW));
+    const half = v * duty / freq / 2, dn = cr ? -0.27 : lerp(-0.036, -0.06, k), back = S.mz > 0 ? -1 : 1;
     const foot = (q, x, a) => {
       q -= Math.floor(q); let d, y = 0.09, pt = 0;
       if (q < duty) { const u = q / duty; d = lerp(half, -half, u); pt = u > 0.6 ? -(u - 0.6) * 2.0 * lerp(0.7, 1.2, k) : (1 - u / 0.6) * 0.18 * (1 - k); y += u > 0.6 ? (u - 0.6) ** 2 * 0.7 : 0; }
-      else { const u = (q - duty) / (1 - duty); d = lerp(-half, half, sm(u)); y += Math.sin(Math.PI * u ** 0.8) * lerp(0.09, 0.34, k) + 0.11 * (1 - u) ** 3 ; d -= Math.sin(Math.PI * u) * 0.12 * k; pt = lerp(-0.85, 0.2, sm(u * 1.2)) * lerp(0.7, 1.1, k); }
+      else { const u = (q - duty) / (1 - duty); d = lerp(-half, half, sm(u)); y += Math.sin(Math.PI * u ** 0.8) * lerp(0.09, 0.34 * G.lift, k) + 0.11 * (1 - u) ** 3 ; d -= Math.sin(Math.PI * u) * 0.12 * k; pt = lerp(-0.85, 0.2, sm(u * 1.2)) * lerp(0.7, 1.1, k); }
       a[0] = x + S.mx * d; a[1] = y; a[2] = S.mz * d + 0.0; a[3] = pt * back;
     };
     const A = [0, 0, 0, 0];
-    foot(p, -0.085, A); o[F.flx] = A[0]; o[F.fly] = A[1]; o[F.flz] = A[2]; o[F.flp] = A[3];
-    foot(p + 0.5, 0.085, A); o[F.frx] = A[0]; o[F.fry] = A[1]; o[F.frz] = A[2]; o[F.frp] = A[3];
-    const c2 = Math.cos((p - duty / 2) * Math.PI * 4), c1 = Math.sin((p - duty / 2 + 0.25) * Math.PI * 2);
-    o[F.py] = dn - c2 * lerp(0.018, 0.042, k); o[F.px] = -c1 * lerp(0.022, 0.012, k); o[F.pz] = -0.03 * k;
-    o[F.prx] = lerp(-0.04, -0.17, k) * -S.mz + (cr ? -0.18 : 0); o[F.srx] = lerp(-0.05, -0.14, k) + (cr ? -0.3 : 0); o[F.pry] = c1 * lerp(0.08, 0.16, k); o[F.sry] = -c1 * lerp(0.12, 0.30, k) - 0.08; o[F.prz] = -S.mx * 0.08 * k + c1 * 0.03; o[F.srz] = -c1 * 0.03;
-    o[F.hrx] = 0.18 * k + (cr ? 0.4 : 0); o[F.hry] = 0.08 - o[F.pry] * 0.5 - o[F.sry] * 0.6;
-    o[F.gx] += c1 * 0.018 * k; o[F.gy] += c2 * 0.012 * k; o[F.grz] += c1 * 0.10 * k; o[F.gry] += -c1 * 0.08 * k; o[F.kn] = 0.05;
+    const wide = lerp(0.085, 0.066, k) + G.wide * 0.012; foot(p, -wide, A); o[F.flx] = A[0]; o[F.fly] = A[1]; o[F.flz] = A[2]; o[F.flp] = A[3];
+    foot(p + 0.5, wide, A); o[F.frx] = A[0]; o[F.fry] = A[1]; o[F.frz] = A[2]; o[F.frp] = A[3];
+    const c2 = Math.cos((p + freq * 0.062 - duty / 2) * Math.PI * 4), c1 = Math.sin((p + freq * 0.085 - duty / 2 + 0.25) * Math.PI * 2); // a little early, because the springs in follow() come late
+    o[F.py] = dn + c2 * (cr ? 0.010 : lerp(0.024, -0.044 * G.bounce, k)); // a walker is tallest when the feet pass, a runner lowest
+    o[F.px] = -c1 * lerp(0.022, 0.012, k); o[F.pz] = -0.03 * k;
+    o[F.prx] = (lerp(-0.04, -0.17, k) + G.lean * 0.035 * k) * -S.mz + (cr ? -0.18 : 0); o[F.srx] = lerp(-0.05, -0.14, k) + G.lean * 0.05 + c2 * 0.022 * k + (cr ? -0.3 : 0); o[F.pry] = c1 * lerp(0.09, 0.17, k) * G.roll; o[F.sry] = -c1 * lerp(0.13, 0.36, k) * G.roll - 0.08; o[F.prz] = -S.mx * 0.08 * k + c1 * lerp(0.045, 0.03, k) * G.roll; o[F.srz] = -c1 * lerp(0.045, 0.05, k) * G.roll;
+    o[F.hrx] = 0.18 * k - c2 * 0.03 * k + G.head * 0.05 + (cr ? 0.4 : 0); o[F.hry] = 0.08 - o[F.pry] * 0.5 - o[F.sry] * 0.6 + Math.sin(S.t * 0.7 + S.seed * 31) * 0.30 * (1 - k);
+    if (!S.pistol) { o[F.gy] += G.high * 0.035; o[F.grx] += G.high * 0.16; o[F.gry] += G.across * 0.16; }
+    o[F.gx] += c1 * lerp(0.008, 0.034, k); o[F.gy] += c2 * 0.024 * k; o[F.grz] += c1 * lerp(0.03, 0.15, k); o[F.gry] += -c1 * lerp(0.02, 0.13, k); o[F.grx] += c2 * 0.05 * k; o[F.kn] = 0.05;
     return;
   }
   o[F.srx] += br * 0.010; o[F.gy] += br * 0.004; o[F.px] = sway * 0.012; o[F.srz] = -sway * 0.012; o[F.hry] += Math.sin(S.t * 0.4 + S.seed * 31) * 0.28; o[F.grx] += br * 0.012;
@@ -167,7 +172,7 @@ function limb(a, b, c, L1, L2, target, sign) {
   wp[c].copy(wp[a]).addScaledVector(d, D); wp[b].copy(knee);
   frame(v.copy(knee).sub(wp[a]).normalize(), hinge, wq[a]); frame(v.copy(wp[c]).sub(knee).normalize(), hinge, wq[b]);
 }
-const HR = eq(1.15, 0.05, 0.15, Qn()), HRP = eq(1.35, 0, 0, Qn()), HL = Qn().setFromEuler(new THREE.Euler(1.45, -0.55, 1.35, 'YZX')), HLF = eq(1.5, -0.35, 0.1, Qn()), Z = V(), up = V();
+const HRP = eq(1.35, 0, 0, Qn()), Z = V(), up = V();
 
 export function solve(o, S, bones, gun) {
   wp[0].set(o[0], REST[0][1] + o[1], o[2]); eq(o[3], o[4], o[5], wq[0]);
@@ -179,10 +184,11 @@ export function solve(o, S, bones, gun) {
   gun.position.copy(gp); gun.quaternion.copy(gq);
   const pts = S.points;
   // right hand: wrist sits behind the grip
-  q2.copy(gq).multiply(S.pistolGrip ? HRP : HR); T.set(-0.026, -0.082, 0.0).applyQuaternion(q2).negate().add(gp);
-  if (!S.pistolGrip) T.add(v.set(0.004, -0.020, 0.058).applyQuaternion(gq));
+  const G = S.grip; // where the hands belong on this gun, from grips.js
+  if (G) { q2.copy(gq).multiply(q.fromArray(G.R.turn)); T.fromArray(G.R.at).applyQuaternion(gq).add(gp); }
+  else { q2.copy(gq).multiply(HRP); T.set(-0.026, -0.082, 0.0).applyQuaternion(q2).negate().add(gp); }
   if (o[22] < 1) {
-    if (S.rTarget === 'bolt' && pts.boltHand) { v.fromArray(pts.boltHand); v.z += 0.085 * (S.rPull || 0); if (S.rPress) v.lerp(v2.set(0.01, 0.10, -0.03), S.rPress); v.applyQuaternion(gq).add(gp); v2.set(-0.02, -0.09, 0).applyQuaternion(q2); v.sub(v2);
+    if (S.rTarget === 'bolt' && pts.boltHand) { v.fromArray(pts.boltHand); v.z += 0.085 * (S.rPull || 0); if (S.rPress) v.lerp(v2.set(0.01, 0.10, -0.03), S.rPress); v.applyQuaternion(gq).add(gp); v2.set(-0.064, -0.102, -0.024).applyQuaternion(q2); v.sub(v2); // thumb and first finger meet there
       if (S.rFree) { v2.set(o[23], o[24], o[25]).applyQuaternion(wq[2]).add(wp[2]); v.lerp(v2, S.rFree); } }
     else v.set(o[23], o[24], o[25]).applyQuaternion(wq[2]).add(wp[2]);
     T.lerp(v, 1 - o[22]);
@@ -190,8 +196,8 @@ export function solve(o, S, bones, gun) {
   pole.set(0.75, -0.75, 0.25).applyQuaternion(wq[2]); limb(8, 9, 10, DIM.ua, DIM.fa, T, 1);
   wq[10].copy(q2).slerp(wq[9], S.dead || S.free ? 1 - o[22] : 0);
   // left hand on the fore-end or the magazine
-  const L = pts.pistol ? HRP : pts.supportGrip ? HLF : HL; q2.copy(gq).multiply(L); v2.set(0.028, -0.085, 0).applyQuaternion(q2);
-  T.fromArray(pts.support); if (!pts.pistol && !pts.supportGrip) T.y -= 0.012; T.applyQuaternion(gq).add(gp);
+  q2.copy(gq).multiply(G ? q.fromArray(G.L.turn) : HRP); v2.set(0.028, -0.085, 0).applyQuaternion(q2);
+  if (G) T.fromArray(G.L.at).applyQuaternion(gq).add(gp).add(v2); else T.fromArray(pts.support).applyQuaternion(gq).add(gp);
   // slide the hand back along the fore-end if the arm cannot reach
   v.copy(off[5]).applyQuaternion(wq[2]).add(wp[2]); const reach = DIM.ua + DIM.fa - 0.01; Z.set(0, 0, 1).applyQuaternion(gq); for (let i = 0; i < 6 && T.distanceTo(up.copy(v).add(v2)) > reach; i++) T.addScaledVector(Z, 0.03);
   T.sub(v2);

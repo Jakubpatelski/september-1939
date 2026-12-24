@@ -30,7 +30,8 @@ const ROOM_WALL = `
     float w = fwidth(p.x + p.y) * 3.5; return (1. - smoothstep(-w, w, d)) * clamp(.14 / w, 0., 1.);
   }
   vec3 roomWall(vec4 room, vec3 face, float up, vec3 scan, float slow) {
-    vec3 paint = pow(room.rgb, vec3(2.2)), old = vec3(.42, .36, .28); float grain = dot(scan, vec3(.33)), gone = ROOM_WORN;
+    vec3 paint = pow(room.rgb, vec3(2.2)), old = vec3(.42, .36, .28); float grain = dot(scan, vec3(.33)), at1 = dot(vAt.xz, vec2(-face.z, face.x)) + dot(floor(vAt.xz / 13.), vec2(3.7, 7.3));
+    vec2 on1 = abs(face.y) > .5 ? vAt.xz : vec2(at1, up); float gone = smoothstep(.655, .68, wallNoise(on1 * vec2(.5, .8)) * .55 + wallNoise(on1 * 2.3) * .3 + wallNoise(on1 * 8.) * .15); // where old paint has come off
     if (abs(face.y) > .5) return mix(vec3(.6, .57, .5) * (.85 + .15 * grain), old, gone * .6);
     float flag = fract(room.a * 127.5 + .001), along = dot(vAt.xz, vec2(-face.z, face.x)), kind = fract(dot(room.rgb, vec3(31.7, 17.3, 53.1))), band = smoothstep(1.245, 1.25, up);
     vec3 c = mix(paint * .55, mix(paint, vec3(.72, .68, .58), .35), band); c = mix(c, paint * .3, step(abs(up - 1.265), .015));
@@ -95,10 +96,10 @@ export async function loadGraphics(ctx) {
           at4 = instanceMatrix * at4;
           #endif
           vAt = (modelMatrix * at4).xyz; vFace = mat3(modelMatrix) * normal;`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL.replace('ROOM_WORN', RENDER.has(name) ? 'smoothstep(.72, .5, grain * mix(1., slow, .6))' : 'smoothstep(.84, .7, slow)') : ''}` : ''));
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL : ''}` : ''));
         if (inside) s.uniforms.tRooms = { value: inside.t };
       }
-      if (RENDER.has(name)) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WALL_NOISE);
+      if (RENDER.has(name) || wall) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WALL_NOISE);
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
         vec3 mean = max(textureLod(map, vMapUv, 9.).rgb, vec3(.02)), scan = texture2D(map, vMapUv).rgb; float slow = dot(textureLod(map, vMapUv * .137, 3.).rgb, vec3(.34)) / dot(mean, vec3(.34));
         ${WORN[name] ? `scan = mix(vec3(1.), scan / mean, ${shows.toFixed(2)});` : ''}
@@ -110,6 +111,7 @@ export async function loadGraphics(ctx) {
         vec3 lime = vec3(dot(mean, vec3(.33))) * vec3(1.06, 1.03, 1.), fresh = lime * (.93 + .14 * wallNoise(on * vec2(.35, .12) + house + 9.) + .06 * (wallNoise(on * 7.) - .5) + .1 * (low - 1.));
         vec3 bare = scan * mix(vec3(1.), vec3(dot(mean, vec3(.33))) / mean, .35);
         scan = mix(bare, fresh, whole) * (1. - .22 * smoothstep(.57, .6, lost) * whole); slow = mix(slow, 1., .7);` : ''}
+        ${name === 'brick' || name === 'tile' ? 'scan = mix(vec3(dot(scan, vec3(.4, .5, .1))), scan, .74) * vec3(.94, .96, .98);' : ''} // old bricks, less red than the picture
         diffuseColor.rgb *= scan * (.72 + .28 * slow);
         ${weather ? `
         vec3 face = normalize(vFace); float vUpright = 1. - abs(face.y), up = vAt.y - texture2D(tLand, vAt.xz / ${weather.span.toFixed(1)} + .5).r;
@@ -132,7 +134,7 @@ export async function loadGraphics(ctx) {
       if (wall) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, .8));');
     };
-    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${name === 'stone'}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
+    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${['stone', 'brick', 'tile'].includes(name) ? name : ''}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
     return m;
   }
 

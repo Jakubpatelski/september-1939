@@ -1,6 +1,6 @@
 // Three men on a motorcycle with sidecar, sitting still: one drawing for all of them.
 import * as THREE from 'three';
-import { nearBody, farBody, FACE, BONES, PARENT, REST, BIND_INVERSE } from './soldier.js';
+import { nearBody, farBody, FACE, FINGERS, BONES, PARENT, REST, BIND_INVERSE } from './soldier.js';
 import { NF, F, basePose, put, solve } from './anim.js';
 import { weaponData } from './weapons.js';
 
@@ -21,7 +21,7 @@ function bake() {
       const kit = far ? farBody('germany', look, null) : nearBody('germany', look), g = kit.geometry, S = { t: 0, seed: 0.3, speed: 0, mx: 0, mz: -1, pitch: 0, points: weaponData('kar98k').points, free: true }, cur = new Float32Array(NF);
       const bones = BONES.map(() => new THREE.Bone()), root = new THREE.Group(); bones.forEach((b, i) => { const p = PARENT[i], r = REST[i], q = REST[p]; b.position.set(...(p < 0 ? r : [r[0] - q[0], r[1] - q[1], r[2] - q[2]])); if (p >= 0) bones[p].add(b); }); root.add(bones[0]);
       basePose(cur, 'idle', S); put(cur, { ...pose, lon: 0, ron: 0 }); solve(cur, S, bones, new THREE.Object3D()); root.updateMatrixWorld(true);
-      const M = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, BIND_INVERSE[i])); while (M.length <= Math.max(...Object.values(FACE))) M.push(M[4]); // the bones of the face stay with the head
+      const M = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, BIND_INVERSE[i])); while (M.length <= Math.max(...Object.values(FACE))) M.push(M[4]); for (let q = 0; q < 20; q++) M[FINGERS.L + q] = M[q < 10 ? 7 : 10]; // the bones of the face stay with the head, the fingers with the hand
       const v = new THREE.Vector3(), a = new THREE.Vector3(), to = new Map(), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, [from, count] = kit.look;
       const skin = (attr, i, dir) => { a.set(0, 0, 0); for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (!w) continue; v.fromBufferAttribute(attr, i); a.addScaledVector(dir ? v.transformDirection(M[si.getComponent(i, k)]) : v.applyMatrix4(M[si.getComponent(i, k)]), w); } return dir ? a.normalize() : a; };
       for (let q = from; q < from + count; q++) {

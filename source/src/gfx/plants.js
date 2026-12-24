@@ -64,7 +64,7 @@ function material(gfx, U, blades = false) {
   return cheapLight(m);
 }
 
-/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), open(x, z), dry(x, z), plants, starts, city }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
+/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), grows(x, z), open(x, z), dry(x, z), plants, starts, city }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
 export function createPlants(ctx, gfx, land, time) {
   const group = new THREE.Group(); group.name = 'map-plants';
   const quads = [], uv = [], index = []; // two crossed cards
@@ -82,9 +82,9 @@ export function createPlants(ctx, gfx, land, time) {
     if (dirt > 0.4 && !land.city && burnt < 0.1) { const d = land.lane(x, z); if (d < 0.5) return R() < 0.75 - d ? ['grass', 0.3 + q * 0.3, 1.1 * k, 1.05 * k, 0.8 * k] : null; } // the strip between the wheels
     if (R() < smooth(0.12, 0.6, dirt) + burnt * 0.9 + paved * 1.4) return null;
     const lush = fbm(x / 9 + 3, z / 9, 0, 2), dry = fbm(x / 14 + 70, z / 14 + 20, 0, 2);
-    if (field > 0.5) {
-      const { kind, balk } = land.parcel(x, z);
-      if (balk > 0.5) return ['wild', 0.7 + q * 0.6, 1.3 * k, 1.2 * k, 0.85 * k];
+    if (field > 0.3 + R() * 0.65) { // grass grows into the edge of a field
+      const { kind, balk } = land.parcel(x + (R() - R()) * 1.2, z + (R() - R()) * 1.2); // the two sides grow into each other
+      if (balk > 0.25 + R() * 0.6) return ['wild', 0.7 + q * 0.6, 1.3 * k, 1.2 * k, 0.85 * k];
       if (kind < 2) return R() < (kind ? 0.985 : 0.95) ? null : lush > 0.5 ? ['nettle', 0.25 + q * 0.25, k, k, 0.9 * k] : ['wild', 0.35 + q * 0.3, 1.2 * k, 1.2 * k, 0.85 * k]; // weeds
     }
     if (R() < sand) return R() < 0.72 + 0.6 * (0.5 - lush) ? null : ['wild', 0.8 + q * 0.7, 1.35 * k, 1.35 * k, 1.0 * k];
@@ -98,7 +98,7 @@ export function createPlants(ctx, gfx, land, time) {
   }
   // Cut straw, standing in the drilled rows that ground.js draws.
   function straw(R, x, z, [dirt, field, burnt]) {
-    if (field < 0.5 || R() < dirt * 1.2 + burnt) return null; const { kind, balk } = land.parcel(x, z); if (kind || balk > 0.3) return null;
+    if (field < 0.25 + R() * 0.6 || R() < dirt * 1.2 + burnt) return null; const { kind, balk } = land.parcel(x + (R() - R()) * 1.2, z + (R() - R()) * 1.2); if (kind || balk > 0.1 + R() * 0.6) return null;
     const k = 0.8 + R() * 0.45; return ['stubble', 0.8 + R() * 0.5, 1.5 * k, 1.2 * k, 1.35 * k];
   }
   // Bracken turns from green to yellow and brown in September, some patches sooner than others.
@@ -115,7 +115,7 @@ export function createPlants(ctx, gfx, land, time) {
 
   function plant(layer, tx, tz) {
     const S = layer.size, x0 = tx * S, z0 = tz * S, R = rng((tx + 500) * 7919 + (tz + 500) * 104729 + (layer.name === 'tall' ? 5 : 0)), found = [];
-    const end = half + (land.city || layer.name === 'tall' ? 0 : 26); // grass goes on for a while beyond the edge
+    const end = half + (land.city || layer.name === 'tall' ? 0 : 32); // grass goes on for a while beyond the edge
     if (x0 >= end || z0 >= end || x0 + S <= -end || z0 + S <= -end) return [];
     if (layer.name !== 'tall') {
       const blades = layer.name === 'blades';
@@ -124,7 +124,7 @@ export function createPlants(ctx, gfx, land, time) {
       for (let i = 0; i < S * S * (blades ? 13 : 10); i++) {
         const u = R() * S, v = R() * S, x = x0 + u, z = z0 + v, c = grid[Math.round(v * 2) * n + Math.round(u * 2)], p = (blades && straw(R, x, z, c)) || small(R, x, z, c);
         if (blades && p && !(p[0] in BLADES)) continue;
-        if (p && !plants.some((a) => a.kind === 'grain' && inside(a.r, x, z)) && (Math.max(Math.abs(x), Math.abs(z)) > half ? land.dry(x, z) : land.clear(x, z))) found.push(x, z, p);
+        if (p && !plants.some((a) => a.kind === 'grain' && inside(a.r, x, z)) && (Math.max(Math.abs(x), Math.abs(z)) > half ? land.dry(x, z) : land.grows(x, z))) found.push(x, z, p);
       }
     } else for (const a of plants) {
       const x1 = Math.max(x0, a.r[0]), z1 = Math.max(z0, a.r[1]), w = Math.min(x0 + S, a.r[2]) - x1, d = Math.min(z0 + S, a.r[3]) - z1; if (w <= 0 || d <= 0) continue;

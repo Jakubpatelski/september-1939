@@ -23,7 +23,7 @@ export function createFace([jaw, lids, brows, eyeL, eyeR], seed = 0) {
       const mouth = state.dead ? 0.16 + last * 0.12 : hurt ? 0.24 : shout ? 0.13 + 0.12 * Math.abs(Math.sin(t * 13)) : state.moving ? 0.075 + 0.03 * Math.sin(t * 7) : 0.004;
       open = ease(open, mouth, hurt || shout ? 1 - Math.exp(-dt * 20) : slow); down = ease(down, state.dead ? 0 : hurt ? 0.0032 : state.aim || state.moving ? 0.0018 : 0, slow);
       shut = ease(shut, lid, 1 - Math.exp(-dt * 60));
-      jaw.rotation.x = -open; lids.rotation.x = -shut * 0.62 + pitch * 0.35; brows.position.y = browY - down;
+      jaw.rotation.x = -open; lids.rotation.x = -shut * 0.54 + pitch * 0.35; brows.position.y = browY - down;
       eyeL.rotation.set(pitch, yaw, 0); eyeR.rotation.set(pitch, yaw, 0);
     },
   };

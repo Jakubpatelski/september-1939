@@ -3,7 +3,7 @@
 // Building edges sit on whole metres and door centres on half metres so the 1 m path grid lines up.
 // From the German woods to the Polish rear: ripe fields and the mill hill, a stream with a stone bridge,
 // the forward trench, the village, the railway. A manor farm lies in the east, the station behind the railway.
-import { fbm, smooth } from '../util.js';
+import { fbm, smooth, ragged } from '../util.js';
 import { dress } from './mokra-dress.js';
 
 export const NAME = 'Mokra, 1 September 1939';
@@ -255,9 +255,10 @@ export const LAND = {
   cover(x, z, dirt, burnt, n2) {
     const ruin = Math.hypot(Math.max(34 - x, 0, x - 46), Math.max(-70 - z, 0, z + 63)); burnt = Math.max(burnt, smooth(4, 0, ruin + n2 * 2) * 0.8);
     const d = Math.abs(z - streamAt(x)), hill = Math.hypot(x - HILL.x, z - HILL.z), over = Math.min(...CAUSEWAYS.map((c) => Math.abs(x - c)));
+    const fx = x + ragged(x, z), fz = z + ragged(z + 60, x);
     const field = Math.max(
-      inside(x, z, -140, 62, 146, 122) * smooth(9, 11, d) * smooth(22, 25, hill), inside(x, z, -92, 11, 92, 44) * smooth(9, 11, d),
-      inside(x, z, -89, -80, -63, 1), inside(x, z, 63, -80, 89, 1), inside(x, z, -132, 28, -92, 44) * smooth(9, 11, d), inside(x, z, 94, -60, 120, -12),
+      inside(fx, fz, -140, 62, 146, 122) * smooth(9, 11, d) * smooth(22, 25, hill), inside(fx, fz, -92, 11, 92, 44) * smooth(9, 11, d),
+      inside(fx, fz, -89, -80, -63, 1), inside(fx, fz, 63, -80, 89, 1), inside(fx, fz, -132, 28, -92, 44) * smooth(9, 11, d), inside(fx, fz, 94, -60, 120, -12),
     );
     const bed = smooth(4.2, 2.6, d + (n2 - 0.5)) * smooth(2.9, 3.7, over);
     return [Math.max(dirt, bed * 0.7), field, burnt, bed, wood(x, z)];

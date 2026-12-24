@@ -13,6 +13,7 @@
 - `starts` (all spawn points) keeps bushes 5 m and reeds and ferns 2.5 m away. Soldiers see through bushes, so plant them only at the edges of woods.
 - `flatten(x, z, radius)` and `reset()` in `plants.js` (also `ctx.map.flatten`) take plants away where a shell lands.
 - `plants(land, time)` (`plants.js`): grass, weeds and ferns by cover, and the layout's `PLANTS` areas (`grain`, `reed`, `fern`, `bush`). Planted in squares as the player moves; far and share per quality in `LAYERS`.
+- Bare earth in `ground.js` gets damp and dusty patches, cart tracks and stones (`gStone`). Field edges wander by `ragged` in `map/util.js`, and `plants.js` mixes both sides near them. Grass and blades grow wherever nothing solid stands (`nav.grows`), also where nobody can walk.
 - `air.js`: haze that glows towards the sun, ground mist, cloud shadows. Changes three's own shader parts, so it must run before any material is used.
 - `sky(name)`: `sky` (golden, Mokra), `skyMist` (Westerplatte), `skySmoke` (Warsaw).
 - `createPost(env)` (`post.js`): shading in corners, glow, sun rays, film grading. Off on Low.
@@ -41,3 +42,10 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `shafts.js` puts sunbeams behind every window that the sun reaches. One mesh for the whole map.
 - Walls have no end faces where two pieces meet; those shine through as thin bright lines.
 - `vehicle.userData.freeze()` turns a wreck into one mesh. `tools/gfx/heavy.mjs` counts the draw calls of the heaviest fight views.
+
+## Walls, sandbags, glass (24 December)
+- `plaster` and `facade`: where the plaster is gone comes from noise in world coordinates (`wallNoise`), not from the scan, so no two walls are alike. Rooms use the same noise for paint that has come off.
+- `granite` and `enamel` keep the colour they are given (`WORN` in index.js): kerbs and plinths, car bodies.
+- `map/sandbags.js`: a light sack that is always there and throws the shadow, and a sewn one within 8 m on High, 6 m on Medium, none on Low. Both shaders use the same distance, so exactly one is seen.
+- `map/glass.js`: cracks run from the point of impact, some pieces fall out.
+- `Builder.surface(mat, rows, hex, { from })`: a smooth curved skin through rows of points, used for the cars in Warsaw.

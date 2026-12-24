@@ -30,12 +30,18 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2D tMask, tExtra; uniform sampler2DArray tColour, tBumps; uniform float uWet;
-        vec2 gA, gB, gSlope; float gGrass, gRoad, gSoil, gPlough, gGreen, gRowSlope, gField, gBurnt, gSand, gNeedles, gPool;
+        vec2 gA, gB, gSlope; vec4 gPebble; float gGrass, gRoad, gSoil, gPlough, gGreen, gRowSlope, gField, gBurnt, gSand, gNeedles, gPool;
         const mat2 TURN = mat2(.8, .6, -.6, .8);
         float gLum(vec3 c) { return dot(c, vec3(.3, .6, .1)); }
         vec3 gPic(float layer) { return texture(tColour, vec3(gA, layer)).rgb; }
         vec3 gPic2(float layer) { return mix(texture(tColour, vec3(gA, layer)).rgb, texture(tColour, vec3(gB, layer)).rgb, .45); } // two sizes, so that no pattern repeats
         float gHash(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
+        // Stones lying on bare earth, one in some of the squares of a grid: xy slope, z how much stone, w its colour, below 0 for its shadow.
+        vec4 gStone(vec2 p, float size, float share) {
+          vec2 q = p / size, cell = floor(q); float a = gHash(cell), b = gHash(cell + 7.3), k = gHash(cell + 3.1), r = mix(.1, .26, b * b), soft = max(fwidth(q.x), fwidth(q.y)); if (k > share || soft > .5) return vec4(0.);
+          vec2 f = fract(q) - .5 - (vec2(a, b) - .5) * .45; float turn = a * 6.28; f = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * f; f.y *= 1.2 + a * .6; float w = r * (.88 + .12 * sin(atan(f.y, f.x) * 3. + b * 9.)), l = length(f);
+          float on = smoothstep(w + soft * .6, w - soft * .6, l), rim = smoothstep(w + .1, w, l) * (1. - on), keep = smoothstep(.5, .2, soft); return vec4(on * f / w, on, on * (.5 + b) - rim) * keep;
+        }
         float gRut(float d) { float r = (d - .8) / .24, k = d / .34; return exp(-r * r) - .35 * exp(-k * k); }`)
       .replace('#include <map_fragment>', `
         vec2 wp = vMapUv * 3., mv = wp / ${(2 * half).toFixed(1)} + .5; gA = vMapUv; gB = TURN * vMapUv * .43 + .3;
@@ -53,9 +59,9 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         float d = e.g * 4., wobble = (slow2 - 1.) * .25, lane = smoothstep(.35, .7, w.r) * smoothstep(3.8, 2.8, d), rut = gRut(d + wobble) * lane;
         vec2 stepTo = vec2(.4 / ${(2 * half).toFixed(1)}, 0.); gSlope = (vec2(gRut(texture2D(tExtra, mv + stepTo).g * 4. + wobble), gRut(texture2D(tExtra, mv + stepTo.yx).g * 4. + wobble)) * lane - rut) * .16 / .4;
         float middle = lane * smoothstep(.5, .15, d + wobble + (gLum(ro) - .2) * 1.5) * smoothstep(.75, 1.05, slow + slow2 * .3);
-        gField = smoothstep(.25, .75, w.g) * (1. - lane);
+        gField = smoothstep(.3, .7, w.g + (gLum(fi) - .22) * .9 - (gLum(gr) - .1) * 1.2) * (1. - lane);
         // Fields: drilled rows of stubble, ploughed ridges, and strips left green with grassy balks. Rows melt together far away.
-        gPlough = smoothstep(.3, .7, e.b); gGreen = smoothstep(.3, .7, e.a + (gLum(gr) - .1) * .8);
+        gPlough = smoothstep(.3, .7, e.b); gGreen = smoothstep(.42, .62, e.a + (textureLod(tColour, vec3(TURN * wp / 7., 2.), 5.).g / .12 - 1.) * .55 + (textureLod(tColour, vec3(wp / 3.3, 0.), 5.).g / .1 - 1.) * .35 + (gLum(gr) - .1) * .9);
         float across = wp.x + (slow - 1.) * .25, near1 = 1. - smoothstep(.25, .7, fwidth(across) / .24), near2 = 1. - smoothstep(.3, .9, fwidth(across) / .46), wave1 = across * 6.2832 / .24, wave2 = across * 6.2832 / .46;
         float row = mix(.5 + .5 * sin(wave1) * near1, .5 + .5 * sin(wave2) * near2, gPlough); gRowSlope = mix(cos(wave1) * near1 * .22, cos(wave2) * near2 * .55, gPlough);
         gBurnt = smoothstep(.15, .75, w.b); gSand = ${sand ? `smoothstep(.3, .7, w.a + (gLum(sa) - ${mud ? '.1' : '.24'}) * .8)` : '0.'}; gNeedles = ${needles ? 'smoothstep(.3, .65, e.r + (gLum(ne) - gLum(gr)) * .8)' : '0.'};
@@ -63,13 +69,24 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         gSoil = max(smoothstep(.02, .3, w.b), smoothstep(.62, .95, slow2 * .75 + (gLum(so) - .1) * 1.5) * .55 * (1. - lane));
         fi = mix(so * 1.35, fi * mix(vec3(1.02, .98, .88), vec3(1.2, 1.1, .92), clamp(slow2 - .4, 0., 1.)), smoothstep(-.1, .55, row * .55 + (gLum(fi) - .22) * 2.4));
         fi = mix(fi, so * mix(vec3(.78, .74, .7), vec3(1.65, 1.5, 1.35), row) * mix(.85, 1.15, slow), gPlough); fi = mix(fi, gr, gGreen);
-        vec3 c = mix(gr, ne, gNeedles); c = mix(c, fi, gField); c = mix(c, mix(ro, so, gSoil), gRoad); c = mix(c, sa * mix(.92, 1.1, clamp(slow2 - .5, 0., 1.)), gSand); c = mix(c, bu * vec3(1.5, 1.3, 1.1), gBurnt * .85);
+        // Bare earth: pale and dusty where it is dry, dark where it is damp, narrow tracks of carts beside the ruts, and stones.
+        float patchy = textureLod(tColour, vec3(wp / 12. + .7, 2.), 4.).g / .12, damp1 = smoothstep(.95, .55, patchy + (gLum(ro) - .2) * .8) + clamp(rut, 0., 1.) * .35, dry1 = smoothstep(1., 1.45, patchy + (gLum(ro) - .2));
+        float track = d + (slow - 1.) * .5, marks = lane * (exp(-pow((track - 1.32) / .05, 2.)) + exp(-pow((track - .42) / .045, 2.)) * .8) * smoothstep(.8, 1.1, slow2) * smoothstep(.12, .03, fwidth(track));
+        vec3 earth = mix(ro, so * 1.15, gSoil); earth *= mix(vec3(1.), vec3(.6, .57, .55), clamp(damp1, 0., 1.)); earth = mix(earth, vec3(gLum(earth)) * vec3(1.42, 1.32, 1.14), dry1 * .55); earth *= 1. - marks * .35;
+        gPebble = vec4(0.); if (gRoad > .3) {
+          float bed = smoothstep(.3, .8, gRoad) * (1. - gSand * .8); vec4 big = gStone(wp + 5., .62, .2), few = gStone(TURN * wp, .19, .34 + .3 * dry1); gPebble = mix(few, big, big.z) * bed; float shade = min(big.w, 0.) + min(few.w, 0.);
+          earth *= 1. + shade * .45 * bed; earth = mix(earth, mix(vec3(.15, .135, .118), vec3(.27, .245, .21), fract(gPebble.w * 7.)) * (.75 + .5 * clamp(gPebble.w, 0., 1.)) * (.8 + gLum(ro)), gPebble.z * .85);
+        }
+        vec3 c = mix(gr, ne, gNeedles); c = mix(c, fi, gField); c = mix(c, earth, gRoad); c = mix(c, sa * mix(.92, 1.1, clamp(slow2 - .5, 0., 1.)), gSand); c = mix(c, bu * vec3(1.5, 1.3, 1.1), gBurnt * .85);
         c *= 1. - .3 * clamp(rut, 0., 1.);
         // Rain water stands in the deepest parts of the ruts and in hollows, in separate puddles with a dark, wet rim.
         float hollow = textureLod(tColour, vec3(wp / 9. + .15, 2.), 5.).g / .12 * .6 + textureLod(tColour, vec3(wp / 31. + .6, 2.), 4.).g / .12 * .4;
         float damp = uWet * gRoad * (1. - gSand), level = clamp(rut, 0., 1.) * .3 + hollow * .9 - gLum(ro) * .35 + uWet * .1; gPool = damp * smoothstep(1.1, 1.17, level);
         c *= mix(1., .7, damp * .7) * mix(1., .6, damp * smoothstep(.94, 1.1, level)); c = mix(c, c * .6 + vec3(.012, .009, .005), gPool);
         gGrass = (1. - gNeedles) * (1. - gField) * (1. - gRoad) * (1. - gSand); gRow = row;
+        // Far away, where no plants stand, the meadow keeps the darker, tufted look that they give it nearby.
+        float tufts = textureLod(tColour, vec3(wp / 6.3, 3.), 4.).g / .29 * .6 + textureLod(tColour, vec3(TURN * wp / 2.1, 0.), 4.5).g / .1 * .4;
+        c *= mix(vec3(1.), vec3(.74, .82, .7) * mix(.62, 1.3, clamp(tufts * 1.6 - 1.1, 0., 1.)), gGrass * smoothstep(18., 42., length(vViewPosition)));
         diffuseColor.rgb *= c * (.7 + .3 * slow);`)
       .replace('vec2 gA, gB,', 'float gRow; vec2 gA, gB,')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1. - .35 * uWet * gRoad, .09, gPool);')
@@ -78,7 +95,7 @@ export function groundMaterial(THREE, { texture, image }, [mask, extra], half, {
         vec3 gn = gBump(0.); ${needles ? 'gn = mix(gn, gBump(6.), gNeedles);' : ''} gn = mix(gn, mix(gBump(3.), gBump(2.), gPlough), gField * (1. - gGreen)); gn = mix(gn, mix(gBump(1.), gBump(2.), gSoil), gRoad); ${sand ? `gn = mix(gn, ${mud ? 'gBump(2.)' : 'mix(vec3(.5, .5, 1.), gBump(5.), .55)'}, gSand);` : ''} gn = mix(gn, gBump(2.), gBurnt);
         gn = normalize((gn * 2. - 1.) * vec3(1.3, 1.3, 1.));
         gn.x += gField * (1. - gRoad) * gRowSlope * (1. - gGreen);
-        gn.xy += vec2(gSlope.x, -gSlope.y); gn = mix(gn, vec3(gn.xy * .035, 1.), gPool);
+        gn.xy += vec2(gSlope.x, -gSlope.y) + vec2(gPebble.x, -gPebble.y) * .9; gn = mix(gn, vec3(gn.xy * .035, 1.), gPool);
         normal = normalize(tbn * normalize(gn));`);
   };
   m.customProgramCacheKey = () => `gfx-ground-${half}-${sand}-${needles}-${fields}-${mud}`;

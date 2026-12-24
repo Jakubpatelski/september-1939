@@ -84,6 +84,11 @@ export class Nav {
     const i = Math.round((x + HALF) * F), j = Math.round((z + HALF) * F);
     return i > 0 && j > 0 && i < FN && j < FN && !this.fine[j * FN + i];
   }
+  // Whether plants can grow at a place: nothing solid stands there. Places out of bounds count as free.
+  grows(x, z) {
+    const { HALF, N } = this, y = this.terrain.height(x, z), at = (v) => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
+    return !this.cells[at(z) * N + at(x)].some((b) => x > b.min.x - 0.12 && x < b.max.x + 0.12 && z > b.min.z - 0.12 && z < b.max.z + 0.12 && b.max.y > y + 0.1 && b.min.y < y + 0.7);
+  }
   // Nearest cell of the main region, or -1.
   snap(x, z) {
     const { HALF, W } = this;

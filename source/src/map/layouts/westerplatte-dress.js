@@ -9,7 +9,7 @@ export function dress(B, ground, { rng: R }) {
   for (const [a, b] of [[-84, -54], [-45, -16.5], [1.5, 15], [25, 43], [52, 83], [94, 123]]) {
     for (let x = a; x < b - 0.01; x += 3) {
       const e = Math.min(x + 3, b), y = Math.min(ground(x, Z), ground(e, Z)) - 0.2, end = x === a || e >= b, h = H - (end && x > -82 && x < 120 ? R() * 0.9 : 0);
-      B.box('brick', x, y, Z - 0.22, e, y + h + 0.2, Z + 0.22, 0xffffff, { uv: 2, shade: 0.7, skip: 'B' }); B.solid(x, y, Z - 0.22, e, y + h + 0.2, Z + 0.22, 'brick');
+      B.box('brick', x, y, Z - 0.22, e, y + h + 0.2, Z + 0.22, 0xffffff, { uv: 2, shade: 0.7, skip: 'BW' }); B.solid(x, y, Z - 0.22, e, y + h + 0.2, Z + 0.22, 'brick');
       B.box('brick', x, y, Z - 0.36, x + 0.45, y + h + 0.3, Z + 0.36, 0xe8ddd6, { uv: 2, shade: 0.7, skip: 'B' });
       if (!end) { B.box('stone', x, y + h + 0.2, Z - 0.3, e, y + h + 0.3, Z + 0.3, 0xb7b0a2, { uv: 2.4 }); B.box('metal', x + 0.2, y + h + 0.3, Z - 0.02, x + 0.24, y + h + 0.95, Z + 0.02, IRON); for (const q of [0.55, 0.75, 0.93]) B.box('metal', x, y + h + q, Z - 0.012, e, y + h + q + 0.015, Z + 0.012, 0x55504a); }
     }

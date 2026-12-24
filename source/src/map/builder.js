@@ -26,6 +26,15 @@ export class Builder {
     q.forEach((a, i) => { const s = i < 2 ? shade : 1; b.pos.push(a.x, a.y, a.z); b.nor.push(n.x, n.y, n.z); b.uv.push(uv[i][0], uv[i][1]); b.col.push(c[0] * s, c[1] * s, c[2] * s); });
     b.idx.push(k, k + 1, k + 2); if (!tri) b.idx.push(k, k + 2, k + 3);
   }
+  // A curved skin through rows of points, lit smoothly. from: a point inside, so that the outside is the side that is seen.
+  surface(mat, rows, hex, { from, uv = 1.5 } = {}) {
+    const V = this.THREE.Vector3, P = rows.map((r) => r.map((a) => new V(...a))), N = P.map((r) => r.map(() => new V())), h = P.length - 1, w = P[0].length - 1, c = new V(...from), a = new V(), b = new V(), n = new V(); let side = 0; const faces = [];
+    for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) { const q = [P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j]]; n.copy(a.subVectors(q[2], q[0]).cross(b.subVectors(q[3], q[1]))); side += n.dot(a.copy(q[0]).add(q[2]).multiplyScalar(0.5).sub(c)); for (const [k, l] of [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]) N[k][l].add(n); faces.push([i, j]); }
+    const s = side < 0 ? -1 : 1, t = P[0][0].clone().applyMatrix4(this.m), k = this.batch(mat, t.x, t.z), base = k.pos.length / 3, col = this.linear(hex), turn = new this.THREE.Matrix3().getNormalMatrix(this.m);
+    for (let i = 0; i <= h; i++) for (let j = 0; j <= w; j++) { const p = P[i][j], u = [p.z / uv, (p.y + Math.abs(p.x)) / uv]; a.copy(p).applyMatrix4(this.m); n.copy(N[i][j]).multiplyScalar(s).applyMatrix3(turn).normalize(); k.pos.push(a.x, a.y + this.lift, a.z); k.nor.push(n.x, n.y, n.z); k.uv.push(...u); k.col.push(...col); }
+    for (const [i, j] of faces) { const p = base + i * (w + 1) + j, q = p + w + 1; k.idx.push(...(s > 0 ? [p, p + 1, q + 1, p, q + 1, q] : [p, q + 1, p + 1, p, q, q + 1])); }
+    return this;
+  }
   // One pane of glass, upright, from (x0, y0) to (x1, y1) at depth z of the current place.
   pane(x0, y0, x1, y1, z, whole = true) {
     const V = this.THREE.Vector3, c = new V((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(this.m), right = new V(1, 0, 0).transformDirection(this.m), normal = new V(0, 0, 1).transformDirection(this.m);
