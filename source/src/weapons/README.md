@@ -20,3 +20,4 @@
 - Rifle butt (`melee` action, key V): `weapon:melee` {shooter} when it starts, `weapon:hit` with `melee: true` and weaponId 'melee' when it lands. Numbers in `MELEE` in player.js.
 - Aim snap: zooming in close beside an enemy turns the sights onto him (`SNAP` in player.js). Off with aim help, never with a telescopic sight; turning away stops it.
 - `takeDamage` info has `at` for explosions: where it went off. `actor:killed` carries `weaponId`.
+- The bolt or slide runs back and forth with every shot (`cycle` in viewmodel.js), a pistol stays open after its last round, and the Luger has a part `toggle` that buckles upwards. A magazine leaves along `magDir`; its third number is backwards.

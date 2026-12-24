@@ -62,7 +62,7 @@ def fit(gun, name, hand, opt):
     return dict(at=(T0 + x[:3] / 1000).round(4).tolist(), turn=Ro.from_matrix(R).as_quat().round(4).tolist(), q=build(x).round(1).tolist())
 # Trigger: in front of its middle, from guard(b, z, y, len, h) in weapons.js. fist: the left hand holds a grip or a magazine. two: both hands on a pistol.
 TR = lambda z, y, hh: [-.002, y - hh * .45, z - .014]
-GUNS = dict(kar98k=TR(-.012, -.006, .032), wz29=TR(-.012, -.006, .032), mp38=TR(-.03, .026, .032), mors=TR(-.015, -.006, .03), mg34=TR(-.03, .044, .045), wz28=TR(-.038, .017, .034), p08=TR(-.028, .018, .027), vis35=TR(-.03, .012, .028))
+GUNS = dict(kar98k=TR(-.012, -.006, .032), wz29=TR(-.012, -.006, .032), mp38=TR(-.03, .026, .032), mors=TR(-.015, -.006, .03), mg34=TR(-.03, .044, .045), wz28=TR(-.038, .017, .034), p08=[-.002, -.002, -.065], vis35=TR(-.03, .012, .028))
 if __name__ == '__main__':
     guns = json.load(open(sys.argv[2])); out = {}
     for name in sys.argv[4:] or GUNS:

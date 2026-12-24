@@ -1,7 +1,7 @@
 // models: soldiers, weapons and vehicles. See README.md for what other parts can rely on.
 import * as THREE from 'three';
 import { createFace } from './face.js';
-import { GRIPS, LOOSE, FIST, PINCH, makeFingers } from './grips.js';
+import { GRIPS, REST_HAND, LOOSE, FIST, PINCH, makeFingers } from './grips.js';
 import { makeMaterial } from './material.js';
 import { handUniforms, faceDetail } from './pictures.js';
 import { WEAPON_IDS, weaponData, makeWeapon } from './weapons.js';
@@ -67,6 +67,7 @@ export function create(ctx) {
       const m = new THREE.SkinnedMesh(kit.geometry, body); m.castShadow = m.receiveShadow = true; m.boundingSphere = kit.geometry.boundingSphere.clone(); m.boundingBox = kit.geometry.boundingBox.clone(); m.name = i ? 'body-far' : 'body'; m.visible = !i;
       const use = k => m.geometry.setDrawRange(...k);
       m.onBeforeShadow = () => use(i ? farKit.shadow : away > 14 ? nearKit.shadowFar : nearKit.shadow); m.onAfterShadow = () => use(i ? farKit.look : nearKit.look);
+      m.onBeforeRender = () => use(i ? farKit.look : away > 7 ? nearKit.bald : nearKit.look); // loose hairs only from nearby
       object3D.add(m); m.bind(skeleton, new THREE.Matrix4()); return m;
     });
     const showParts = () => { meshes[0].visible = !isFar; meshes[1].visible = isFar; gunMesh.visible = !free && !isFar; };
@@ -158,6 +159,7 @@ export function create(ctx) {
     // Fingers close where a hand is on the gun, pinch the bolt, take the magazine, and hang loose otherwise.
     function fingers() {
       const g = S.grip, l = cur[F.lon], r = cur[F.ron], held = S.pistol && !free ? FIST : LOOSE;
+      if (free) { fingerL.pose(LOOSE, REST_HAND, hands.down); fingerR.pose(LOOSE, REST_HAND, hands.down); return; }
       fingerL.pose(S.lMag > 0.5 ? FIST : LOOSE, g ? g.L.bend : LOOSE, l); fingerR.pose(S.rTarget === 'bolt' ? PINCH : LOOSE, g ? g.R.bend : held, r);
     }
     let letGo = 0;

@@ -6,7 +6,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 D = sys.argv[1] + '/'; HERE = os.path.dirname(os.path.abspath(__file__))
-TILE, SIDE = 1024, 4  # sixteen faces in one picture
+TILE, SIDE, ROWS = 1024, 4, 5  # twenty faces in one picture
 SCALE, EYE_Y, EYE_Z = 0.955, 1.6625, -0.0868
 # name, how far the brows are drawn down, how far the eyes are narrowed, lids lowered, (colour strength, brightness, and for sooty men a lift of the dark parts) of the skin
 PEOPLE = [
@@ -14,7 +14,13 @@ PEOPLE = [
     ('Fire_Male_03', .50, .55, .12, (.80, 1.03, .84)), ('Fire_Male_05', .55, .60, .10, (.80, 1.03, .86)), ('Male_Adult_11', .10, .30, .08, (.90, .93)), ('Police_Male_04', .30, .55, .12, (.86, .95)),
     ('Delivery_Male_01', .40, .50, .14, (.76, 1.05, .90)), ('Sports_Male_01', .20, .45, .16, (.86, .96)), ('Medical_Male_03', .35, .40, .16, (.78, .97)), ('Pilot_Male_02', .50, .50, .14, (.80, 1.0)),
     ('Male_Adult_05', .25, .35, .16, (.84, .97)), ('Female_Adult_02', .20, .30, .10, (.84, .95)), ('Female_Adult_07', .10, .25, .08, (.88, .97)), ('Female_Adult_04', .10, .25, .08, (.86, .92)),
+    ('Male_Adult_20', .30, .45, .14, (.80, .92)), ('Fire_Male_01', .45, .50, .12, (.80, 1.03, .88)), ('Male_Adult_03', .30, .40, .16, (.72, .97)), ('Male_Adult_07', .25, .45, .12, (.84, 1.05)),
 ]
+# Colour of the eyes (the photographs share one grey pair): the light part of the iris
+IRIS = dict(blue=(118, 142, 165), grey=(128, 134, 134), green=(116, 126, 92), hazel=(134, 108, 66), brown=(104, 66, 38), dark=(74, 47, 30))
+EYES = 'brown blue dark grey hazel green blue grey dark hazel grey blue brown brown green blue hazel brown grey green'.split()
+# Loose hairs, length in mm: on the head, on the chin and cheeks, on the upper lip
+HAIR = {5: 5, 7: 4, 8: 0, 10: 9, 3: 10, 18: 9, 11: 8, 13: 24, 14: 25, 15: 20}; BEARD = {2: (3.5, 3.5), 4: (2.5, 3), 8: (10, 8), 9: (4, 4.5), 10: (0, 7), 11: (5, 6), 12: (10, 8)}
 MOUTH, EYE = (.0, .0, .20, .43), (.205, .0, .335, .145)  # where mouth and eye lie in the avatars' picture
 
 # The face gets most of the room in the new picture, the back of the head little.
@@ -32,11 +38,38 @@ def picture(im):  # im: float array, row 0 at the top
     for c in range(im.shape[2]): out[..., c] = map_coordinates(im[..., c], [np.clip((1 - v) * n - .5, 0, n - 1), np.clip(u * n - .5, 0, n - 1)], order=1)
     return out
 
+def hairs(q, a, P, kind, nu, nv, t, E, rng):  # where hair grows, from the photograph: triangle, place in it, length, kind (0 head, 1 beard, 2 moustache, 3 lashes)
+    a = np.clip(a, 1, 255)[::2, ::2]; n = a.shape[0]; L = a @ [.3, .59, .11]; f = np.median(a[90:120, 230:280].reshape(-1, 3), 0); c = np.median(a[215:260, 150:190].reshape(-1, 3), 0); skin = max(f @ [.3, .59, .11], c @ [.3, .59, .11])
+    fine = np.sqrt(gaussian_filter((L - gaussian_filter(L, 3)) ** 2, 5)) / skin; red = lambda x: (x[..., 0] - x[..., 1]) / x[..., 0]; pale = 1 - gaussian_filter(red(a), 3) / red(f); dark = 1 - gaussian_filter(L, 2) / skin
+    m = np.clip((fine - .035) / .05, 0, 1) * .7 + np.clip((dark - .35) / .3, 0, 1) + np.clip((pale - .22) / .25, 0, 1) * .8; m = np.clip(gaussian_filter(m, 2) * 1.3 - .4, 0, 1)
+    A, B, C = P[t[:, 0]], P[t[:, 1]], P[t[:, 2]]; area = np.linalg.norm(np.cross(B - A, C - A), axis=1) / 2; area[(kind[t] != 0).any(1)] = 0; N = 60000
+    T = rng.choice(len(t), N, p=area / area.sum()); r, s = np.sqrt(rng.random(N)), rng.random(N); b = np.stack([1 - r, r * (1 - s), r * s], 1)
+    x = (nu[t[T]] * b).sum(1); y = 1 - (nv[t[T]] * b).sum(1); m = m[np.clip((y * n).astype(int), 0, n - 1), np.clip((x * n).astype(int), 0, n - 1)]; side = np.abs(x - .5)
+    ear = (side > .29) & (side < .41) & (y > .37) & (y < .66); eyes = (side < .24) & (y > .24) & (y < .42)
+    head = ~ear & ~eyes & ((y < .40) | ((side > .40) & (y < .64)) | ((side > .26) & (y < .46))); lip = (side < .11) & (y > .495) & (y < .53); chin = ~lip & (y > .46) & (y < .80) & (side < .33) & ~((side < .12) & (y > .44) & (y < .60)) & ~((side < .10) & (y < .50))
+    K = np.where(head, 0, np.where(lip, 2, np.where(chin, 1, -1))); cm, lm = BEARD.get(q, (0, 0)); mm = np.select([K == 0, K == 1, K == 2], [HAIR.get(q, 12), cm, lm], 0); ok = (rng.random(N) < m) & (mm > 0)
+    out = []
+    for k, much in ((0, 880), (1, 640), (2, 150)):
+        at = np.flatnonzero(ok & (K == k)); share = min(1, len(at) / (N * (.22 if k == 0 else .05 if k == 1 else .004))); at = at[:int(much * share)]; long = mm[at] * (.6 + .8 * rng.random(len(at))) * np.clip(m[at] + .25, .4, 1); out += [(T[i], b[i, 1] * 255, b[i, 2] * 255, l * 10, k) for i, l in zip(at, long)]
+    for s in (-1, 1):  # lashes: the lowest skin above the eyeball, seen from the front
+        ex = s * abs(E[0]); near = np.flatnonzero((np.abs(P[t][:, :, 0] - ex).max(1) < .03) & (np.abs(P[t][:, :, 1] - E[1]).max(1) < .03)); a2, b2, c2 = (P[t[near, k]] for k in range(3)); d = (b2[:, 0] - a2[:, 0]) * (c2[:, 1] - a2[:, 1]) - (c2[:, 0] - a2[:, 0]) * (b2[:, 1] - a2[:, 1]); d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+        for dx in np.linspace(-.0135, .0135, 26 if 13 <= q <= 15 else 20):
+            last = None
+            for yy in np.arange(E[1] + .012, E[1] - .008, -.0003):
+                px, py = ex + dx - a2[:, 0], yy - a2[:, 1]; u = (px * (c2[:, 1] - a2[:, 1]) - py * (c2[:, 0] - a2[:, 0])) / d; v = (py * (b2[:, 0] - a2[:, 0]) - px * (b2[:, 1] - a2[:, 1])) / d; hit = np.flatnonzero((u >= 0) & (v >= 0) & (u + v <= 1))
+                if not len(hit): continue
+                z = a2[hit, 2] + u[hit] * (b2[hit, 2] - a2[hit, 2]) + v[hit] * (c2[hit, 2] - a2[hit, 2]); h = hit[z.argmin()]
+                if kind[t[near[h], 0]] == 1: break
+                last = (near[h], u[h] * 255, v[h] * 255)
+            else: last = None
+            if last: out.append((*last, (62 if 13 <= q <= 15 else 46) * (.8 + .4 * rng.random()), 3))
+    n = [sum(o[4] == k for o in out) for k in range(4)]; print('  hairs', n); r = np.array(out, 'f8').round().astype(int); return dict(t=b64(r[:, 0], '<u2'), b=b64(r[:, 1:5].clip(0, 255), 'u1'))
+
 old = json.load(open(HERE + '/head0.json')); oP = np.array(old['p']).reshape(-1, 3); oJ = np.array(old['j']).reshape(-1, 4); oW = np.array(old['w']).reshape(-1, 4) / 255
 neckW = np.stack([((oJ == b) * oW).sum(1) for b in (2, 3)], 1)
 b64 = lambda a, t: base64.b64encode(np.asarray(a).astype(t).tobytes()).decode()
 
-sheet = np.zeros((TILE * SIDE, TILE * SIDE, 3), 'u1'); half = TILE // 2; nsheet = np.full((half * SIDE, half * SIDE, 2), 128, 'u1'); heads = []; jobs = []
+sheet = np.zeros((TILE * ROWS, TILE * SIDE, 3), 'u1'); half = TILE // 2; nsheet = np.full((half * ROWS, half * SIDE, 2), 128, 'u1'); heads = []; jobs = []
 for q, (name, brow, squint, lid, (sat, light, *lift)) in enumerate(PEOPLE):
     d = np.load(D + f'js/{name}.npz'); p, u = d['p'].astype('f8'), d['u'].astype('f8'); mo = {k: d[k].astype('f8') for k in d.files if k not in 'pu'}
     # corners, and which piece of the picture they hang together in
@@ -76,15 +109,18 @@ for q, (name, brow, squint, lid, (sat, light, *lift)) in enumerate(PEOPLE):
     im = np.asarray(Image.open(glob.glob(D + f'head/{name}__*head*color*')[0]).convert('RGB')).astype('f4'); 
     a = picture(im); a = 255 * np.clip(a / 255, 0, 1) ** (lift[0] if lift else 1); g = a @ [.3, .59, .11]; a = (g[..., None] + (a - g[..., None]) * sat) * light
     S = TILE; eb = slice(int(S * (1 - BOX_EYE[3])), S), slice(0, int(S * BOX_EYE[2])); a[eb] = a[eb] * [.92, .88, .85]
+    yy, xx = np.mgrid[:S, :S]; rad = np.hypot(xx - (59.3), yy - (887 + 67.5)); lum = a @ [.3, .59, .11]; ring = np.clip((17.2 - rad) / 1.5, 0, 1) * np.clip((rad - 5) / 1.5, 0, 1) * np.clip((150 - lum) / 40, 0, 1); a = a + ring[..., None] * (np.array(IRIS[EYES[q]]) * (lum[..., None] / 116) - a)
+    if 13 <= q <= 15: # no earrings
+        g2 = np.arange(S) / S; X, Y = np.meshgrid(np.abs(g2 - .5), g2); zone = (X > .28) & (X < .42) & (Y > .50) & (Y < .68); red = (a[..., 0] - a[..., 1]) / (a[..., 0] + 1); bad = gaussian_filter((zone & (red > .52)).astype('f4'), 3); bad = np.clip(bad * 4, 0, 1)[..., None]; a = a * (1 - bad) + np.median(a[zone & (red < .45) & (lum > 90)], 0) * bad
     r, c = q // SIDE, q % SIDE; sheet[r * S:(r + 1) * S, c * S:(c + 1) * S] = np.clip(a, 0, 255)
     nm = picture(np.asarray(Image.open(D + f'norm/{name}.tga').convert('RGB')).astype('f4'))[..., :2]; nm = (nm[::2, ::2] + nm[1::2, ::2] + nm[::2, 1::2] + nm[1::2, 1::2]) / 4; nsheet[r * half:(r + 1) * half, c * half:(c + 1) * half] = np.clip(nm, 0, 255)
     nk = (kind == 0) & (P[:, 1] < 1.57) & (P[:, 1] > 1.50) & (P[:, 2] < 0); tone = np.median(a[np.clip(((1 - nv[nk]) * S).astype(int), 0, S - 1), np.clip((nu[nk] * S).astype(int), 0, S - 1)], 0)
-    heads.append(dict(p=b64(np.round(P * 16000), '<i2'), u=b64(np.round(np.c_[nu, nv] * 65535), '<u2'), w=b64(np.round(W5 * 255), 'u1'), i=b64(t, '<u2'), e=[round(float(x), 4) for x in E], tone='#%02x%02x%02x' % tuple(int(x) for x in tone)))
+    heads.append(dict(p=b64(np.round(P * 16000), '<i2'), u=b64(np.round(np.c_[nu, nv] * 65535), '<u2'), w=b64(np.round(W5 * 255), 'u1'), i=b64(t, '<u2'), e=[round(float(x), 4) for x in E], tone='#%02x%02x%02x' % tuple(int(x) for x in tone), h=hairs(q, a, P, kind, nu, nv, t, E, np.random.default_rng(q))))
     jobs.append(dict(p=P.round(5).ravel().tolist(), i=t.ravel().tolist(), kind=kind.tolist()))
     print(name, 'corners', len(P), 'triangles', len(t), 'jaw %.2f lids %.2f' % (mj, ml), 'eyes', E, heads[-1]['tone'])
 json.dump(jobs, open(D + 'full.json', 'w')); subprocess.run(['node', HERE + '/lighter.mjs', D + 'full.json', D + 'lo.json'], check=True, env={**os.environ})
 for h, l in zip(heads, json.load(open(D + 'lo.json'))): h['lo'] = dict(s=b64(l['s'], '<u2'), i=b64(l['i'], '<u2'))
 json.dump(heads, open(D + 'heads.json', 'w'))
-Image.fromarray(sheet).save(D + 'faces.webp', quality=78, method=4)
+Image.fromarray(sheet).save(D + 'faces.webp', quality=73, method=4)
 for i, n in enumerate(('facenx', 'faceny')): Image.fromarray(nsheet[..., i]).save(D + n + '.webp', quality=60, method=4)
 print({f: os.path.getsize(D + f) >> 10 for f in ('heads.json', 'faces.webp', 'facenx.webp', 'faceny.webp')}, 'KB')

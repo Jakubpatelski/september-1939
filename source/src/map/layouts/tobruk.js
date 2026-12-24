@@ -50,8 +50,8 @@ export const CRATERS = [
 
 const lime = 0xe2d6c0;
 export const BUILDINGS = [
-  { id: 'road-house', r: [44, -46, 56, -36], wall: 'plaster', color: lime, ruin: true, y: 6, doors: [['S', 48.5], ['N', 51.5], ['W', -40.5]] },
-  { id: 'cistern-house', r: [-84, -22, -75, -13], wall: 'plaster', color: 0xd6c8b0, ruin: true, y: 5, doors: [['S', -79.5], ['E', -17.5]] },
+  { id: 'road-house', core: 'stone', r: [44, -46, 56, -36], wall: 'plaster', color: lime, ruin: true, y: 6, doors: [['S', 48.5], ['N', 51.5], ['W', -40.5]] },
+  { id: 'cistern-house', core: 'stone', r: [-84, -22, -75, -13], wall: 'plaster', color: 0xd6c8b0, ruin: true, y: 5, doors: [['S', -79.5], ['E', -17.5]] },
 ];
 
 const S = (kind, list) => list.map((r) => [kind, ...r]);

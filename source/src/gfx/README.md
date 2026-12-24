@@ -16,6 +16,9 @@
 - Bare earth in `ground.js` gets damp and dusty patches, cart tracks and stones (`gStone`). Field edges wander by `ragged` in `map/util.js`, and `plants.js` mixes both sides near them. Grass and blades grow wherever nothing solid stands (`nav.grows`), also where nobody can walk.
 - `air.js`: haze that glows towards the sun, ground mist, cloud shadows. Changes three's own shader parts, so it must run before any material is used.
 - `sky(name)`: `sky` (golden, Mokra), `skyMist` (Westerplatte), `skySmoke` (Warsaw).
+- The sky picture is bent so that its sun stands where the light of the battle comes from (`PHOTO_SUN` in `core/environment.js`; a new sky needs its height there). Works well up to about 25 degrees; higher suns pull the low clouds into streaks. `relief` in MOOD, 0 to 1, gives a closed grey sky the shape of clouds. The sky is drawn once per battle, so it costs nothing per frame.
+- Haze is cooler away from the sun and warmer towards it, by the same rule in `air.js` and in the sky; change both together.
+- `ao` in `post.js` also looks for small shadows towards the sun (green channel) that the shadow map is too coarse for. `uNight` takes the colour out of dark things at night, as eyes do; fires keep theirs.
 - `createPost(env)` (`post.js`): shading in corners, glow, sun rays, film grading. Off on Low.
 
 Light of a battle: the layout's `MOOD`; all keys are in `core/environment.js`. Mokra uses the defaults there.
@@ -55,3 +58,17 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `haystack` in `map/structures.js` is one uneven dome from `Builder.surface` (with `map` for the straw direction) plus loose locks of straw.
 - `wire` in `map/layouts/parts.js`: posts, sagging strands of flat strips, short crossed barbs. Its extra chances come from `h()`, so `R` keeps its order.
 - Outdoor `wood` and `bark` lose colour and are never black (colour step in `gfx/index.js`). For old wood use light grey-brown vertex colours such as 0x958a78: they are multiplied with the scan, so a dark colour comes out nearly black.
+
+### Walls and roofs (24 December, third round)
+
+- Rain marks on `plaster` and `facade` are two slow noises, never lines from eave to ground: those read as planks.
+- `ROOFS` (tile, thatch): faded and dark patches, and moss from noise in the picture's own coordinates (y counts up from the eaves).
+- Rooms: brick walls are plastered inside (`PLAIN_GRAIN`) and show their bricks only where the paint is gone.
+- `map/props.js`: crates, log piles, tank traps. The wood scan shows nine boards side by side; `plank()` puts one board of it on one face, so use it wherever single boards are built.
+
+### Mountains, rock, snow (24 December)
+
+- `pictures-far.js`: the real mountains round Ankenes and Monte Cassino, drawn by `tools/gfx/panorama.py` from public height data (credit for Kartverket in the settings, keep it). `panorama()` in `map/layouts/stone.js` hangs the picture in a ring round the map. The sun in it is baked in: if a battle's sun moves, draw it again.
+- `rocks()` in `stone.js`: a ball cut by random flat faces, lit smoothly. Keep the number of `R()` calls, or every rock and tree after it moves.
+- `ground.js`: `gFloor` is the forest floor (needles, moss, twigs), `snow` adds wind drifts, a rim at its edge and glints, `stony` dries out the grass.
+- `horizon` in `trees.js` breaks up its edge with `GRAIN` and rounds its crowns with `relief`.

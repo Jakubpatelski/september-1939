@@ -17,7 +17,7 @@ const COLOR = `
 #else
 #define FOLDS .0010
 #endif
-bool high=vSurf.z>9.5; int mk=int(vSurf.z+.5)-(high?10:0); vec3 op=vOP; float mdist=length(vViewPosition); float near=1.-smoothstep(6.,22.,mdist);
+bool high=vSurf.z>9.5; int mk=int(vSurf.z+.5)-(high?10:0); vec3 op=vOP; float kindly=fract(vSurf.z+.5); if(kindly<.4||kindly>.8) op=op.xzy; float mdist=length(vViewPosition); float near=1.-smoothstep(6.,22.,mdist);
 float mH=0.; float mR=0.; float mAO=1.; float wear=0.; vec3 gN=vec3(0.); vec2 fN=vec2(0.); bool mapped=vMap.x>=0.;
 float big=mn(op*3.1+7.), med=mn(op*11.);
 // how directions on the surface run on screen
@@ -37,7 +37,7 @@ if(layer>=0){
   }
   float l=dt.r*2.; diffuseColor.rgb*=layer==2?pow(l,1.5):layer==0||layer==4?pow(l,1.7):l; mR=(1.-l)*(layer==3?.5:layer==1?.45:.2);
 }
-if(mapped&&mk!=2){ vec4 fo=texture2D(uFolds,vMap); fN=(fo.xy*2.-1.)*1.35; mAO=max(pow(fo.z,1.2),.4); diffuseColor.rgb*=max(pow(fo.w*2.,1.2),.55); }
+if(mapped&&mk!=2){ vec4 fo=texture2D(uFolds,vMap); fN=(fo.xy*2.-1.)*1.85; mAO=max(pow(fo.z,1.2),.4); diffuseColor.rgb*=max(pow(fo.w*2.,1.2),.55); }
 if(mk==1||mk==8||mk==9){ // cloth
   diffuseColor.rgb*=.94+.10*big+.03*med; 
   if(near>0.){ // creases: across the limb at elbow and knee, over the belt and where the trousers meet the boots, long loose folds elsewhere
@@ -47,7 +47,7 @@ if(mk==1||mk==8||mk==9){ // cloth
     vec3 bend=vec3(med,big,mn(op*9.+20.))*.9; vec2 round=sleeve>.5?vec2(op.z*9.,(ax+op.y)*6.):op.xz*8.;
     float a=mn(vec3(along*62.+bend.z*3.+round.x*.8,round)+3.), b=mn(op*vec3(34.,7.,34.)+bend*2.); a=1.-abs(2.*a-1.); b=1.-abs(2.*b-1.);
     float crease=mix(b*b*.30,a*a,clamp(joint,0.,1.)); if(mk==9) crease=mn(op*vec3(16.,22.,16.))*.7+.3*a;
-    mH=crease*(mk==9?.0035:.0030)*near; diffuseColor.rgb*=mix(1.,.62+.62*crease,(.25+.6*clamp(joint,0.,1.))*near*(mk==9?.6:.8));
+    mH=crease*(mk==9?.0035:.0030+.0022*clamp(joint,0.,1.))*near; diffuseColor.rgb*=mix(1.,.62+.62*crease,(.25+.6*clamp(joint,0.,1.))*near*(mk==9?.6:.8));
     float nap=mn(op*vec3(420.,520.,420.)); diffuseColor.rgb*=1.+(nap-.5)*.34*(mk==8?.45:1.)*(1.-smoothstep(1.5,5.,mdist)); // the nap of the wool
   }
   // dust from the ground up, earth on knees, elbows and hem, sweat under the straps; dirt = how long this man has been out here
@@ -60,10 +60,14 @@ if(mk==1||mk==8||mk==9){ // cloth
   if(mapped) diffuseColor.rgb*=texture2D(uSkin,vec2(vMap.x,1.-vMap.y)).rgb;
 }else if(mk==2){ // skin
   if(vMap.x>1.5){ vec3 hc=texture(uDetail,vec3(vMap.x-2.,1.-vMap.y,5.)).rgb; hc=pow(hc,vec3(2.2))/vec3(.49,.284,.187); diffuseColor.rgb*=mix(vec3(1.),hc,1.15); }
-  else if(mapped){ vec2 sk=vec2(vMap.x,1.-vMap.y); diffuseColor.rgb*=texture2D(uSkin,sk).rgb; fN=(texture2D(uRelief,sk).xy*2.-1.); mR=-.12*smoothstep(.45,.8,mn(op*26.+3.)); }
+  else if(mapped){ vec2 sk=vec2(vMap.x,1.-vMap.y); diffuseColor.rgb*=texture2D(uSkin,sk).rgb; fN=(texture2D(uRelief,sk).xy*2.-1.); 
+    vec3 fp=vec3(op.x,op.y-1.6625,op.z); float mid=exp(-fp.x*fp.x/.0011), warm=mn(op*31.+vSurf.w*3.), blot=mn(op*95.); // blood under the skin: warmer nose, cheeks and ears, cooler jaw, never one even colour
+    float flush=smoothstep(.40,.75,warm)*.6+exp(-dot(fp.xy-vec2(0.,-.035),fp.xy-vec2(0.,-.035))/.00035)*.7+exp(-pow((abs(fp.x)-.043)/.018,2.)-pow((fp.y+.032)/.020,2.))*.6;
+    if(vSurf.x>.52) diffuseColor.rgb*=mix(vec3(.965,.99,1.01),vec3(1.07,.935,.90),clamp(flush,0.,1.))*(.95+.10*blot);
+    mR=.10-.15*mid*smoothstep(-.02,.03,fp.y)*smoothstep(.075,.05,fp.y)-.14*exp(-pow(fp.x/.012,2.)-pow((fp.y+.03)/.022,2.))-.10*smoothstep(.45,.8,mn(op*26.+3.))+.10*(blot-.5); } // oil on forehead and nose, dull cheeks
   else diffuseColor.rgb*=.86+.2*mn(op*34.)+.08*med;
   float grime=smoothstep(.30,.95,mn(op*17.+vSurf.y*50.)*.6+mn(op*90.)*.4); diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.37),grime*vSurf.y*.8);
-  mH=(mn(op*900.)*.00010+mn(op*380.)*.00016)*near-(mapped?dot(diffuseColor.rgb,vec3(FOLDS)):0.)*near;
+  mH=(mn(op*900.)*.00013+mn(op*380.)*.00019)*near-(mapped?dot(diffuseColor.rgb,vec3(FOLDS)):0.)*near;
 }else if(mk==3){ // wood: oiled, darker where it is handled
   diffuseColor.rgb*=.72+.45*mn(vec3(op.x*30.,op.y*30.,op.z*5.)+3.); mR+=(med-.5)*.12;
 }else if(mk==4){ // leather
@@ -97,26 +101,33 @@ if(mk==1||mk==8||mk==9){ // cloth
 }
 if(mk==0||mk==3||mk==4){ // bare edges
   float cv=length(dFdx(n0))+length(dFdy(n0)), ps=length(pX)+length(pY), ou=dot(dFdx(n0),pX)+dot(dFdy(n0),pY); cv=ou>0.?cv/max(ps,1e-7):0.;
-  wear=smoothstep(90.,420.,cv)*smoothstep(.25,.65,mn(op*70.)*.6+med*.5)*(1.-smoothstep(3.,9.,mdist));
+  float ew=cv*ps; wear=mix(1.,.3,smoothstep(.5,1.4,ew))*smoothstep(90.,420.,cv)*smoothstep(.25,.65,mn(op*70.)*.6+med*.5)*(1.-smoothstep(3.,9.,mdist));
   if(mk==0){ vec3 bare=vSurf.y>.45?vec3(.42,.41,.39):diffuseColor.rgb*1.7; diffuseColor.rgb=mix(diffuseColor.rgb,bare,wear*(vSurf.y>.45?.55:.35)); mR-=wear*.12; }
   else{ diffuseColor.rgb*=1.+wear*(mk==3?.55:.7); mR+=wear*.1; }
 }
 #ifdef CLOSE
+float px=length(pX)+length(pY); vec3 sk=vec3(op.x*.8+op.y*.6,op.y*.8-op.x*.6,op.z+op.x*.13); // size of a pixel on the gun; no detail finer than that, or it sparkles
+#define FINER(w) (1.-smoothstep(.3,.9,px/(w)))
+bool check=fract(vSurf.z+.5)>.6; if(check){ // checkering and knurling: small pyramids between crossing cuts
+  vec2 q=vec2(op.z*.83+op.y*.56,op.z*.83-op.y*.56)/.00125; vec2 t=1.-abs(fract(q)-.5)*2.; float pyr=min(t.x,t.y), f=FINER(.0012);
+  diffuseColor.rgb*=mix(.80,.42+.75*smoothstep(0.,.55,pyr),f); mH+=smoothstep(0.,.8,pyr)*.00022*f*near; mR+=.10; }
 if(mk==0&&vSurf.y>.3){ // the player's own gun: blued steel, machined lengthwise, rubbed thin where hands and cloth touch it, with a film of oil
-  float mill=mn(op*vec3(1500.,1500.,55.)), film=mn(op*vec3(38.,38.,17.)+5.), spots=mn(op*120.), touch=smoothstep(.42,.70,mn(op*vec3(24.,24.,11.)+9.)*.7+med*.3);
-  diffuseColor.rgb*=.90+.22*mill; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.120,.119,.116),touch*.40*(1.-step(.6,vSurf.y)));
-  float dir=mn(op*7.+2.); vec3 sp=vec3(op.x+op.y,op.y-op.x,op.z); float hair=0.;
-  for(int i=0;i<2;i++){ float f=i==0?1.:-1.; float q=sp.z*(i==0?95.:140.)+f*(sp.x*70.+sp.y*50.)+mn(sp*(i==0?22.:35.)+float(i)*4.)*2.2; float d=abs(fract(q)-.5), wd=max(fwidth(q)*.7,.012); hair=max(hair,(1.-smoothstep(0.,wd,d))*min(1.,.012/wd*2.)*smoothstep(.60,.76,mn(sp*vec3(60.,60.,34.)+float(i)*11.))); }
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.27),hair*.55);
-  float rust=smoothstep(.70,.84,spots*.35+mn(op*430.)*.65)*smoothstep(.45,.75,med); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.060,.036),rust*.35);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.295,.28),clamp(wear*.6*smoothstep(.25,.6,mn(op*vec3(90.,90.,40.)+13.)),0.,.6));
-  mR+=(film-.55)*.34-.05+(mill-.5)*.14+rust*.35-hair*.08; mH+=((mill-.5)*.000035-hair*.00006)*near;
-}else if(mk==3){ // walnut and beech: open pores along the grain, dents, scratches, hand grease
-  float pore=mn(op*vec3(620.,620.,26.)), line=mn(op*vec3(150.,150.,7.)+4.), grease=smoothstep(.40,.72,mn(op*vec3(15.,15.,8.)+3.));
-  diffuseColor.rgb*=(.80+.36*line)*(1.-.42*smoothstep(.62,.80,pore)); diffuseColor.rgb*=mix(1.,.66,grease*.7);
-  float q=op.z*42.+op.y*75.+mn(op*24.)*2.6, d=abs(fract(q)-.5), wd=max(fwidth(q)*.7,.016), cut=(1.-smoothstep(0.,wd,d))*min(1.,.016/wd*2.)*smoothstep(.60,.74,mn(op*vec3(48.,48.,26.)+17.));
-  float dent=smoothstep(.76,.84,mn(op*vec3(85.,85.,60.)+31.)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.75+vec3(.015,.010,.006),cut*.7); diffuseColor.rgb*=1.-.38*dent;
-  mR+=-.10*grease+.16*smoothstep(.6,.8,pore)+.1*cut+(mn(op*vec3(40.,40.,18.)+8.)-.5)*.2; mH-=(smoothstep(.6,.8,pore)*.00006+cut*.00012+dent*.0003)*near;
+  bool blued=vSurf.y<.93; float mill=(mn(sk*vec3(1400.,1400.,45.))-.5)*FINER(.0012), film=mn(sk*vec3(38.,38.,15.)+5.)*.6+mn(sk*vec3(90.,90.,40.)+1.)*.4, touch=smoothstep(.46,.74,mn(sk*vec3(22.,22.,9.)+9.)*.6+mn(sk*vec3(55.,55.,24.)+2.)*.4);
+  diffuseColor.rgb*=1.+.20*mill; if(blued) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.200,.190,.180),touch*.30);
+  float hair=0.; for(int i=0;i<2;i++){ float f=float(i); vec2 u=i==0?vec2((sk.x+sk.y)*330.+sk.z*24.,sk.z*26.):vec2((sk.y-sk.x)*170.-sk.z*150.,sk.z*40.+sk.x*60.); u.x+=mn(sk*14.+f*5.)*.9; float id=floor(u.x), h=mh(vec3(id,floor(u.y+f*.37),f+3.)), d=abs(fract(u.x)-.5), wd=max(fwidth(u.x)*.7,.02), y=fract(u.y+f*.37); hair=max(hair,(1.-smoothstep(0.,wd,d))*min(1.,.03/wd)*step(h,i==0?.10:.05)*smoothstep(0.,.2,y)*smoothstep(.9,.5,y)); }
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.44,.41),hair*.34);
+  float rust=smoothstep(.72,.86,mn(sk*150.)*.4+mn(sk*430.)*.6)*smoothstep(.5,.8,mn(sk*31.+8.))*FINER(.003); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.064,.038),rust*.35);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.485,.46),wear*.55*smoothstep(.2,.6,mn(sk*vec3(80.,80.,30.)+13.)));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.034,.027),smoothstep(.62,.25,vSurf.w)*.45); mR+=smoothstep(.62,.25,vSurf.w)*.22; // old oil and dust in the corners
+  mR+=(film-.5)*.30+touch*(blued?.06:0.)+rust*.35-hair*.08-wear*.05; mH+=(mill*.000022-hair*.00003)*near;
+}else if(mk==0){ // plastic: a dull shine, fingermarks
+  float mark=mn(sk*vec3(60.,60.,40.)); mR+=(mark-.5)*.18; diffuseColor.rgb*=.92+.16*mn(sk*vec3(170.,170.,60.));
+}else if(mk==3){ // walnut and beech: open pores along the grain, a few scratches, hand grease
+  float pore=mn(sk*vec3(620.,620.,24.)), line=mn(sk*vec3(150.,150.,6.)+4.)*.6+mn(sk*vec3(330.,330.,11.)+4.)*.4, fig=mn(vec3(sk.xy*46.,sk.z*3.)+mn(sk*vec3(18.,18.,5.))*1.6), grease=smoothstep(.36,.74,mn(sk*vec3(15.,15.,6.)+3.)*.6+mn(sk*vec3(37.,37.,16.)+7.)*.4), pf=FINER(.0016);
+  diffuseColor.rgb*=(.80+.36*line)*(.84+.30*fig)*(1.-.40*pf*smoothstep(.60,.80,pore)); diffuseColor.rgb*=mix(vec3(1.),vec3(.76,.71,.66),grease*.6);
+  vec2 u=vec2(sk.y*120.+sk.z*46.+mn(sk*17.)*1.2,sk.z*30.); float h=mh(vec3(floor(u),2.)), d=abs(fract(u.x)-.5), wd=max(fwidth(u.x)*.7,.02), cut=(1.-smoothstep(0.,wd,d))*min(1.,.035/wd)*step(h,.07)*smoothstep(0.,.25,fract(u.y))*smoothstep(1.,.6,fract(u.y));
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.6+vec3(.012,.008,.005),cut*.6); diffuseColor.rgb*=mix(.62,1.,smoothstep(.2,.7,vSurf.w));
+  mR+=-.12*grease+.14*pf*smoothstep(.6,.8,pore)+.1*cut+(fig-.5)*.10; mH-=(pf*smoothstep(.6,.8,pore)*.00005+cut*.00008)*near;
 }else if(mk==4){ // the sling: worn pale along its edges, cracked where it bends
   float crack=smoothstep(.66,.76,mn(op*vec3(210.,210.,520.))); diffuseColor.rgb*=1.-.22*crack; mH-=crack*.00005*near; mR+=(mn(op*70.)-.5)*.2;
 }else if(mk==2&&mapped){ // earth and gun oil worked into the lines of the hands
@@ -143,7 +154,7 @@ const NORMAL = `
 // Light that enters skin comes out a little further on, redder: the edge of a shadow on a face is soft and warm.
 const SKIN_LIGHT = `
 #if NUM_DIR_LIGHTS > 0
-if(mk==2&&(mapped||vSurf.x>.2)){ float w=dot(normal,directLight.direction), t=max(0.,(w+.42)/1.42)-max(0.,w); reflectedLight.directDiffuse+=directLight.color*RECIPROCAL_PI*diffuseColor.rgb*vec3(1.,.42,.28)*t*.55; }
+if(mk==2&&(mapped||vSurf.x>.2)){ float w=dot(normal,directLight.direction), t=max(0.,(w+.42)/1.42)-max(0.,w); reflectedLight.directDiffuse+=directLight.color*RECIPROCAL_PI*diffuseColor.rgb*vec3(1.,.42,.28)*t*.42; }
 #endif
 `;
 
@@ -165,7 +176,7 @@ export function makeMaterial(opts = {}, pictures = uniforms) {
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + SKIN_LIGHT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mAO; reflectedLight.indirectSpecular*=mAO*mAO; reflectedLight.directDiffuse*=mix(1.,mAO,.35);');
   };
-  m.customProgramCacheKey = () => 'ww-models-9';
+  m.customProgramCacheKey = () => 'ww-models-12';
   // three does not copy shader hooks when a material is cloned, so do it here
   m.clone = () => { const c = makeMaterial({}, pictures); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
   return m;

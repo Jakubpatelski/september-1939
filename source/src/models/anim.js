@@ -75,13 +75,13 @@ export function basePose(o, st, S) { // S: {t, phase, speed, mx, mz, pistol, see
   o[F.srx] += br * 0.010; o[F.gy] += br * 0.004; o[F.px] = sway * 0.012; o[F.srz] = -sway * 0.012; o[F.hry] += Math.sin(S.t * 0.4 + S.seed * 31) * 0.28; o[F.grx] += br * 0.012;
 }
 // Civilians have no gun: both hands are free. `hands` holds the current weights of the ways to hold them.
-const HANDS = { down: [-0.235, -0.31, -0.06], head: [-0.075, 0.40, 0.02], up: [-0.27, 0.42, -0.20], chest: [-0.05, 0.02, -0.24] };
+const HANDS = { down: [-0.242, -0.322, -0.03], head: [-0.075, 0.40, 0.02], up: [-0.27, 0.42, -0.20], chest: [-0.05, 0.02, -0.24] };
 export const NO_HANDS = () => ({ down: 1, head: 0, up: 0, chest: 0 });
 export function freeHands(o, st, S, hands) {
   o[F.lon] = o[F.ron] = 0; if (st === 'die') return;
   const at = [0, 0, 0]; let sum = 0; for (const k in HANDS) { sum += hands[k]; for (let i = 0; i < 3; i++) at[i] += HANDS[k][i] * hands[k]; }
   for (let i = 0; i < 3; i++) at[i] /= sum || 1;
-  const down = hands.down / (sum || 1), swing = S.speed > 0.25 ? Math.sin((S.phase - 0.25) * Math.PI * 2) * 0.22 * down : 0, lift = S.speed > 0.25 ? 0.12 * down : 0, shiver = hands.head * Math.sin(S.t * 23 + S.seed * 9) * 0.004;
+  const down = hands.down / (sum || 1), run = sm((S.speed - 1.8) / 1.6), swing = S.speed > 0.25 ? Math.sin((S.phase - 0.25) * Math.PI * 2) * lerp(0.15, 0.24, run) * down : 0, lift = S.speed > 0.25 ? lerp(0.012, 0.20, run) * down : 0, shiver = hands.head * Math.sin(S.t * 23 + S.seed * 9) * 0.004;
   put(o, { lx: at[0], ly: at[1] + lift + Math.abs(swing) * 0.3 + shiver, lz: at[2] - swing - lift * 0.6, rx: -at[0], ry: at[1] + lift + Math.abs(swing) * 0.3 - shiver, rz: at[2] + swing - lift * 0.6 });
   o[F.pry] *= 0.3; o[F.sry] *= 0.4; o[F.hry] *= 0.5;
   o[F.srx] -= hands.head * (st === 'crouch' ? 0.42 : 0.14); o[F.hrx] -= hands.head * 0.34;
@@ -222,8 +222,8 @@ export function solve(o, S, bones, gun) {
     else v.set(o[23], o[24], o[25]).applyQuaternion(wq[2]).add(wp[2]);
     T.lerp(v, 1 - o[22]);
   }
-  pole.set(0.75, -0.75, 0.25).applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(0.55, -1, 0.10), o[40]); limb(8, 9, 10, DIM.ua, DIM.fa, T, 1);
-  wq[10].copy(q2).slerp(wq[9], S.dead || S.free ? 1 - o[22] : 0);
+  S.free ? pole.set(0.35, -0.2, 1) : pole.set(0.75, -0.75, 0.25); pole.applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(0.55, -1, 0.10), o[40]); limb(8, 9, 10, DIM.ua, DIM.fa, T, 1);
+  wq[10].copy(q2).slerp(wq[9], S.dead || S.free ? 1 - o[22] : 0); if (S.free) wq[10].multiply(eq(0, -0.15, 0, q));
   // left hand on the fore-end or the magazine
   q2.copy(gq).multiply(G ? q.fromArray(G.L.turn) : HRP); v2.set(0.028, -0.085, 0).applyQuaternion(q2);
   if (G) T.fromArray(G.L.at).applyQuaternion(gq).add(gp).add(v2); else T.fromArray(pts.support).applyQuaternion(gq).add(gp);
@@ -231,8 +231,8 @@ export function solve(o, S, bones, gun) {
   v.copy(off[5]).applyQuaternion(wq[2]).add(wp[2]); const reach = DIM.ua + DIM.fa - 0.01; Z.set(0, 0, 1).applyQuaternion(gq); for (let i = 0; i < 6 && T.distanceTo(up.copy(v).add(v2)) > reach; i++) T.addScaledVector(Z, 0.03);
   T.sub(v2);
   if (o[18] < 1) { v.set(o[19], o[20], o[21]).applyQuaternion(wq[2]).add(wp[2]); if (S.lMag) { up.set(0, pts.magY ?? -0.10, pts.magZ ?? -0.1).applyQuaternion(gq).add(gp).sub(v2); v.lerp(up, S.lMag); } T.lerp(v, 1 - o[18]); }
-  pole.set(-0.55, -0.85, 0.15).applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(-0.40, -1, 0.10), o[40]); limb(5, 6, 7, DIM.ua, DIM.fa, T, 1);
-  wq[7].copy(q2).slerp(wq[6], S.dead || S.free ? 1 - o[18] : 0);
+  S.free ? pole.set(-0.35, -0.2, 1) : pole.set(-0.55, -0.85, 0.15); pole.applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(-0.40, -1, 0.10), o[40]); limb(5, 6, 7, DIM.ua, DIM.fa, T, 1);
+  wq[7].copy(q2).slerp(wq[6], S.dead || S.free ? 1 - o[18] : 0); if (S.free) wq[7].multiply(eq(0, 0.15, 0, q));
   // legs
   for (const [a, x, i] of [[11, -1, 26], [14, 1, 30]]) {
     T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? (S.dieV === 1 || S.dieV === 4 ? 0.05 : S.dieV === 3 ? 0.15 : 0.9) * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q)); if (o[40] && !S.dead) pole.lerp(v2.set(x * o[39], -1, 0).normalize(), o[40]); // lying, the knees point down and out

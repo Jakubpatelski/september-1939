@@ -13,7 +13,7 @@ export const WATER = -1.75;
 
 // A cold, misty dawn by the sea.
 export const MOOD = {
-  photo: 'skyMist', sun: [0.62, 0.25, 0.74], haze: 0x8f9cab, fog: 0.0048, sunColor: 0xf0dcc4, sunLight: 2.3, sky: 0xa9bad0, ground: 0x4d5250, skyLight: 1.15, reflect: 0.95,
+  photo: 'skyMist', sun: [0.62, 0.25, 0.74], haze: 0x8f9cab, fog: 0.0048, sunColor: 0xf0dcc4, sunLight: 2.9, sky: 0xa9bad0, ground: 0x4d5250, skyLight: 1.05, reflect: 0.9, relief: 0.8,
   mist: [0.02, -1.5, 1.6], glow: 0.35, wet: 0.8, columns: 0.7, rays: 0.6, exposure: 1.1, cloudShadow: 0,
   motes: null, birds: { count: 16, colour: 0xe4e8ea, high: 17, size: 1.25 }, // gulls
 };

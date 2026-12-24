@@ -1,11 +1,11 @@
 // Scenery that only Monte Cassino has: white rock, shattered olive trees, poppies, the ruined fort, the shell of the abbey, and the mountains around.
 import { fbm, noise, smooth, segDist } from '../util.js';
-import { rocks, mountains } from './stone.js';
+import { rocks, panorama, farMaterial } from './stone.js';
 
 const LIME = [0xf3e6cc, 0xe4d6bb, 0xfff3dc, 0xd4c5a8], WALL = 0xd9cfba, INNER = 0xc4b8a1, TRIM = 0xe6dfcf, CHAR = 0x3d342c, DEAD = [0xd8cdbd, 0xb8ab9a, 0x8f8272];
 
 export function surfaces(THREE, gfx, std) {
-  return { rock: std(gfx ? 'granite' : 'stone', { roughness: 0.96 }), wall: std(gfx ? 'facade' : 'plaster'), far: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), bloom: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }) };
+  return { rock: std(gfx ? 'granite' : 'stone', { roughness: 0.96 }), wall: std(gfx ? 'facade' : 'plaster'), far: farMaterial(THREE, gfx, 'cassino'), bloom: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }) };
 }
 
 export function dress(B, ground, { rng: R, bare, abbey, fort, mounds, terraces, roads, trenches, buildings, walls, props, trees, zones, starts, endings, first }) {
@@ -110,5 +110,5 @@ export function dress(B, ground, { rng: R, bare, abbey, fort, mounds, terraces, 
   }
 
   // ---- the Apennines, blue with distance ----
-  mountains(B, { rings: [[2, 540, [0.33, 0.42, 0.54]], [1, 470, [0.25, 0.33, 0.40]], [0, 400, [0.19, 0.25, 0.24]]] });
+  panorama(B, { from: -3, to: 12, eye: 16 });
 }

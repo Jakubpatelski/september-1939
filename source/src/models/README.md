@@ -25,7 +25,7 @@ From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use 
 `userData.size` {x,y,z} for colliders, `userData.setDestroyed(bool)`. Wheels and tracks roll by themselves when the vehicle moves.
 
 ## Look
-- `kit.js`: draped uniforms, sixteen heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads come from Microsoft Rocketbox (MIT), hands from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
+- `kit.js`: draped uniforms, twenty heads and a hand as compact meshes, plus their pictures as data URLs, so the game stays one file. Heads come from Microsoft Rocketbox (MIT), hands from the MakeHuman base mesh (CC0), surfaces from Poly Haven (CC0).
 - `pictures.js`: decodes them. Until then, or if decoding fails, surfaces stay plain.
 - `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left), with a finer, painted hand. `userData.place(wrist, turn, elbow)` sets it, `userData.fingers.pose(a, b, k)` bends the fingers.
 - Hands: `MESH.own` in kit.js is one left hand, stored half closed, with two joints per finger (made by tools/models/hands.py, thin-hands.mjs and pack-hands.mjs). The player sees all of it, soldiers have some of its corners, far soldiers the stiff hand_lo. Finger bones are 23 to 32 (left) and 33 to 42 (right).
@@ -39,9 +39,9 @@ From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use 
 - Beyond LOW_DETAIL a soldier is one simple mesh. Its head is the light one of the same man, its hand is hand_lo.
 
 ## Heads and skin
-- Sixteen heads from the Microsoft Rocketbox avatars (MIT; the licence text is packed into the html by tools/build.mjs and must stay there). 0 to 11 are soldiers, even ones Poles, odd ones Germans (`headOf(side, variant)`); 12 is an old man with a grey beard, 13 to 15 women. Civilians choose theirs with `who` in `CIVIL`.
+- Twenty heads from the Microsoft Rocketbox avatars (MIT; the licence text is packed into the html by tools/build.mjs and must stay there). 0 to 11 are soldiers, even ones Poles, odd ones Germans (`headOf(side, variant)`); 12 is an old man with a grey beard, 13 to 15 women, 16 to 19 more men. The later battles have their own mix (`HEADS`, by look: add a line for a new look). Civilians choose theirs with `who` in `CIVIL`.
 - Each head has its own shape, map and weights in `MESH.people` (kit.js), about 3,000 triangles, and a light one of about 800 that keeps some of its corners. Eyes and the inside of the mouth are part of it.
-- The pictures share one 4 x 4 sheet, 1024 pixels each (`PIC.faces`), with a relief of half that size. On Low the sheet is halved (`faceDetail`). Hair and beards are in the picture; there is no separate hair.
+- The pictures share one sheet of 4 columns and 5 rows, 1024 pixels each (`PIC.faces`), with a relief of half that size. On Low the sheet is halved (`faceDetail`). Hair and beards are in the picture. On top of it, `strands()` in soldier.js grows loose hairs and eyelashes, one slim triangle each, in the colour the picture has at the root. The roots come from people.py (`HAIR` and `BEARD`: length in mm per man; `EYES`: eye colours). They lie at the end of the index and are drawn only within 7 m (`nearKit.bald` leaves them out); shadows and the far version never have them.
 - `helmetRoom`, `capRoom` and `scarfRoom` press the hair flat under what he wears: change them with the helmet or cap.
 - To rebuild: tools/models/get-people.sh, people.py (who, expression, skin colour), pack-people.mjs.
 - Cloth and skin have no metal, so `surf.y` holds their dirt there (0 clean to 1), set by `soil()`.
@@ -61,4 +61,7 @@ From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use 
 
 - `viewmodel.js` sets the define `CLOSE` on its copies of the material (not on Low). That adds oil, scratches, thin bluing, wood pores and dirt in the lines of the hands; other guns do not pay for it.
 - `strap()` makes slings, `stamp()` strikes numbers into metal (weapons.js).
-
+- Every gun is built twice in weapons.js: `ownGun(id)` with all details for the player (10,000 to 22,000 triangles), `weaponData(id)` plainer for soldiers and guns on the ground (2,000 to 6,600). Put small details behind `if (fine)` and round shapes through `sg(n)`.
+- `milled(outline, width)` is a machined part from its side view, `bar(section, z0, z1)` one from its cross-section, `jacket()` a barrel jacket with real holes, `slot()` a dark cut. They keep sharp edges sharp and round off the corners that catch light.
+- Surface kinds take a fraction: +.25 checkered or knurled, -.25 grain running upwards, +.4 both. Only `CLOSE` draws the checkering. Steel has metalness .88, bare steel .98.
+- Detail in the shader fades out when it gets finer than a pixel (`FINER`), otherwise edges and scratches sparkle.

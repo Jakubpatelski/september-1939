@@ -79,8 +79,9 @@ export function installAir() {
       airClear *= exp(-clamp(sum, 0., 3.));
     }
     float airSun = max(dot(airRay, airGlow.xyz), 0.);
-    vec3 airColor = fogColor * (1. + airWarm.rgb * (pow(airSun, 5.) * .7 + pow(airSun, 40.) * .9) * airGlow.w);
-    gl_FragColor.rgb = mix(airColor, gl_FragColor.rgb, airClear);
+    // Away from the sun the air is cooler and darker, and it takes blue light from far things last.
+    vec3 airColor = fogColor * (mix(vec3(.88, .94, 1.02), vec3(1.), .5 + .5 * dot(airRay, airGlow.xyz)) + airWarm.rgb * (pow(airSun, 5.) * .7 + pow(airSun, 40.) * .9) * airGlow.w);
+    gl_FragColor.rgb = mix(airColor, gl_FragColor.rgb, pow(vec3(airClear), vec3(.9, 1., 1.16)));
   #endif`;
   C.lights_fragment_begin = C.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) : 1.0;\n#ifdef USE_FOG' + LIGHT_SUN + '\n#endif');
   C.lights_fragment_end = LIGHT_SKY + C.lights_fragment_end;

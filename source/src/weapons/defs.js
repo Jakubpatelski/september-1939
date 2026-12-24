@@ -42,7 +42,7 @@ export const DEFS = {
     mag: 8, reserve: 32, rpm: 380,
     damage: 40, minDamage: 22, range: [14, 45],
     hipSpread: 0.022, adsSpread: 0.003, bloom: 0.007, recoil: [0.017, 0.006], kick: 0.035, adsTime: 0.15, aimFov: 60,
-    reloadTime: 1.6, emptyTime: 2.0, raiseTime: 0.32,
+    reloadTime: 1.6, emptyTime: 2.0, raiseTime: 0.32, magDir: [0, -0.86, 0.5],
     geo: { len: 0.22, sightBack: 0.2, sightUp: 0.025, gripBack: 0.18, foreBack: 0.17 },
   }),
   stielhandgranate: {

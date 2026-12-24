@@ -21,7 +21,7 @@ async function pixels(url) {
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); return x.getImageData(0, 0, c.width, c.height);
 }
-// Sixteen photographed faces in one picture. The browser hands it straight to the graphics card; on Low at half size.
+// Twenty photographed faces in one picture. The browser hands it straight to the graphics card; on Low at half size.
 let half = false, faces = null;
 async function showFaces() {
   const small = half, im = await open(PIC.faces); if (small !== half) return showFaces(); let src = im;

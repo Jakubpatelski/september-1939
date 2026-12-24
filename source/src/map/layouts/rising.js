@@ -11,7 +11,7 @@ export const LOOK = { poland: 'rising' };
 // Low cloud after rain. The street shines, and the light goes early.
 export const MOOD = {
   sun: [0.62, 0.42, -0.5], haze: 0x7f8b96, fog: 0.0085, sunColor: 0xd9e2ee, sunLight: 1.5, sky: 0x9fb0c4, ground: 0x4f5154, skyLight: 1.35, reflect: 1.25,
-  tint: [0.42, 0.47, 0.54], smoke: 0.85, photo: 'skyMist', mist: [0.012, 0, 6], glow: 0.2, wet: 1, columns: 1, rays: 0, cloudShadow: 0, exposure: 1.1,
+  tint: [0.42, 0.47, 0.54], smoke: 0.7, relief: 0.8, photo: 'skyMist', mist: [0.012, 0, 6], glow: 0.2, wet: 1, columns: 1, rays: 0, cloudShadow: 0, exposure: 1.1,
   motes: { count: 260, colour: 0x5a5753, size: 0.03, wind: 0.7, fall: 0.3 }, birds: null,
   weather: { rain: 0.75, wind: [1.4, 0.5] },
 };

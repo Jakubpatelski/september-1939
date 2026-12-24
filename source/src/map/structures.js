@@ -1,8 +1,9 @@
 // Buildings, walls and props. Each call adds both what you see and what stops you.
-import { HALF, BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES, DRESS, SIGNPOST, SIGNS, SPAWNS, PHASE_SPAWNS } from './layout.js';
+import { HALF, BUILDINGS, WALLS, PROPS, TRAIN, WINDMILL, EMBANKMENT, TRENCHES, DRESS, SIGNPOST, SIGNS, SPAWNS, PHASE_SPAWNS, STONY } from './layout.js';
 import { rng } from './util.js';
 import { createDetail } from './detail.js';
 import { createRooms } from './rooms.js';
+import { createProps } from './props.js';
 
 // Lime paints in the rooms: blue against flies, cream, green, pink, grey.
 const PAINT = [0x9db7c9, 0xd9c9a0, 0xa9bd9a, 0xd3ab98, 0xc9c6b6, 0x8fb0b5, 0xd8b978];
@@ -15,7 +16,7 @@ const SHUTTER = [0x4f6b5c, 0x5d7486, 0x7a4a3a, 0x6b6a4a];
 
 export function buildStructures(B, ground, windows, sacks) {
   const keep = []; (function points(v) { if (Array.isArray(v) && typeof v[0] === 'number') keep.push(v.length > 2 ? [v[0], v[2]] : v); else if (v && typeof v.x === 'number') keep.push([v.x, v.z]); else if (v && typeof v === 'object') Object.values(v).forEach(points); })([SPAWNS, PHASE_SPAWNS]);
-  const D = createDetail(B), Rooms = createRooms(B, keep), R = rng(1939), G = rng(77), pick = (a) => a[(R() * a.length) | 0];
+  const D = createDetail(B), Rooms = createRooms(B, keep), props = createProps(B), R = rng(1939), G = rng(77), pick = (a) => a[(R() * a.length) | 0];
 
   function wallPiece(w, hex, x0, y0, z0, x1, y1, z1, skip) {
     if (y1 - y0 < 0.02 || x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
@@ -114,7 +115,7 @@ export function buildStructures(B, ground, windows, sacks) {
       wall(b, w, side, a0, a1, line, h, open, trim); D.wall(b, side, a0, a1, line, h, open); all[side] = open.map((o) => ({ c: o.c, w: o.w, door: o.y0 <= 0 }));
     }
     if (b.wall === 'log') D.corners(b.r, h, b.color);
-    B.box(b.barn ? 'dirt' : 'wood', x0 + T, -0.05, z0 + T, x1 - T, 0.025, z1 - T, b.barn ? 0xb0a088 : 0x8d7354, { uv: 2, skip: 'BNSEW' });
+    B.box(b.barn ? 'dirt' : 'wood', x0 + T, -0.05, z0 + T, x1 - T, 0.025, z1 - T, b.barn ? 0xb0a088 : b.flat || b.store ? 0x9a8468 : 0xb0956f, { uv: 2, skip: 'BNSEW' });
     if (!b.barn && !b.chapel) { // how the rooms are painted
       const [i0, k0, i1, k1] = [x0 + T, z0 + T, x1 - T, z1 - T], n = Math.abs(Math.round(x0 * 7 + z0 * 3)), kind = b.id === 'school' ? 0xb9c4a0 : b.flat ? 0xa9b49a : 0, add = (r, k) => B.rooms.push({ r, top: h, paint: kind || PAINT[k % PAINT.length], pattern: !kind });
       if (b.part) { add([i0, k0, b.part, k1], n); add([b.part, k0, i1, k1], n + 3); } else add([i0, k0, i1, k1], n);
@@ -125,8 +126,10 @@ export function buildStructures(B, ground, windows, sacks) {
     }
     const ridgeX = x1 - x0 >= z1 - z0, tall = b.roof === 'thatch' ? 0.95 : 0.8;
     if (!b.barn && !b.chapel) {
-      B.box('wood', x0 + T, h - 0.02, z0 + T, x1 - T, h + 0.1, z1 - T, 0x7c6448, { uv: 2, skip: 'NSEW' });
-      for (let x = x0 + 1.5; x < x1 - 1; x += 1.9) B.box('wood', x - 0.09, h - 0.2, z0 + T, x + 0.09, h, z1 - T, BEAM, { uv: 2, skip: 'NST' });
+      const limed = b.wall !== 'log' && b.roof !== 'thatch' && !(h >= 4 && b.wall === 'brick'); // better houses have a plastered ceiling, cottages and stores show their boards
+      B.box(limed ? 'plaster' : 'wood', x0 + T, h - 0.02, z0 + T, x1 - T, h + 0.1, z1 - T, limed ? 0xd8d2c4 : 0xb39b7c, { uv: limed ? 4 : 2, skip: 'NSEWT' });
+      if (!limed) for (let x = x0 + 1.5; x < x1 - 1; x += 1.9) B.box('wood', x - 0.09, h - 0.2, z0 + T, x + 0.09, h, z1 - T, 0x9b8164, { uv: 2, skip: 'NST' });
+      else for (const [p, q, e, f] of [[x0 + T, z0 + T, x1 - T, z0 + T + 0.09], [x0 + T, z1 - T - 0.09, x1 - T, z1 - T], [x0 + T, z0 + T, x0 + T + 0.09, z1 - T], [x1 - T - 0.09, z0 + T, x1 - T, z1 - T]]) B.box('wood', p, h - 0.11, q, e, h - 0.02, f, 0xe6dfd0, { uv: 2, skip: 'T', turn: true });
       B.solid(x0, h, z0, x1, h + 0.12, z1, 'wood'); furnish(b, h, all);
       if (b.flat) return flatRoof(b, h);
       const cx = ridgeX ? x0 + (x1 - x0) * 0.62 : (x0 + x1) / 2 + 0.6, cz = ridgeX ? (z0 + z1) / 2 + 0.6 : z0 + (z1 - z0) * 0.6, top = h + (Math.min(x1 - x0, z1 - z0) / 2) * tall;
@@ -138,15 +141,16 @@ export function buildStructures(B, ground, windows, sacks) {
     if (b.barn) {
       for (let x = x0 + 2.5; x < x1 - 1; x += 3) B.box('wood', x - 0.12, h - 0.25, z0 + T, x + 0.12, h, z1 - T, BEAM, { uv: 2 });
       for (const [x, z, q] of [[x0 + 1.6, z0 + 1.7, 1.9], [x1 - 1.6, z1 - 1.7, 1.2], [x1 - 1.6, z0 + 1.7, 0.9]]) {
-        if (b.store) { for (let k = 0; k < q; k += 0.45) for (const e of [-1.05, 0.05]) B.box('wood', x - 0.9, k, z + e, x + 0.9, Math.min(k + 0.42, q), z + e + 1, 0x6b7056, { uv: 1.1 }); } else B.box('hay', x - 1, 0, z - 1.1, x + 1, q, z + 1.1, 0xffffff, { uv: 1.2, shade: 0.75 });
+        if (b.store) { for (let k = 0; k < q; k += 0.45) for (const e of [-1.05, 0.05]) B.box('wood', x - 0.9, k, z + e, x + 0.9, Math.min(k + 0.42, q), z + e + 1, 0x6b7056, { uv: 1.1 }); } else hayHeap(x, z, 1, 1.1, q);
         B.solid(x - 1, 0, z - 1.1, x + 1, q, z + 1.1, b.store ? 'wood' : 'hay', q < 1.5);
       }
+      Rooms.room([x0 + T, z0 + T, x1 - T, z1 - T], h, all, b.store ? 'depot' : 'barn', [['N', x0, x0 + 3.2], ['N', x1 - 3.2, x1], ['E', z0, z0 + 3.4], ['E', z1 - 3.4, z1], ['S', x1 - 3.2, x1], ['W', z0, z0 + 3.4]].map(([side, a, c]) => ({ side, a, b: c })));
     }
     const end = b.barn || b.wall === 'log' || b.roof === 'thatch' ? ['wood', PLANK, 2] : [w[0], b.color, w[1]];
     const roofMat = b.roof === 'shingle' ? 'wood' : b.roof === 'slate' ? 'stone' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : b.roof === 'slate' ? 0x6d737b : 0xffffff, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
     D.roof(b, b.r, h, ridgeX, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
     if (b.chapel) chapelTower(b, h, top);
-    if (b.sign) { B.at((x0 + x1) / 2 + 3.4, 2.75, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], b.sign === SIGNS[1] ? [[0, 0], [1, 0], [1, 0.5], [0, 0.5]] : [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
+    if (b.sign) { B.at((x0 + x1) / 2 + 2.05, 2.3, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], b.sign === SIGNS[1] ? [[0, 0], [1, 0], [1, 0.5], [0, 0.5]] : [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
   }
 
   // Plastered concrete with a flat roof. `top` adds a closed upper floor with painted-in windows.
@@ -185,23 +189,71 @@ export function buildStructures(B, ground, windows, sacks) {
     for (let i = 0; i < 4; i++) for (const x of [cx - 2.8, cx + 2.8]) { const z = r0 + 2.5 + i * 2.6; if (x < cx && i === 1) continue; B.box('wood', x - 1.3, 0.42, z - 0.2, x + 1.3, 0.5, z + 0.2, 0x6b4b31).box('wood', x - 1.3, 0, z - 0.28, x + 1.3, 1, z - 0.2, 0x6b4b31); B.solid(x - 1.3, 0, z - 0.28, x + 1.3, 1, z + 0.2, 'wood', true); }
   }
 
-  const crumbs = rng(77);
-  function ruin(b, w) { // burnt-out house: broken wall tops, no roof, charred beams
-    const [x0, z0, x1, z1] = b.r;
+  // A burnt-out house: no roof, broken wall tops, empty window holes with soot above them, heaps of brick inside.
+  // Plastered walls show their bricks where the plaster has come off, along the broken edge most of all.
+  const crumbs = rng(77), chance = rng(1409);
+  function ruin(b, w) {
+    const [x0, z0, x1, z1] = b.r, rocky = STONY || b.core === 'stone', plastered = w[0] !== 'brick', core = rocky ? 'stone' : 'brick', DARKEN = (hex, k) => [16, 8, 0].reduce((c, q) => c | (Math.min(255, ((hex >> q) & 255) * k) << q), 0), brick = rocky ? 0xd8ccb6 : plastered ? 0xb3a093 : b.color; // in limestone country the walls are stone behind the plaster
     for (const side of 'SNEW') {
-      const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + 1, a1 = ax ? x1 : z1 - 1, line = { S: z1, N: z0, E: x1, W: x0 }[side], l0 = side === 'S' || side === 'E' ? line - T : line;
+      const ax = side === 'S' || side === 'N', a0 = ax ? x0 : z0 + 1, a1 = ax ? x1 : z1 - 1, line = { S: z1, N: z0, E: x1, W: x0 }[side], l0 = side === 'S' || side === 'E' ? line - T : line, bays = [];
       let last = 2.4, before = 0;
       for (let a = a0; a < a1; a++) {
-        if (b.doors.some((d) => d[0] === side && Math.abs(d[1] - a - 0.5) < 1)) continue;
+        if (b.doors.some((d) => d[0] === side && Math.abs(d[1] - a - 0.5) < 1)) { bays.push(null); continue; }
         const corner = a === a0 || a === a1 - 1; last = corner && ax ? 2.9 : Math.max(0.9, Math.min(3, last + (R() - 0.55) * 1.7));
-        R(); R(); const from = before || last; before = last; // the top falls and rises brick by brick
-        for (let i = 0; i < 5; i++) { const y = Math.round((from + (last - from) * (i + 0.5) / 5 + (crumbs() - 0.5) * 0.34) / 0.075) * 0.075, s = a + i / 5, e = s + 0.2, g = 0.03 + crumbs() * 0.05; for (const [y0, y1, d] of [[0, y - 0.15, 0], [y - 0.15, y, g]]) ax ? B.box(w[0], s, y0, l0 + d, e, y1, l0 + T - d, b.color, { uv: 2, shade: y0 ? 1 : 0.55, skip: y0 ? 'B' : 'TB' }) : B.box(w[0], l0 + d, y0, s, l0 + T - d, y1, e, b.color, { uv: 2, shade: y0 ? 1 : 0.55, skip: y0 ? 'B' : 'TB' }); }
-        ax ? B.solid(a, 0, l0, a + 1, last, l0 + T, 'brick', last < 1.5) : B.solid(l0, 0, a, l0 + T, last, a + 1, 'brick', last < 1.5);
+        R(); R(); bays.push({ a, from: before || last, to: last, corner }); before = last;
+      }
+      // Window holes where the wall still stands high enough, never two side by side
+      bays.forEach((m, i) => { if (m && !m.corner && m.to > 1.75 && !bays[i - 1]?.hole && chance() < 0.62) m.hole = [1, Math.min(2.05, m.to > 2.35 ? 2.05 : 9)]; });
+      const box = (mat, s, y, d, e, y2, d2, hex, o) => (ax ? B.box(mat, s, y, l0 + d, e, y2, l0 + d2, hex, { uv: 2, ...o }) : B.box(mat, l0 + d, y, s, l0 + d2, y2, e, hex, { uv: 2, ...o }));
+      // Plaster on one face of the wall, from (s, y) to (e, y2 / y3); d: depth in the wall, out: which way it looks
+      const skin = (s, e, y, y2, y3, d, out, hex) => { if (Math.max(y2, y3) - y < 0.03) return; const P = (u, v) => (ax ? [u, v, l0 + d] : [l0 + d, v, u]), q = [P(s, y), P(e, y), P(e, Math.max(y, y3)), P(s, Math.max(y, y2))], t = q.map((_, k) => [[s, e, e, s][k] / w[1], [y, y, y3, y2][k] / w[1]]); if ((out > 0) !== ax) { q.reverse(); t.reverse(); q.push(q.shift(), q.shift()); q.push(q.shift(), q.shift()); } for (let k = 0; k < 4; k++) { const v = (k + 1) % 4; if (Math.hypot(q[k][0] - q[v][0], q[k][1] - q[v][1], q[k][2] - q[v][2]) < 1e-4) { q.splice(k, 1); t.splice(k, 1); return void B.quad(w[0], q, t, hex, 1, true); } } B.quad(w[0], q, t, hex); }; // a side without height makes it a triangle
+      // The lowest 0.86 m in one piece from door to door, so that no joints show
+      const LOW = 0.86, dim = DARKEN(b.color, 0.6), g = plastered ? 0.02 : 0;
+      for (let i = 0; i < bays.length;) {
+        if (!bays[i]) { i++; continue; } let j = i; while (bays[j + 1]) j++; const s = bays[i].a, e = bays[j].a + 1; i = j + 1; box(core, s, 0, g, e, LOW, T - g, brick, { shade: 0.6, skip: 'BT' });
+        if (plastered) for (const [d, out] of [[0.004, -1], [T - 0.004, 1]]) skin(s, e, 0, LOW, LOW, d, out, (out > 0) === (l0 === line) ? dim : b.color);
+      }
+      for (const m of bays) {
+        if (!m) continue; const { a, hole } = m, tops = [];
+        for (let i = 0; i < 4; i++) tops.push(Math.round((m.from + (m.to - m.from) * (i + 0.5) / 4 + (crumbs() - 0.5) * 0.3) / 0.075) * 0.075);
+        const flat = hole ? (Math.min(...tops) > 2.7 ? Math.min(...tops) - 0.4 : 0) : Math.max(LOW, Math.min(...tops) - 0.32); if (flat > LOW && !hole) box(core, a, LOW, g, a + 1, flat, T - g, brick, { skip: 'BT' });
+        if (hole) box(core, a, LOW, g, a + 1, 1, T - g, brick, { skip: 'B' });
+        for (let i = 0; i < 4; i++) {
+          const y = tops[i], s = a + i / 4, e = s + 0.25, edge = 0.03 + crumbs() * 0.09, parts = hole ? [[hole[1], y]] : [[flat, y]];
+          for (const [lo, hi] of parts) {
+            if (hi - lo < 0.04) continue; const top = Math.max(lo, hi - 0.15 - crumbs() * 0.12);
+            if (hi === y && top > lo) { box(core, s, lo, g, e, top, T - g, brick, { shade: lo ? 1 : 0.6, skip: 'B' }); box(core, s, top, g + edge, e, hi, T - g - edge * 0.7, brick, { skip: 'B' }); } else box(core, s, lo, g, e, hi, T - g, brick, { shade: lo ? 1 : 0.6, skip: 'B' });
+          }
+        }
+        if (hole && m.to > 2.35) box('wood', a - 0.02, hole[1] - 0.1, 0.05, a + 1.02, hole[1], T - 0.05, 0x3a322b);
+        if (hole) { box('stone', a - 0.06, 0.93, -0.05, a + 1.06, 1, T + 0.05, 0x9c958a); if (chance() < 0.6) box('wood', a, 1, 0.12, a + 0.07, 1.4 + chance() * 0.6, 0.2, 0x2b2622); }
+        if (plastered) for (const [d, out] of [[0.004, -1], [T - 0.004, 1]]) for (let i = 0; i < 4; i++) { // the edge of the plaster runs its own way below the broken bricks
+          const s = a + i / 4, e = s + 0.25, drop = (u) => 0.1 + 0.62 * Math.max(0, Math.sin(u * 1.9 + line * 0.7 + out) * 0.6 + Math.sin(u * 4.7 + line) * 0.4 + 0.25), t0 = tops[i] - drop(s), t1 = tops[i] - drop(e), inside = (out > 0) === (l0 === line), hex = inside ? dim : b.color;
+          if (hole) { if (!i) skin(a, a + 1, LOW, 0.93, 0.93, d, out, hex); skin(s, e, hole[1], t0, t1, d, out, DARKEN(b.color, 0.42)); continue; }
+          const edges = [0, 1, 2, 3].flatMap((k) => [tops[k] - drop(a + k / 4), tops[k] - drop(a + k / 4 + 0.25)]), low = Math.max(LOW, Math.min(...edges)); if (!i) skin(a, a + 1, LOW, low, low, d, out, hex); skin(s, e, low, t0, t1, d, out, hex);
+        }
+        const solid = (y, y2, low) => (ax ? B.solid(a, y, l0, a + 1, y2, l0 + T, 'brick', low) : B.solid(l0, y, a, l0 + T, y2, a + 1, 'brick', low));
+        if (hole) { solid(0, 1, true); if (m.to > hole[1] + 0.1) solid(hole[1], m.to, false); } else solid(0, m.to, m.to < 1.5);
       }
     }
-    for (let i = 0; i < 6; i++) B.at(x0 + 2 + R() * 8, 0.2 + R() * 0.3, z0 + 1.6 + R() * 4, R() * 3, (R() - 0.5) * 0.5).box('wood', -0.1, -0.1, -2, 0.1, 0.1, 2, 0x231f1c);
-    for (let i = 0; i < 90; i++) { const s = 0.08 + R() * 0.16; B.at(x0 - 1 + R() * 14, 0.04, z0 - 1 + R() * 9, R() * 3, R()).box('brick', -s, -s * 0.5, -s * 0.7, s, s * 0.5, s * 0.7, 0xb8a79c, { uv: 1 }); }
-    B.home(); B.box('brick', x0 + 4.6, 0, z0 + 3.4, x0 + 6, 4.6, z0 + 4.2, 0x9b8a80, { uv: 2, shade: 0.5 }); B.solid(x0 + 4.6, 0, z0 + 3.4, x0 + 6, 4.6, z0 + 4.2, 'brick');
+    for (let i = 0; i < 6; i++) B.at(x0 + 2 + R() * 8, 0.2 + R() * 0.3, z0 + 1.6 + R() * 4, R() * 3, (R() - 0.5) * 0.5).box('wood', -0.1, -0.1, -2, 0.1, 0.1, 2, 0x4a4038);
+    for (let i = 0; i < 90; i++) { const s = 0.05 + R() * 0.09; B.at(x0 - 1 + R() * 14, 0.03, z0 - 1 + R() * 9, R() * 3, R()).box(plastered && i % 3 === 0 ? 'plaster' : core, -s * 1.5, -s * 0.5, -s * 0.8, s * 1.5, s * 0.5, s * 0.8, plastered && i % 3 === 0 ? b.color : 0xb8a79c, { uv: 1, skip: 'B' }); }
+    heaps(b);
+    // The chimney stands longest: a wide foot with the hole of the stove, a shaft, and a torn top
+    B.home(); const cx = x0 + 5.3, cz = z0 + 3.8, C = rocky ? 0xd2c5ad : 0xa89488; B.box(core, cx - 0.7, 0, cz - 0.4, cx + 0.7, 1.7, cz + 0.4, C, { uv: 2, shade: 0.6, skip: 'B' }).box('metal', cx - 0.25, 0.35, cz + 0.36, cx + 0.25, 0.75, cz + 0.405, 0x14110f, { skip: 'NTBEW' });
+    B.box(core, cx - 0.5, 1.7, cz - 0.36, cx + 0.5, 1.86, cz + 0.36, C, { uv: 2, skip: 'B' }).box(core, cx - 0.38, 1.86, cz - 0.32, cx + 0.38, 4, cz + 0.32, C, { uv: 2, skip: 'B' });
+    for (let k = 0; k < 6; k++) B.box(core, cx - 0.38 + (k % 3) * 0.253, 4, cz - 0.32 + (k > 2 ? 0.32 : 0), cx - 0.127 + (k % 3) * 0.253, 4.08 + crumbs() * 0.52, cz + (k > 2 ? 0.32 : 0), C, { uv: 2, skip: 'B' });
+    B.solid(x0 + 4.6, 0, z0 + 3.4, x0 + 6, 4.6, z0 + 4.2, 'brick');
+  }
+  // Low heaps of fallen brick along the inside of the walls: shallow enough to walk over, only for the eye.
+  function heaps(b) {
+    const [x0, z0, x1, z1] = b.r, rocky = STONY || b.core === 'stone', mat = b.wall === 'brick' && !rocky ? 'brick' : 'stone';
+    for (const [x, z, a, c, h] of [[x0 + 2.1, z0 + 1.5, 1.6, 1.0, 0.34], [x1 - 1.9, z1 - 1.6, 1.4, 1.1, 0.3], [x1 - 1.6, z0 + 1.7, 1.1, 1.2, 0.26]]) {
+      const n = 14, ring = (k, y) => Array.from({ length: n + 1 }, (_, i) => { const t = ((i % n) / n) * 6.2832, q = k * (1 + 0.16 * Math.sin(t * 3 + x) + 0.1 * Math.sin(t * 5 + z)); return [Math.sin(t) * a * q, y, Math.cos(t) * c * q]; });
+      B.at(x, 0, z); B.surface(mat, [ring(1, -0.06), ring(0.72, h * 0.45), ring(0.4, h * 0.85), ring(0.02, h)], mat === 'brick' ? 0x8f8076 : 0xa89d8d, { from: [0, -1, 0], map: (i, k) => [Math.sin((k / n) * 6.2832) * (1 - i * 0.3) * a / 1.3, Math.cos((k / n) * 6.2832) * (1 - i * 0.3) * c / 1.3] });
+      for (let k = 0; k < 26; k++) { const t = crumbs() * 6.28, d = Math.sqrt(crumbs()) * 0.95, s = 0.06 + crumbs() * 0.04; B.at(x + Math.sin(t) * d * a, h * (1 - d * d) + 0.02, z + Math.cos(t) * d * c, crumbs() * 6, (crumbs() - 0.5) * 1.2, (crumbs() - 0.5) * 0.9).box(rocky ? 'stone' : 'brick', -s * 1.9, -s * 0.55, -s * 0.9, s * 1.9, s * 0.55, s * 0.9, [0xc0aa9e, 0xa08a7e, 0xd0c0b2][k % 3], { uv: 1.2, skip: 'B' }); }
+    }
+    B.home();
   }
 
   function run([type, x0, z0, x1, z1]) {
@@ -230,6 +282,15 @@ export function buildStructures(B, ground, windows, sacks) {
     const m = B.m.clone(); for (let i = 0; i < 5; i++) { const a = (i / 5) * 3.1416, q = new B.THREE.Matrix4(); axis === 'x' ? q.makeRotationX(a) : q.makeRotationZ(a); q.setPosition(x, y, z); B.m.copy(m).multiply(q); B.box('wood', -0.03, -r, -0.03, 0.03, r, 0.03, PLANK); } B.m.copy(m);
   };
   const turnBox = (x, z, q, hx, hz) => (q % 2 ? [x - hz, z - hx, x + hz, z + hx] : [x - hx, z - hz, x + hx, z + hz]);
+  // Loose hay thrown into the corner of a barn: a heap with rounded shoulders and straw sticking out, about as big as its solid box
+  function hayHeap(x, z, a, c, h) {
+    const n = 20, f = (k) => { const v = Math.sin(x * 12.9 + z * 78.2 + k * 37.7) * 4375.5; return v - Math.floor(v); }, rows = [[1.42, -0.05], [1.26, 0.16], [1.1, 0.42], [0.92, 0.68], [0.66, 0.9], [0.34, 1.05], [0.03, 1.1]];
+    const at = (t, i, out = 0) => { const [k, y] = rows[i], s = Math.sin(t), d = Math.cos(t), sq = 1 / Math.pow(Math.pow(Math.abs(s), 5) + Math.pow(Math.abs(d), 5), 0.2), w = k * (1 + 0.08 * Math.sin(t * 3 + x) + 0.05 * Math.sin(t * 7 + i * 1.7)) + out, lean = (1 - k / 1.42) * 0.3; return [s * sq * a * w + lean * Math.sin(x), y * h * (1 + 0.09 * Math.sin(t * 2 + z)), d * sq * c * w + lean * Math.cos(x)]; };
+    B.at(x, 0, z); B.surface('hay', rows.map((_, i) => Array.from({ length: n + 1 }, (_, k) => at(((k % n) / n) * 6.28318, i))), 0xd6d2c2, { from: [0, h * 0.4, 0], map: (i, k) => [(k / n) * 6, i * 0.3 * Math.max(0.6, h * 0.7)] });
+    for (let k = 0; k < 70; k++) { const t = f(k) * 6.28318, i = 1 + ((f(k + 80) * 5) | 0), p = at(t - 0.05, i, 0.0), q = at(t + 0.05, i, 0.0), e = at(t + (f(k + 160) - 0.5) * 0.3, Math.max(0, i - 1), 0.05 + f(k + 240) * 0.16), v = f(k + 300) * 3; B.quad('hay', [e, q, p], [[v + 0.05, 0], [v + 0.12, 0.4], [v, 0.4]], [0xe6e0cc, 0xb9ae94, 0xa0957a][k % 3], 0.8, true); }
+    for (let k = 0; k < 34; k++) { const t = f(k + 400) * 6.28318, d = 1.15 + f(k + 440) * 0.9, l = 0.12 + f(k + 480) * 0.2; B.at(x + Math.sin(t) * d * a, 0.035, z + Math.cos(t) * d * c, f(k + 520) * 6).quad('hay', [[-0.02, 0, l], [0.02, 0.01, l], [0.02, 0, -l], [-0.02, 0.01, -l]], [[0, 0], [0.04, 0], [0.04, 0.5], [0, 0.5]], 0xd8cda8); }
+    B.home();
+  }
   const PROP = {
     wagon(x, z, y, q) { // farm cart, long axis along z before turning
       B.at(x, y, z, q * 1.5708); B.box('wood', -0.75, 0.75, -1.7, 0.75, 0.85, 1.7, PLANK, { uv: 1.6 });
@@ -238,12 +299,7 @@ export function buildStructures(B, ground, windows, sacks) {
       for (const e of [-1.05, 1.05]) B.box('wood', -0.9, 0.49, e - 0.06, 0.9, 0.61, e + 0.06, BEAM).box('wood', -0.6, 0.61, e - 0.08, 0.6, 0.75, e + 0.08, BEAM); // axles and what the bed rests on
       B.home(); const r = turnBox(x, z, q, 0.95, 1.75); B.solid(r[0], y, r[1], r[2], y + 1.4, r[3], 'wood', true);
     },
-    crates: (x, z, y) => B.unit('crates', () => {
-      for (const [a, c, s, l] of [[-0.6, 0, 0.55, 0], [0.55, 0.05, 0.5, 0], [-0.5, 0.05, 0.4, 1.1]]) {
-        const h = s * 1.0 * (l ? 1 : 2) * (l ? 1.2 : 1), g = y + l; B.box('splinter', x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 0x8c8061, { uv: 1.1 });
-        for (const e of [-s, s - 0.08]) B.box('splinter', x + a + e - 0.01, g - 0.01, z + c - s - 0.02, x + a + e + 0.09, g + h + 0.02, z + c + s + 0.02, 0x6b6047); B.solid(x + a - s, g, z + c - s, x + a + s, g + h, z + c + s, 'wood', !l);
-      }
-    }),
+    crates: props.crates, hedgehog: props.hedgehog, // props.js
     haystack(x, z, y) {
       // Settled hay, combed downwards by rain: an uneven dome with loose locks that hang over the foot and stand off the sides
       const r = (k) => { const v = Math.sin(x * 12.9 + z * 78.2 + k * 37.7) * 4375.5; return v - Math.floor(v); }, n = 22, turn = r(1) * 6, size = 0.92 + r(2) * 0.16;
@@ -270,12 +326,8 @@ export function buildStructures(B, ground, windows, sacks) {
       B.box('stone', x - 0.7, y, z - 0.7, x + 0.7, y + 0.5, z + 0.7, 0xd7d1c2).box('plaster', x - 0.5, y + 0.5, z - 0.5, x + 0.5, y + 2.4, z + 0.5, 0xf2eee4, { uv: 3 }).box('wood', x - 0.28, y + 1.4, z + 0.5, x + 0.28, y + 2.1, z + 0.52, 0x44586b).box('stone', x - 0.65, y + 2.4, z - 0.65, x + 0.65, y + 2.55, z + 0.65, 0xc9c2b1);
       B.box('metal', x - 0.03, y + 2.5, z - 0.03, x + 0.03, y + 3.2, z + 0.03, IRON).box('metal', x - 0.2, y + 2.9, z - 0.03, x + 0.2, y + 2.96, z + 0.03, IRON); B.solid(x - 0.7, y, z - 0.7, x + 0.7, y + 2.5, z + 0.7, 'stone');
     },
-    logs(x, z, y, q) {
-      B.at(x, y, z, q * 1.5708); for (const [n, h, o] of [[5, 0.2, 0], [4, 0.53, 0.19], [3, 0.86, 0.38]]) for (let i = 0; i < n; i++) B.cyl('wood', -2.2 + R() * 0.2, h, -0.76 + o + i * 0.38, 0.19, 0.17, 4.2, 0x7b6a55, { axis: 'x', seg: 7, uv: 0.8 });
-      B.home(); const r = turnBox(x, z, q, 2.2, 0.95); B.solid(r[0], y, r[1], r[2], y + 1.05, r[3], 'wood', true);
-    },
+    logs: (x, z, y, q) => props.logs(x, z, y, q, R, turnBox(x, z, q, 2.2, 0.95)),
     sleepers(x, z, y) { for (let l = 0; l < 4; l++) for (let i = 0; i < 4; i++) l % 2 ? B.box('wood', x - 1.2 + i * 0.68, y + l * 0.26, z - 0.6, x - 0.9 + i * 0.68, y + l * 0.26 + 0.25, z + 0.6, 0x9a8f80) : B.box('wood', x - 1.2, y + l * 0.26, z - 0.6 + i * 0.33, x + 1.2, y + l * 0.26 + 0.25, z - 0.36 + i * 0.33, 0xa39888, { turn: true }); B.solid(x - 1.2, y - 0.4, z - 0.6, x + 1.2, y + 1.04, z + 0.6, 'wood', true); },
-    hedgehog(x, z, y) { for (const [a, b, c] of [[0.6, 0.78, 0], [0.6 + 2.09, 0.78, 0], [0.6 + 4.19, 0.78, 0]]) B.at(x, y + 0.55, z, a, b, c).box('metal', -0.07, -0.95, -0.02, 0.07, 0.95, 0.02, 0x6a625a).box('metal', -0.02, -0.95, -0.07, 0.02, 0.95, 0.07, 0x6a625a); B.home(); B.solid(x - 0.45, y, z - 0.45, x + 0.45, y + 1, z + 0.45, 'metal', true); },
     wreck(x, z, y) { // burnt-out lorry
       const c = 0x4b443d; B.at(x, y, z, 0.0); B.box('metal', -1, 0.6, -2.6, 1, 0.75, 2.6, 0x2c2927).box('metal', -1, 0.75, -0.9, -0.92, 1.35, 2.6, c).box('metal', 0.92, 0.75, -0.9, 1, 1.35, 2.6, c).box('metal', -1, 0.75, 2.52, 1, 1.35, 2.6, c).box('metal', -0.95, 0.75, -1.9, 0.95, 1.3, -0.95, c);
       for (const [a, b] of [[-0.95, -1.9], [0.87, -1.9], [-0.95, -1.03], [0.87, -1.03]]) B.box('metal', a, 1.3, b, a + 0.08, 2.05, b + 0.08, c); B.box('metal', -0.95, 2.05, -1.9, 0.95, 2.1, -0.95, c).box('metal', -0.55, 0.7, -2.9, 0.55, 1.3, -1.9, c);

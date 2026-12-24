@@ -205,14 +205,14 @@ export function createViewModel(ctx, makeModel) {
     holder.position.copy(sight).negate(); // the pose group's origin is now the rear sight
     for (const p of [muzzle, grip, fore]) p.sub(sight);
     const part = (name) => { const o = model.getObjectByName(name); return o ? { o, p: o.position.clone(), r: o.rotation.clone() } : null; };
-    const mag = part('magazine'), bolt = part('bolt');
+    const mag = part('magazine'), bolt = part('bolt'), toggle = part('toggle'), hand = toggle || bolt; // toggle: the joint of the Luger, which its hand works
     const magAt = mag ? new THREE.Box3().setFromObject(mag.o).getCenter(new THREE.Vector3()).sub(sight) : fore.clone();
-    let knob = null; // the outer end of the bolt, in its own space
-    if (bolt?.o.geometry) { const g = bolt.o.geometry, P = g.attributes.position, v = new THREE.Vector3(); g.computeBoundingBox(); const x = g.boundingBox.max.x - 0.012; let n = 0; knob = new THREE.Vector3(); for (let i = 0; i < P.count; i++) if (P.getX(i) > x) { knob.add(v.fromBufferAttribute(P, i)); n++; } knob.divideScalar(n || 1); }
+    let knob = null; // the outer end of what works the bolt, in its own space, on whichever side it sticks out
+    if (hand?.o.geometry) { const g = hand.o.geometry, P = g.attributes.position, v = new THREE.Vector3(); g.computeBoundingBox(); const { min, max } = g.boundingBox, s = -min.x > max.x + 0.004 ? -1 : 1, x = (s > 0 ? max.x : -min.x) - 0.012; let n = 0; knob = new THREE.Vector3(); for (let i = 0; i < P.count; i++) if (P.getX(i) * s > x) { knob.add(v.fromBufferAttribute(P, i)); n++; } knob.divideScalar(n || 1); }
     const boltAt = bolt ? new THREE.Box3().setFromObject(bolt.o).getCenter(new THREE.Vector3()).sub(sight).add(tmp.set(0.03, 0, 0.03)) : grip.clone().add(tmp.set(0.03, 0.05, -0.08));
     // A scope's eyepiece sits far behind the open sight. At the hip, hold the gun where the plain rifle is held.
     const shift = def.scope ? muzzle.clone().add(tmp.set(0, geo.sightUp, geo.sightBack)) : new THREE.Vector3();
-    return { id, def, holder, shift, muzzle, grip, fore, mag, bolt, knob, magAt, boltAt, sightDrop: muzzle.y };
+    return { id, def, holder, shift, muzzle, grip, fore, mag, bolt, toggle, knob, magAt, boltAt, sightDrop: muzzle.y };
   }
 
   function show(id) {
@@ -223,7 +223,7 @@ export function createViewModel(ctx, makeModel) {
     pose.add(cur.holder);
     flash.position.copy(cur.muzzle).add(tmp.set(0, 0, -0.04));
     pose.add(flash);
-    flash.visible = false; flashTime = 0; kick = kickV = 0;
+    flash.visible = false; flashTime = 0; kick = kickV = cycle = side = 0;
   }
 
   // What the right hand feeds into a rifle: a clip of five rounds, or a single one.
@@ -247,13 +247,14 @@ export function createViewModel(ctx, makeModel) {
   }
 
   // ---- motion state
-  let kick = 0, kickV = 0, roll = 0, bobT = 0, lagX = 0, lagY = 0, lastYaw = null, lastPitch = 0, bobK = 0, time = 0, land = 0, wasGround = true;
+  let cycle = 0; // 1 at the shot, falling to 0 while the bolt runs back and forth
+  let kick = 0, kickV = 0, roll = 0, side = 0, bobT = 0, lagX = 0, lagY = 0, lastYaw = null, lastPitch = 0, bobK = 0, time = 0, land = 0, wasGround = true;
   const handR = new THREE.Vector3(), handL = new THREE.Vector3(), magSpot = new THREE.Vector3(), clipSpot = new THREE.Vector3(), knobSpot = new THREE.Vector3();
 
   function fired() {
     kickV += cur.def.kick * 32;
     roll = (Math.random() - 0.5) * cur.def.kick * 1.4;
-    flashTime = 0.045;
+    flashTime = 0.045; cycle = 1; side += (Math.random() - 0.5) * cur.def.kick * 0.5;
     const s = (cur.def.type === 'mg' ? 0.34 : cur.def.type === 'rifle' ? 0.32 : 0.2) * (0.8 + Math.random() * 0.45);
     flashPicture(); if (sheet) sheet.offset.set(Math.random() < 0.5 ? 0 : 0.5, Math.random() < 0.5 ? 0 : 0.5);
     flash.scale.setScalar(s); flash.rotation.z = Math.random() * 6.28;
@@ -265,7 +266,7 @@ export function createViewModel(ctx, makeModel) {
     return out.copy(cur.muzzle).applyMatrix4(pose.matrixWorld);
   }
 
-  // st: { ads 0-1, sprint 0-1, lower 0-1, bolt 0-1|null, reload {t, mode, empty}|null, grenade {phase, t}|null }
+  // st: { ads 0-1, sprint 0-1, lower 0-1, bolt 0-1|null, reload {t, mode, empty}|null, grenade {phase, t}|null, empty: no round left }
   function update(dt, st) {
     updateShells(dt);
     if (!cur) return;
@@ -273,7 +274,7 @@ export function createViewModel(ctx, makeModel) {
     const p = ctx.player, type = cur.def.type, ads = smooth(st.ads), hipK = 1 - ads;
 
     // recoil spring
-    kickV += (-kick * 420 - kickV * 30) * dt; kick += kickV * dt; roll *= Math.exp(-dt * 12);
+    kickV += (-kick * 420 - kickV * 30) * dt; kick += kickV * dt; roll *= Math.exp(-dt * 12); side *= Math.exp(-dt * 14); cycle = Math.max(0, cycle - dt / 0.085);
 
     // sway behind the look direction, and bob with the walk
     const yaw = p?.yaw ?? 0, pitch = p?.pitch ?? 0;
@@ -296,7 +297,7 @@ export function createViewModel(ctx, makeModel) {
     pos.set(hip.p[0] * hipK + bobX - lagX * 0.022 * (0.04 + hipK), hip.p[1] * hipK + bobY + breathe + lagY * 0.018 * (0.04 + hipK) - land * 0.03 * (0.3 + hipK),
       hip.p[2] * hipK - (cur.def.scope ? 0.09 : EYE[type]) * ads + kick);
     pos.addScaledVector(cur.shift, -hipK);
-    rot.set(hip.r[0] * hipK + kick * (0.9 * hipK + 0.12) - lagY * 0.05 * hipK, hip.r[1] * hipK + lagX * 0.07 * hipK, roll * (0.3 + hipK) - lagX * 0.06 * hipK);
+    rot.set(hip.r[0] * hipK + kick * (0.9 * hipK + 0.12) - lagY * 0.05 * hipK, hip.r[1] * hipK + lagX * 0.07 * hipK + side * (0.25 + 0.75 * hipK), roll * (0.3 + hipK) - lagX * 0.06 * hipK);
 
     // the weight of the gun: it rolls a little with every step and never hangs quite still
     rot.z += (Math.cos(bobT) * 0.020 + Math.sin(bobT * 2) * 0.006) * amp; rot.x += Math.sin(bobT * 2 + 0.6) * 0.008 * amp; rot.y += Math.cos(bobT + 0.5) * 0.010 * amp;
@@ -317,8 +318,8 @@ export function createViewModel(ctx, makeModel) {
     pos.y -= 0.34 * lo; rot.x -= 0.75 * lo; rot.z += 0.2 * lo;
 
     // parts and hands
-    const { mag, bolt } = cur; clip.visible = false;
-    for (const part of [mag, bolt]) if (part) { part.o.position.copy(part.p); part.o.rotation.copy(part.r); part.o.visible = true; }
+    const { mag, bolt, toggle } = cur; clip.visible = false;
+    for (const part of [mag, bolt, toggle]) if (part) { part.o.position.copy(part.p); part.o.rotation.copy(part.r); part.o.visible = true; }
     handR.copy(cur.grip); handL.copy(cur.fore); let toBolt = 0, toClip = 0, toMag = 0, leftToBolt = 0;
     let boltPull = 0, boltTurn = 0;
 
@@ -342,8 +343,8 @@ export function createViewModel(ctx, makeModel) {
         const out = kf(t, [[0.16, 0], [end * 0.5, 1], [end * 0.62, 1], [end, 0]]);
         const d = cur.def.magDir;
         const reach = kf(t, [[0.02, 0], [0.16, 1], [end, 1], [empty ? end + 0.08 : 0.95, empty ? 1 : 0]]);
-        if (mag) { mag.o.position.x += d[0] * out * 0.34; mag.o.position.y += d[1] * out * 0.34; mag.o.position.z += out * 0.06; }
-        toMag = reach; magSpot.copy(cur.magAt).add(tmp2.set(d[0] * out * 0.34, d[1] * out * 0.34 - (type === 'pistol' ? 0.03 : 0.02), out * 0.06));
+        if (mag) { mag.o.position.x += d[0] * out * 0.34; mag.o.position.y += d[1] * out * 0.34; mag.o.position.z += out * (d[2] ? d[2] * 0.34 : 0.06); }
+        toMag = reach; magSpot.copy(cur.magAt).add(tmp2.set(d[0] * out * 0.34, d[1] * out * 0.34 - (type === 'pistol' ? 0.03 : 0.02), out * (d[2] ? d[2] * 0.34 : 0.06)));
         handL.lerp(tmp.copy(cur.magAt).add(tmp2.set(d[0] * out * 0.34 - 0.01, d[1] * out * 0.34 - 0.045, out * 0.06)), reach);
         if (empty) {
           boltPull = kf(t, [[0.72, 0], [0.79, 1], [0.82, 1], [0.86, 0]]) * 0.6;
@@ -368,9 +369,11 @@ export function createViewModel(ctx, makeModel) {
       }
     }
     if (bolt) {
-      bolt.o.position.z += boltPull * (cur.def.bolt ? 0.09 : type === 'pistol' ? 0.03 : 0.05);
+      // self-loaders: back in a third of the time, home in the rest. After the last round a pistol stays open. The handles of the machine guns stand still.
+      const run = cur.def.bolt || type === 'mg' ? 0 : cycle > 0.67 ? (1 - cycle) / 0.33 : cycle / 0.67, open = Math.max(boltPull, run, type === 'pistol' && (st.reload ? st.reload.empty && st.reload.t < 0.86 : st.empty) ? 0.92 : 0);
+      bolt.o.position.z += open * (cur.def.bolt ? 0.09 : type === 'pistol' ? 0.034 : type === 'smg' ? 0.075 : 0.05);
       if (cur.def.bolt) bolt.o.rotation.z += boltTurn * 1.1;
-      else if (type === 'pistol') bolt.o.position.z += Math.max(0, kick) * 0.9;
+      if (toggle) toggle.o.rotation.x += open * 1.25;
     }
 
     pose.updateMatrix();
@@ -394,7 +397,7 @@ export function createViewModel(ctx, makeModel) {
     }
     const G = armsFor && ctx.models.grips, grip = G?.GRIPS[cur.id];
     if (grip && !st.grenade) {
-      if (bolt) knobSpot.copy(cur.knob).applyEuler(bolt.o.rotation).add(bolt.o.position).add(cur.holder.position);
+      const by = cur.toggle || bolt; if (by) knobSpot.copy(cur.knob).applyEuler(by.o.rotation).add(by.o.position).add(cur.holder.position);
       hold(armR, 1, grip.R, [[knobSpot, toBolt, TO_BOLT, PINCH_AT, G.PINCH], [clipSpot, toClip, TO_CLIP, PINCH_AT, G.PINCH]], type === 'rifle' || cur.id === 'mors' ? ads : 0); // aiming, the eye is so close behind this hand that it would hide the view: lower
       hold(armL, -1, grip.L, [[magSpot, toMag, type === 'pistol' ? TO_PISTOL : NO_TURN, FIST_AT, G.FIST], [knobSpot, leftToBolt, LEFT_BOLT, PINCH_AT, G.PINCH]]);
     } else if (grip) for (const [arm, s, at, elbow, q] of [[armR, 1, handR, elbowR, G.GRIPS.p08.R.turn], [armL, -1, handL, elbowL, G.GRIPS.p08.L.turn]]) { // round a grenade, or at its cord
@@ -417,7 +420,7 @@ export function createViewModel(ctx, makeModel) {
   function clear() {
     for (let i = 0; i < CASES; i++) { shells[i].life = 0; cases.setMatrixAt(i, none); }
     cases.instanceMatrix.needsUpdate = true;
-    kick = kickV = roll = 0; lastYaw = null; flash.visible = false; showGrenade(null);
+    kick = kickV = roll = cycle = side = 0; lastYaw = null; flash.visible = false; showGrenade(null);
   }
 
   const api = { root, show, showGrenade, fired, eject, muzzleWorld, update, dress, clear };

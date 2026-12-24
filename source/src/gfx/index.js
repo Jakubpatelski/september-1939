@@ -19,6 +19,7 @@ const WALL_NOISE = `
   float wallHash(vec2 p) { p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.); }
   float wallNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wallHash(i), wallHash(i + vec2(1., 0.)), f.x), mix(wallHash(i + vec2(0., 1.)), wallHash(i + vec2(1.)), f.x), f.y); }`;
 const WALLS = new Set(['plaster', 'facade', 'brick', 'stone']); // painted where they face a room
+const ROOFS = new Set(['tile', 'thatch']); // roofs grow moss: vMapUv.y counts up from the eaves
 const BUMP = { granite: 0.35, plaster: 0.8, metal: 0.6, thatch: 1.4, sack: 0.7 };
 
 // Lime paint in rooms: a darker band of oil paint below, a line, and above it the pattern that painters rolled on with a rubber
@@ -30,19 +31,19 @@ const ROOM_WALL = `
     float w = fwidth(p.x + p.y) * 3.5; return (1. - smoothstep(-w, w, d)) * clamp(.14 / w, 0., 1.);
   }
   vec3 roomWall(vec4 room, vec3 face, float up, vec3 scan, float slow) {
-    vec3 paint = pow(room.rgb, vec3(2.2)), old = vec3(.42, .36, .28); float grain = dot(scan, vec3(.33)), at1 = dot(vAt.xz, vec2(-face.z, face.x)) + dot(floor(vAt.xz / 13.), vec2(3.7, 7.3));
-    vec2 on1 = abs(face.y) > .5 ? vAt.xz : vec2(at1, up); float gone = smoothstep(.655, .68, wallNoise(on1 * vec2(.5, .8)) * .55 + wallNoise(on1 * 2.3) * .3 + wallNoise(on1 * 8.) * .15); // where old paint has come off
-    if (abs(face.y) > .5) return mix(vec3(.6, .57, .5) * (.85 + .15 * grain), old, gone * .6);
+    vec3 paint = pow(room.rgb, vec3(2.2)), old = vec3(.42, .37, .3); float bricks = dot(scan, vec3(.33)), grain = PLAIN_GRAIN, at1 = dot(vAt.xz, vec2(-face.z, face.x)) + dot(vAt.xz, face.xz) * .37;
+    vec2 on1 = abs(face.y) > .5 ? vAt.xz : vec2(at1, up); float wear = wallNoise(on1 * vec2(.5, .8)) * .55 + wallNoise(on1 * 2.3) * .27 + wallNoise(on1 * 8.) * .12 + wallNoise(on1 * 27.) * .06, gone = smoothstep(.69, .70, wear), rim = smoothstep(.665, .69, wear) * (1. - gone); // where old paint has come off
+    if (abs(face.y) > .5) return mix(vec3(.7, .675, .61) * (.85 + .15 * grain) * (1. - .12 * rim), old, gone * .5);
     float flag = fract(room.a * 127.5 + .001), along = dot(vAt.xz, vec2(-face.z, face.x)), kind = fract(dot(room.rgb, vec3(31.7, 17.3, 53.1))), band = smoothstep(1.245, 1.25, up);
     vec3 c = mix(paint * .55, mix(paint, vec3(.72, .68, .58), .35), band); c = mix(c, paint * .3, step(abs(up - 1.265), .015));
     if (flag > .25) c = mix(c, mix(paint * .55, vec3(.62, .5, .3), .25), motif(vec2(along, up), kind) * band * .5);
     c *= (.82 + .18 * grain) * (.86 + .14 * slow) * mix(.62, 1., smoothstep(0., .5, up)); c = mix(c, vec3(.07, .055, .04), step(up, .12) * .85);
-    return mix(c, old * (.7 + .3 * grain), gone * .75);
+    float damp = smoothstep(.5, .8, wallNoise(on1 * vec2(.4, .25) + 31.)); c *= 1. - .16 * damp - .22 * rim; return mix(c, old * (.45 + .55 * bricks), gone * .85);
   }`;
 
 export async function loadGraphics(ctx) {
   installAir();
-  const parts = await Promise.all([import('./pictures.js'), import('./pictures-ground.js'), import('./pictures-city.js'), import('./pictures-plants.js')]), pictures = Object.assign({}, ...parts.map((p) => p.default));
+  const parts = await Promise.all([import('./pictures.js'), import('./pictures-ground.js'), import('./pictures-city.js'), import('./pictures-plants.js'), import('./pictures-far.js')]), pictures = Object.assign({}, ...parts.map((p) => p.default));
   const images = {};
   await Promise.all(Object.entries(pictures).map(async ([name, url]) => {
     const image = new Image();
@@ -96,22 +97,26 @@ export async function loadGraphics(ctx) {
           at4 = instanceMatrix * at4;
           #endif
           vAt = (modelMatrix * at4).xyz; vFace = mat3(modelMatrix) * normal;`);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL : ''}` : ''));
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL.replace('PLAIN_GRAIN', name === 'plaster' || name === 'facade' ? 'bricks' : '.93 + .14 * wallNoise(vAt.xy * 9. + vAt.z * 7.)') : ''}` : ''));
         if (inside) s.uniforms.tRooms = { value: inside.t };
       }
-      if (RENDER.has(name) || wall) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WALL_NOISE);
+      if (RENDER.has(name) || wall || ROOFS.has(name)) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WALL_NOISE);
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
         vec3 mean = max(textureLod(map, vMapUv, 9.).rgb, vec3(.02)), scan = texture2D(map, vMapUv).rgb; float slow = dot(textureLod(map, vMapUv * .137, 3.).rgb, vec3(.34)) / dot(mean, vec3(.34));
         ${WORN[name] ? `scan = mix(vec3(1.), scan / mean, ${shows.toFixed(2)});` : ''}
         ${RENDER.has(name) ? `
-        ${weather ? `vec3 wall = normalize(vFace); vec2 on = abs(wall.y) > .5 ? vAt.xz : vec2(dot(vAt.xz, vec2(wall.z, -wall.x)), vAt.y); float house = dot(floor(vAt.xz / 13.), vec2(3.7, 7.3));` : 'vec2 on = vMapUv * 4.; float house = 0.;'}
+        ${weather ? `vec3 wall = normalize(vFace); vec2 on = abs(wall.y) > .5 ? vAt.xz : vec2(dot(vAt.xz, vec2(wall.z, -wall.x)), vAt.y); float house = dot(vAt.xz, wall.xz) * .37;` : 'vec2 on = vMapUv * 4.; float house = 0.;'}
         // Where plaster has come off follows its own slow pattern, not the picture's, so that no two walls or window bays are alike.
-        float lost = wallNoise(on * vec2(.21, .3) + house) * .62 + wallNoise(on * .9 + house * 1.7) * .26 + wallNoise(on * 3.1) * .12, low = dot(scan, vec3(.33)) / dot(mean, vec3(.33));
-        float whole = 1. - smoothstep(.60, .655, lost + (1. - low) * .06);
+        float lost = wallNoise(on * vec2(.21, .3) + house) * .62 + wallNoise(on * .9 + house * 1.7) * .26 + wallNoise(on * 3.1) * .1 + (wallNoise(on * 13.) - .5) * .035, low = dot(scan, vec3(.33)) / dot(mean, vec3(.33));
+        float whole = 1. - smoothstep(.61, .632, lost + (1. - low) * .06);
         vec3 lime = vec3(dot(mean, vec3(.33))) * vec3(1.06, 1.03, 1.), fresh = lime * (.93 + .14 * wallNoise(on * vec2(.35, .12) + house + 9.) + .06 * (wallNoise(on * 7.) - .5) + .1 * (low - 1.));
         vec3 bare = scan * mix(vec3(1.), vec3(dot(mean, vec3(.33))) / mean, .35);
         scan = mix(bare, fresh, whole) * (1. - .22 * smoothstep(.57, .6, lost) * whole); slow = mix(slow, 1., .7);` : ''}
         ${name === 'brick' || name === 'tile' ? 'scan = mix(vec3(dot(scan, vec3(.4, .5, .1))), scan, .74) * vec3(.94, .96, .98);' : ''} // old bricks, less red than the picture
+        ${ROOFS.has(name) ? `
+        { vec2 r = vMapUv * 2.4; float patch1 = wallNoise(r * .45 + 3.) * .6 + wallNoise(r * 1.9) * .28 + wallNoise(r * 9.) * .12, l = dot(scan, vec3(.33)), lm = dot(mean, vec3(.33));
+          scan *= .82 + .36 * wallNoise(r * vec2(${name === 'tile' ? '3.4, 3.' : '.8, .3'}) + 11.); scan = mix(scan, vec3(l) * ${name === 'tile' ? 'vec3(1.12, .98, .86)' : 'vec3(.98, .96, .92)'}, ${name === 'tile' ? '.3' : '.45'} * wallNoise(r * .3 + 20.) + .08);
+          float moss = smoothstep(.56, .72, patch1 + (l / lm - 1.) * -.1 + .1 * smoothstep(1.6, 0., vMapUv.y)); scan = mix(scan, vec3(.085, .1, .035) * (.55 + .6 * l / lm), moss * ${name === 'tile' ? '.6' : '.7'}); }` : ''}
         diffuseColor.rgb *= scan * (.72 + .28 * slow);
         ${weather ? `
         vec3 face = normalize(vFace); float vUpright = 1. - abs(face.y), up = vAt.y - texture2D(tLand, vAt.xz / ${weather.span.toFixed(1)} + .5).r;
@@ -126,7 +131,7 @@ export async function loadGraphics(ctx) {
         diffuseColor.rgb *= mix(vec3(1.), vec3(.42, .39, .36), seam * gBlock) * (1. + gBlock * (part - .5) * .16);` : ''}
         diffuseColor.rgb *= mix(vec3(1.), vec3(.5, .42, .32), splash * .75);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .06, .025), smoothstep(.45, .05, up + (rough1 - 1.) * .5) * vUpright * step(-.6, up) * .4 * (1. - gRoom));
-        ${RENDER.has(name) || name === 'stone' ? `diffuseColor.rgb *= mix(1., .8 + .22 * textureLod(map, vec2(vMapUv.x * 1.3, vMapUv.y * .045), 2.).g / mean.g, vUpright * (1. - gRoom));` : ''}` : ''}`);
+        ${RENDER.has(name) ? `{ float run = on.x + .05 * sin(on.y * 2.3), wet = wallNoise(vec2(run * 6.5, on.y * .32 + house)) * wallNoise(vec2(run * 1.4 + 5., on.y * .5 + house)); diffuseColor.rgb *= 1. - .34 * smoothstep(.3, .62, wet) * vUpright * (1. - gRoom); }` : ''}` : ''}`);
       if (RENDER.has(name)) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, whole * .82));');
       if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gBlock = 0.; vec2 gLean = vec2(0.);').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (gBlock > 0.) { vec3 w = normalize(vFace), side = vec3(w.z, 0., -w.x); normal = normalize(normal + (viewMatrix * vec4(side * gLean.x + vec3(0., gLean.y, 0.), 0.)).xyz * .7); }`);
@@ -135,9 +140,9 @@ export async function loadGraphics(ctx) {
       if (name === 'wood' || name === 'bark') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         { float l = dot(diffuseColor.rgb, vec3(.3, .6, .1)), out1 = ${inside && weather ? '1. - gRoom' : '1.'}; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(l) * vec3(1.06, 1., .92), diffuseColor.rgb, .62) * (1. + 1.1 * smoothstep(.13, .01, l)), out1); }`);
       if (wall) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, .8));');
+        if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, ${name === 'plaster' || name === 'facade' ? '.8' : '.96'}));`);
     };
-    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${['stone', 'brick', 'tile', 'wood', 'bark'].includes(name) ? name : ''}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
+    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${['stone', 'brick', 'tile', 'thatch', 'wood', 'bark'].includes(name) ? name : ''}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
     return m;
   }
 

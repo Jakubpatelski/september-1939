@@ -40,10 +40,12 @@ export function createHud(ctx, art) {
   const ammo = el('b'), reserve = el('span'), gun = el('p', 'ui-gun'), bombs = el('b'), bombRow = el('div', 'ui-bombs', svg(GRENADE), bombs);
   const arms = el('div', 'ui-arms', gun, el('div', 'ui-count', ammo, reserve), bombRow);
   let gunUntil = 0, hpUntil = 0, ordersUntil = 0; // what need not be seen all the time fades away
+  const watchFill = el('i'), watchText = el('span'), watch = el('div', 'ui-watch', el('div', 'ui-bar', watchFill), watchText); watch.hidden = true;
+  const hintText = el('span'), hintFill = el('i'), hintBar = el('div', 'ui-bar', hintFill); hintBar.hidden = true;
   const orders = el('div', 'ui-orders');
   const own = el('span', 'own'), time = el('time'), foe = el('span', 'foe');
   const clockRow = el('div', 'ui-clock', own, time, foe);
-  const feed = el('div', 'ui-feed'), note = el('div', 'ui-note'), hint = el('div', 'ui-hint');
+  const feed = el('div', 'ui-feed'), note = el('div', 'ui-note'), hint = el('div', 'ui-hint', hintText, hintBar);
   note.setAttribute('role', 'status');
   const noteText = el('span'), noteSub = el('small'); note.append(noteText, noteSub);
   const nade = el('div', 'ui-nade', el('b', '', 'Grenade'), el('i'));
@@ -53,7 +55,7 @@ export function createHud(ctx, art) {
   const subs = el('div', 'ui-subs');
   let got = { rounds: 0, grenades: 0, until: 0 }, shownTake = '';
   const deadLine = el('p'), deadWait = el('p'), dead = el('div', 'ui-dead', el('h2', '', TEXT.dead), deadLine, deadWait);
-  const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, hint, take, subs, gain, nade, dead);
+  const root = el('div', 'ui-hud', hurt, goals, cross, hit, ...froms, status, arms, orders, clockRow, feed, note, watch, hint, take, subs, gain, nade, dead);
   root.hidden = true;
 
   let stats, spread, hitLife, noteUntil, hurtFlash, seen, lastWeapon, deadAt, shownGun, ordersKey, base, baseTries, rows, marks, maxAmmo;
@@ -73,7 +75,9 @@ export function createHud(ctx, art) {
     text(noteText, message); text(noteSub, sub); note.dataset.tone = tone; note.style.opacity = 1; noteUntil = now() + seconds;
   }
   function strike(kind, head) { hitLife = kind ? 0.34 : 0.2; hit.classList.toggle('kill', !!kind); hit.classList.toggle('head', !!head); }
-  const nameOf = (a) => isMe(a) ? 'You' : a?.name || (a?.side === 'poland' ? 'Polish soldier' : a?.side === 'germany' ? 'German soldier' : 'Unknown');
+  // In some battles the German side is another nation: missions.foe = { nation, soldier }.
+  const soldierOf = (side) => (side === 'germany' && ctx.missions?.foe?.soldier) || TEXT.speaker[side] || '';
+  const nameOf = (a) => isMe(a) ? 'You' : a?.name || (soldierOf(a?.side) || 'Unknown');
   const playing = () => !root.hidden;
 
   const on = (name, fn) => ctx.events.on(name, (d) => { if (playing()) fn(d || {}); });
@@ -130,7 +134,7 @@ export function createHud(ctx, art) {
   // What nearby soldiers shout, in English. Friends get a square and enemies a diamond, as on the small map; civilians a ring.
   on('voice:line', ({ side, english, seconds = 1.5 }) => {
     if (!english || ctx.settings?.subtitles === false) return;
-    const line = el('p', side === 'civilian' ? 'civil' : isOwn({ side }) ? 'own' : 'foe', el('i'), el('b', '', TEXT.speaker[side] || ''), el('span', '', english));
+    const line = el('p', side === 'civilian' ? 'civil' : isOwn({ side }) ? 'own' : 'foe', el('i'), el('b', '', soldierOf(side)), el('span', '', english));
     line.left = seconds + 1; subs.append(line);
     while (subs.children.length > 2) subs.firstChild.remove();
   });
@@ -300,9 +304,23 @@ export function createHud(ctx, art) {
     const src = art.gun(id); takePic.hidden = !src; if (src) takePic.src = src;
   }
 
+  // A mission without weapons: a line that opens from the middle as a guard gets closer to noticing you.
+  const QUIET_TIPS = new Set(['move', 'turn', 'sprint', 'crouch', 'prone']);
+  function drawWatch(q) {
+    const share = q ? Math.max(0, Math.min(1, q.watch || 0)) : 0, alarm = q?.state === 'alarm';
+    watch.hidden = !ctx.player?.alive || (share < 0.01 && !alarm); if (watch.hidden) return;
+    watchFill.style.transform = `scaleX(${alarm ? 1 : share})`; watch.dataset.state = q.state || 'quiet'; text(watchText, TEXT.watch[q.state] || TEXT.watch.quiet);
+  }
+
   function drawArms() {
     const s = ctx.player?.vehicle?.hud || ctx.weapons?.playerState;
-    arms.hidden = !s; hint.hidden = true;
+    const quiet = ctx.missions?.current?.escape; drawWatch(quiet);
+    arms.hidden = !s || !!quiet; hint.hidden = hintBar.hidden = true;
+    if (quiet) {
+      take.hidden = true; cross.style.opacity = 0; const tip = quiet.prompt || !QUIET_TIPS.has(tips[0]?.[0]) ? '' : coach();
+      hint.hidden = !ctx.player?.alive || !(quiet.prompt || tip); text(hintText, quiet.prompt || tip); hintBar.hidden = !(quiet.prompt && quiet.hold > 0); hintFill.style.width = `${Math.min(1, quiet.hold || 0) * 100}%`;
+      return;
+    }
     const loot = s && ctx.player?.alive ? s.pickup : null;
     take.hidden = !loot;
     if (!s) return;
@@ -318,7 +336,7 @@ export function createHud(ctx, art) {
     ammo.classList.toggle('low', low);
     const message = !ctx.player?.alive || loot ? '' : s.prompt ? `E  ${s.prompt}` : s.reloading ? 'Reloading' : grenade || !low ? '' : s.reserve > 0 ? 'Press R to reload' : s.ammo > 0 ? '' : 'No ammunition left';
     const tip = message || loot ? '' : coach();
-    hint.hidden = !message && !tip; hint.classList.toggle('tip', !!tip); text(hint, message || tip);
+    hint.hidden = !message && !tip; hint.classList.toggle('tip', !!tip); text(hintText, message || tip);
     const cone = s.spread != null && ctx.camera
       ? (Math.tan(s.spread) / Math.tan((ctx.camera.fov * Math.PI) / 360)) * (root.clientHeight / 2)
       : 5 + spread * 20 + (ctx.player?.moving ? 7 : 0);
@@ -381,9 +399,9 @@ export function createHud(ctx, art) {
       if (time.dataset.v !== value + label) { time.dataset.v = value + label; time.replaceChildren(value, el('small', '', label)); }
     }
     const k = cur?.tickets, split = k && typeof k === 'object';
-    own.hidden = k == null; foe.hidden = !split;
+    own.hidden = k == null || !!cur.escape; foe.hidden = !split || !!cur.escape;
     if (k != null) {
-      const other = ctx.side === 'poland' ? 'germany' : 'poland', label = { poland: 'Poland', germany: 'Germany' };
+      const other = ctx.side === 'poland' ? 'germany' : 'poland', nation = ctx.missions?.foe?.nation, label = nation ? { ...TEXT.sides, germany: `${nation}s` } : TEXT.sides;
       if (split) text(own, `${label[ctx.side]} ${k[ctx.side] ?? 0}`);
       else if (own.dataset.v !== String(k)) { own.dataset.v = String(k); own.replaceChildren(String(k), el('small', '', 'men in reserve')); }
       if (split) text(foe, `${label[other]} ${k[other] ?? 0}`);

@@ -147,6 +147,8 @@ export const CSS = FONT_CSS + units(`
 .ui-note span{display:block;font:600 max(3.6u,22px)/1.1 ${FONTS.title}} .ui-note small{display:block;font-size:var(--read);line-height:1.25;margin-top:.3u} .ui-note small:empty{display:none}
 .ui-note[data-tone=good]::after{background:#7fb0ff} .ui-note[data-tone=bad]::after,.ui-note[data-tone=warning]::after{background:#ff6a5c}
 .ui-hint{left:50%;bottom:12%;transform:translateX(-50%);font-weight:600;font-size:max(2u,15px);white-space:nowrap}
+.ui-hint .ui-bar{height:.5u;margin-top:.7u;min-width:16u}
+.ui-watch{left:50%;bottom:56%;transform:translateX(-50%);display:grid;justify-items:center;gap:.8u;white-space:nowrap;font-weight:600;font-size:max(1.8u,14px)} .ui-watch .ui-bar{width:26u;height:.6u} .ui-watch .ui-bar i{transform-origin:center} .ui-watch[data-state=curious] i{background:#ffd76a} .ui-watch[data-state=alarm]{color:var(--lightEnemy)} .ui-watch[data-state=alarm] i{background:#ff6a5c}
 .ui-take{left:50%;bottom:7%;transform:translateX(-50%);display:flex;align-items:center;gap:1.6u;padding:1u 1.8u 1u 1u;white-space:nowrap}
 .ui-take kbd{display:grid;place-items:center;width:4.6u;height:4.6u;background:var(--ink);color:var(--card);font:600 max(2.8u,18px)/1 ${FONTS.text}}
 .ui-take b{display:block;font-size:max(2.2u,16px);line-height:1.1} .ui-take span{display:block;line-height:1.2} .ui-take span:empty{display:none} .ui-take img{width:12u;height:4u;object-fit:contain}

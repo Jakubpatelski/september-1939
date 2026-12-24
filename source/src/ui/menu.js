@@ -48,7 +48,7 @@ export function createMenu(ctx, kit) {
   const title = el('h2'), lead = el('p', 'm-lead'), soldiers = group('Soldier', 'm-kits');
   const levels = group('Difficulty', 'm-levels', ...Object.entries(TEXT.levels).map(([id, name]) => card('m-level', 'ui-level', 'difficulty', id, el('span', '', name))));
   // Only the Polish side can hold out without end, and only where it defends.
-  const endless = () => pick.side === 'poland' && attacker(pick.battle) !== 'poland' && battle()?.holdout !== false && !!ctx.missions?.setMode;
+  const endless = () => pick.side === 'poland' && attacker(pick.battle) !== 'poland' && !battle()?.kind && battle()?.holdout !== false && !!ctx.missions?.setMode;
   const modes = group('Length', 'm-levels m-modes', ...Object.entries(TEXT.modes).map(([id, name]) => card('m-level', 'ui-mode', 'mode', id, el('span', '', name)))), modeCards = [...modes.children];
   const holding = () => endless() && pick.mode === 'holdout';
   const saved = () => (holding() ? null : ctx.missions?.saved?.(pick.battle, pick.side, pick.difficulty));
@@ -145,9 +145,10 @@ export function createMenu(ctx, kit) {
     brief.hidden = at === 'war'; post.hidden = at === 'war' || !letter || lone;
     for (const id of ['poland', 'germany']) orders[id].textContent = now?.sides?.[id] || '';
     const best = holding() && ctx.missions?.record?.(pick.battle, pick.difficulty), step = saved();
+    soldiers.hidden = now?.kind === 'escape';
     title.textContent = b?.title || ''; lead.textContent = holding() ? `${TEXT.holdout}${best ? ` ${TEXT.record}: ${best.text}.` : ''}` : b?.orders?.[0] || '';
     modeCards.forEach((c) => { c.hidden = !endless(); }); fresh.hidden = !step; modes.hidden = [...modes.children].every((c) => c.hidden);
-    go.textContent = step ? `${TEXT.resumeFrom}: ${step.label}` : TEXT.start;
+    go.textContent = step ? `${TEXT.resumeFrom}: ${step.label}` : now?.kind === 'escape' ? TEXT.startQuiet : TEXT.start;
     if (shownSide !== pick.side) {
       shownSide = pick.side;
       soldiers.replaceChildren(...kits().map((k) => {
@@ -157,7 +158,7 @@ export function createMenu(ctx, kit) {
     }
     if (at !== 'battle') return;
     const key = `${pick.battle}|${pick.side}`;
-    if (shownMap !== key || map.root.parentNode !== table) { shownMap = key; map.set(pick.battle, pick.side, 'plan', attacker(pick.battle)); }
+    if (shownMap !== key || map.root.parentNode !== table) { shownMap = key; map.set(pick.battle, pick.side, now?.kind === 'escape' ? 'none' : 'plan', attacker(pick.battle)); }
     if (map.root.parentNode !== table) table.prepend(map.root);
   }
   return {

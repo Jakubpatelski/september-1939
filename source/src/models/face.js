@@ -16,12 +16,12 @@ export function createFace([jaw, lids, brows, eyeL, eyeR], seed = 0) {
         const b = t - blinkAt; if (b > 0) lid = b < 0.07 ? b / 0.07 : b < 0.19 ? 1 - (b - 0.07) / 0.12 : 0;
         if (b > 0.19) blinkAt = t + (Math.random() < 0.15 ? 0.12 : rnd(1.6, 5.5));
         if (t > lookAt) { lookAt = t + rnd(0.5, 2.6); const far = Math.random() < 0.3 ? 0.42 : 0.14; toYaw = state.aim ? 0 : rnd(-far, far); toPitch = state.aim ? 0 : rnd(-0.08, 0.10); }
-        if (state.fire) lid = Math.max(lid, 0.55); if (hurt) lid = Math.max(lid, 0.75);
+        if (state.aim) lid = Math.max(lid, 0.24); if (state.fire) lid = Math.max(lid, 0.55); if (hurt) lid = Math.max(lid, 0.75);
       }
       const quick = 1 - Math.exp(-dt * 32), slow = 1 - Math.exp(-dt * 7);
       yaw = ease(yaw, toYaw, quick); pitch = ease(pitch, toPitch, quick);
-      const mouth = state.dead ? 0.16 + last * 0.12 : hurt ? 0.24 : shout ? 0.13 + 0.12 * Math.abs(Math.sin(t * 13)) : state.moving ? 0.075 + 0.03 * Math.sin(t * 7) : 0.004;
-      open = ease(open, mouth, hurt || shout ? 1 - Math.exp(-dt * 20) : slow); down = ease(down, state.dead ? 0 : hurt ? 0.0032 : state.aim || state.moving ? 0.0018 : 0, slow);
+      const mouth = state.dead ? 0.16 + last * 0.12 : hurt ? 0.24 : shout ? 0.13 + 0.12 * Math.abs(Math.sin(t * 13)) : state.aim ? 0.022 * last : state.moving ? 0.075 + 0.03 * Math.sin(t * 7) : 0.004;
+      open = ease(open, mouth, hurt || shout ? 1 - Math.exp(-dt * 20) : slow); down = ease(down, state.dead ? 0 : hurt ? 0.0032 : state.aim ? 0.0034 : state.moving ? 0.0018 : 0, slow);
       shut = ease(shut, lid, 1 - Math.exp(-dt * 60));
       jaw.rotation.x = -open; lids.rotation.x = -shut * 0.54 + pitch * 0.35; brows.position.y = browY - down;
       eyeL.rotation.set(pitch, yaw, 0); eyeR.rotation.set(pitch, yaw, 0);

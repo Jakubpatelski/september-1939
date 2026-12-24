@@ -1,15 +1,27 @@
 // Scenery that only Ankenes has: grey rock in the snow, bare birches, the pier, boats, drying racks for fish, Narvik across the water, and the mountains around the fjord.
-import { fbm, noise, smooth, segDist } from '../util.js';
-import { rocks, mountains } from './stone.js';
+import { fbm, noise, smooth, segDist, rng } from '../util.js';
+import { rocks, panorama, farMaterial } from './stone.js';
 
 const ROCK = [0xb4b3b0, 0x9c9d9f, 0xc4c0b8, 0x8f9194], BIRCH = [0xe9e4da, 0xd8d2c6, 0xf4efe6], TWIG = 0x5a453b, TIMBER = 0x8d8376, SNOW = 0xf2f5fb;
 
-export function surfaces(THREE, gfx, std) {
-  return { rock: std(gfx ? 'granite' : 'stone', { roughness: 0.95 }), board: std(gfx ? 'paint' : 'plaster', { roughness: 0.85 }), snow: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), far: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }) };
+// One bough of a birch in May, still bare: fine twigs that hang over at their ends, with the first buds.
+function twigs(g) {
+  const R = rng(5); g.clearRect(0, 0, 512, 512); g.lineCap = 'round';
+  const shoot = (x, y, a, l, w, deep) => {
+    const n = 8; for (let i = 0; i < n; i++) {
+      const u = x + Math.sin(a) * l / n, v = y - Math.cos(a) * l / n; g.strokeStyle = deep ? ['#8a6a5e', '#9a7768', '#775c53'][(R() * 3) | 0] : '#8b8079'; g.lineWidth = Math.max(1.7, w * (1 - i / n * 0.6)); g.beginPath(); g.moveTo(x, y); g.lineTo(u, v); g.stroke(); x = u; y = v;
+      a += (R() - 0.5) * 0.24 + (deep ? Math.sin(a) * 0.09 : 0); if (deep < 2 && i > 0) shoot(x, y, a + (i % 2 ? 1 : -1) * (0.5 + R() * 0.5), l * (deep ? 0.42 : 0.5) * (1 - i / n * 0.45), w * 0.5, deep + 1);
+      if (deep > 1 && R() < 0.16) { g.fillStyle = ['#7f8a4a', '#8d7a4c', '#6f5a45'][(R() * 3) | 0]; g.beginPath(); g.ellipse(x, y, 2, 3.4, a, 0, 7); g.fill(); }
+    }
+  };
+  shoot(256, 512, 0, 470, 9, 0);
+}
+export function surfaces(THREE, gfx, std, canvasTexture) {
+  return { rock: std(gfx ? 'granite' : 'stone', { roughness: 0.95 }), board: std(gfx ? 'paint' : 'plaster', { roughness: 0.85 }), snow: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), far: farMaterial(THREE, gfx, 'ankenes'), twig: new THREE.MeshStandardMaterial({ map: canvasTexture(THREE, 512, 512, twigs), vertexColors: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 1 }) };
 }
 
 export function dress(B, ground, { rng: R, roads, trenches, buildings, walls, props, trees, zones, pier, starts, endings, first }) {
-  for (const m of ['far', 'snow']) B.whole.add(m); B.flat.add('far'); B.wide.add('rock').add('board');
+  for (const m of ['far', 'snow']) B.whole.add(m); B.whole.add('twig'); B.flat.add('far'); B.wide.add('rock').add('board');
   const pick = (a) => a[(R() * a.length) | 0], dist = (r, x, z) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - z, 0, z - r[3]));
   const roadGap = (x, z) => { let d = 99; for (const { w, pts } of roads) for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(x, z, ...pts[i - 1], ...pts[i]) - w); return d; };
   const people = [...starts, ...endings, first], taken = [], free = (x, z, r) => roadGap(x, z) > r + 0.5 && !trenches.some((t) => dist(t.r, x, z) < r + 0.8) && !buildings.some((b) => dist(b.r, x, z) < r + 1.6)
@@ -18,15 +30,11 @@ export function dress(B, ground, { rng: R, roads, trenches, buildings, walls, pr
 
   // ---- rock, with snow left on top of the big ones ----
   const rock = rocks(B, ground, R, ROCK, 0.75);
-  function cap(x, z, r, y) { // a flat cushion of snow
-    const n = 9, rim = [], mid = [], a0 = R() * 6; for (let k = 0; k <= n; k++) { const a = a0 + (k % n) / n * 6.2832, q = r * (0.75 + 0.3 * noise((k % n) * 1.7 + x, z)); rim.push([x + Math.cos(a) * q, y - 0.16, z + Math.sin(a) * q]); mid.push([x + Math.cos(a) * q * 0.7, y + 0.08, z + Math.sin(a) * q * 0.7]); }
-    for (let k = 0; k < n; k++) { B.quad('snow', [rim[k + 1], rim[k], mid[k], mid[k + 1]], [[0, 0], [1, 0], [1, 1], [0, 1]], SNOW, 0.9); B.quad('snow', [mid[k + 1], mid[k], [x, y + 0.13, z]], [[0, 0], [1, 0], [0, 1]], SNOW, 1, true); }
-  }
   let made = 0;
   for (let i = 0; i < 3000 && made < 230; i++) {
     const x = -146 + R() * 292, z = -78 + R() * 224, big = R(), r = big < 0.5 ? 0.8 + R() * 0.6 : big < 0.88 ? 1.4 + R() * 0.9 : 2.4 + R() * 1.5;
     if (fbm(x / 26 + 15, z / 26 + 4, 0, 2) < 0.46 + 0.1 * R() || !free(x, z, r) || (r > 2 && zones.some((o) => Math.hypot(o.x - x, o.z - z) < 7))) continue;
-    taken.push([x, z, r]); made++; const h = r < 1.4 ? 0.7 + R() * 0.5 : 0.8 * r + R() * 0.7; rock(x, z, r, h); if (r > 1.6 && z > 0) cap(x, z, r * 0.42, ground(x, z) + h * 0.98);
+    taken.push([x, z, r]); made++; const h = r < 1.4 ? 0.7 + R() * 0.5 : 0.8 * r + R() * 0.7; rock(x, z, r, h, true, r > 1.2 && z > 0 ? SNOW : 0); if (r > 1.6 && z > 0) R();
   }
   for (const [x, z, r] of taken.slice(0, 100)) for (let k = 0; k < 2; k++) { const a = R() * 6.28, d = r + 0.3 + R() * 1.4; rock(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.18 + R() * 0.3, 0.12 + R() * 0.25, false); }
   for (let i = 0; i < 260; i++) { const x = -146 + R() * 292, z = -107 + R() * 8; if (Math.abs(x - pier.x) < 3.4 || buildings.some((b) => dist(b.r, x, z) < 1)) continue; rock(x, z, 0.2 + R() * 0.45, 0.12 + R() * 0.3, false); } // stones of the beach
@@ -37,10 +45,10 @@ export function dress(B, ground, { rng: R, roads, trenches, buildings, walls, pr
     for (let s = 0; s < stems; s++) {
       const turn = R() * 6.28, lean = stems > 1 ? 0.12 + R() * 0.22 : (R() - 0.5) * 0.16, tall = h * (0.7 + R() * 0.3), r = 0.045 + tall * 0.013, hex = pick(BIRCH), sx = Math.sin(turn) * Math.sin(lean), sz = Math.cos(turn) * Math.sin(lean), up = Math.cos(lean);
       B.at(x, y, z, turn, lean).cyl('board', 0, 0, 0, r, r * 0.45, tall, hex, { seg: 6, uv: 1.4, caps: false });
-      for (let k = 0; k < 7; k++) {
-        const q = tall * (0.38 + 0.6 * (k + R()) / 7), a = R() * 6.28, bend = 0.5 + R() * 0.7, l = (tall - q * 0.7) * (0.3 + R() * 0.3), bx = x + sx * q, by = y + up * q, bz = z + sz * q;
-        B.at(bx, by, bz, a, bend).cyl('bark', 0, 0, 0, r * 0.4, 0.008, l, TWIG, { seg: 4, uv: 1.2, caps: false });
-        for (let t = 0; t < 2; t++) { const d = l * (0.4 + R() * 0.4); B.at(bx + Math.sin(a) * Math.sin(bend) * d, by + Math.cos(bend) * d, bz + Math.cos(a) * Math.sin(bend) * d, a + (R() - 0.5) * 2.4, bend * (0.4 + R())).cyl('bark', 0, 0, 0, r * 0.18, 0.004, l * 0.6, TWIG, { seg: 3, uv: 1.2, caps: false }); }
+      const T = rng((x * 31 + z * 77 + s) | 0); for (let k = 0; k < 70; k++) R(); // the places of everything after this stay as they were
+      for (let k = 0; k < 11; k++) { // boughs with their twigs, each a picture on a card
+        const q = tall * (k < 9 ? 0.26 + 0.6 * (k + T()) / 9 : 0.72), a = k * 2.4 + T(), bend = k < 9 ? 0.35 + T() * 0.5 : 0.06, l = k < 9 ? (tall - q * 0.72) * (0.6 + T() * 0.4) : tall * 0.42, w = l * 0.4;
+        B.at(x + sx * q, y + up * q, z + sz * q, a, bend).quad('twig', [[-w, -0.04, 0], [w, -0.04, 0], [w, l, 0], [-w, l, 0]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       }
     }
     B.home(); B.solid(x - 0.14, y, z - 0.14, x + 0.14, y + h * 0.8, z + 0.14, 'wood');
@@ -85,6 +93,5 @@ export function dress(B, ground, { rng: R, roads, trenches, buildings, walls, pr
   B.box('wood', 58, 2.5, -196, 62, 3.4, -166, 0x6d655c, { uv: 2 }); for (let z = -194; z < -166; z += 3) for (const x of [58.4, 61.6]) B.cyl('wood', x, -5, z, 0.2, 0.2, 7.6, 0x5a534b, { seg: 6, uv: 2 }); // the ore quay
 
   // ---- the mountains round the fjord, white above ----
-  mountains(B, { rings: [[2, 540, [0.30, 0.35, 0.46]], [1, 460, [0.20, 0.25, 0.34]], [0, 390, [0.12, 0.15, 0.18]]], high: [58, 104, 150], haze: [0.60, 0.61, 0.68], sun: 5.9, snow: { colour: [0.80, 0.77, 0.80], from: 34 },
-    open: (t) => 1 - 0.5 * smooth(0.9, 0.1, Math.min(Math.abs(t - 3.5), 1)) });
+  panorama(B, { from: -1.5, to: 17, eye: 22 });
 }

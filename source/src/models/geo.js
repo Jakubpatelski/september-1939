@@ -40,12 +40,13 @@ export class Builder {
   }
 
   // Finished mesh with its own weights and map, and perhaps a shade of colour per corner (c, 128 = unchanged). flip mirrors it across x; bones maps a bone index to another, tile picks one of the sixteen faces in the picture of faces,
-  // u changes where on the picture of folds a point looks, cut and above leave out what lies below or above a height.
+  // u changes where on the picture of folds a point looks, cut and above leave out what lies below or above a height, w may give a point other weights.
   raw(k, m, o = {}) {
     const base = this.pos.length / 3, s = o.flip ? -1 : 1; this.skinned = true;
     for (let i = 0; i < k.count; i++) {
       this.pos.push(k.p[i * 3] * s, k.p[i * 3 + 1], k.p[i * 3 + 2]); this.nor.push(k.n[i * 3] * s, k.n[i * 3 + 1], k.n[i * 3 + 2]);
-      k.c ? this.col.push(m.c.r * k.c[i * 3] / 128, m.c.g * k.c[i * 3 + 1] / 128, m.c.b * k.c[i * 3 + 2] / 128) : this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : o.tile ? this.map.push((o.tile[0] + k.u[i * 2]) / 4, (3 - o.tile[1] + k.u[i * 2 + 1]) / 4) : this.map.push(o.u ? o.u(k.u[i * 2]) : k.u[i * 2], k.u[i * 2 + 1]);
+      k.c ? this.col.push(m.c.r * k.c[i * 3] / 128, m.c.g * k.c[i * 3 + 1] / 128, m.c.b * k.c[i * 3 + 2] / 128) : this.col.push(m.c.r, m.c.g, m.c.b); this.surf.push(m.r, m.m, m.k, 1); o.plain ? this.map.push(-1, 0) : o.tile ? this.map.push((o.tile[0] + k.u[i * 2]) / 4, (4 - o.tile[1] + k.u[i * 2 + 1]) / 5) : this.map.push(o.u ? o.u(k.u[i * 2]) : k.u[i * 2], k.u[i * 2 + 1]);
+      const own = o.w && o.w(k.p[i * 3], k.p[i * 3 + 1], k.p[i * 3 + 2]); if (own) { for (let j = 0; j < 4; j++) { this.si.push(own[j]?.[0] ?? 0); this.sw.push(own[j]?.[1] ?? 0); } continue; }
       for (let j = 0; j < 4; j++) { const b = k.j[i * 4 + j]; this.si.push(o.bones ? o.bones(b) : b); this.sw.push(k.w[i * 4 + j]); }
     }
     for (let i = 0; i < k.i.length; i += 3) if (!(o.above && Math.min(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.above) && (!o.cut || Math.max(k.p[k.i[i] * 3 + 1], k.p[k.i[i + 1] * 3 + 1], k.p[k.i[i + 2] * 3 + 1]) > o.cut)) s < 0 ? this.idx.push(base + k.i[i], base + k.i[i + 2], base + k.i[i + 1]) : this.idx.push(base + k.i[i], base + k.i[i + 1], base + k.i[i + 2]);

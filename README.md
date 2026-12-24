@@ -13,3 +13,8 @@ A first-person shooter for the browser, set in the Second World War. Play as Pol
 Voices: the soldiers' and civilians' voices are computer-generated with ElevenLabs (https://elevenlabs.io), recorded on the free plan, so they may not be used commercially. They include strong swearing in Polish and German.
 
 Uses [three.js](https://threejs.org) (MIT licence, see `source/vendor/LICENSE`), surfaces, plants and sky from [Poly Haven](https://polyhaven.com) (CC0), leaves from [ambientCG](https://ambientcg.com) (CC0), heads from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars (MIT licence, see `source/tools/models/ROCKETBOX-LICENSE.txt`), hands from [MakeHuman](http://www.makehumancommunity.org) (CC0), map data from [Natural Earth](https://www.naturalearthdata.com) (public domain), and the fonts Poltawski Nowy and Sofia Sans Semi Condensed (SIL Open Font License 1.1).
+
+The mountains on the horizon are drawn from public height data, changed into pictures for this game:
+
+- Ankenes: terrain data © [Kartverket](https://www.kartverket.no), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Monte Cassino: SRTM, U.S. Geological Survey (public domain), and EU-DEM, produced using Copernicus data and information funded by the European Union.

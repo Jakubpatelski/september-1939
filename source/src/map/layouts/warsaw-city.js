@@ -2,7 +2,7 @@
 import { rng, noise } from '../util.js';
 
 const T = 0.4, FLOOR = 3.35, GROUND = 4.1, WALL = 0.38;
-const TRIM = 0xc9bda4, STONE = 0xaaa294, IRON = 0x34363a, BEAM = 0x4b3a2b, BOARD = 0x7b634a, DARK = 0x14120f, GLASS = 0xffffff, PLASTER = ['facade', 4.2, false, 'plaster'], BRICK = ['brick', 2, false, 'brick'];
+const TRIM = 0xc9bda4, STONE = 0xaaa294, IRON = 0x34363a, BEAM = 0x4b3a2b, BOARD = 0x7b634a, DARK = 0x14120f, GLASS = 0xffffff, PLASTER = ['facade', 2.1, false, 'plaster'], BRICK = ['brick', 2, false, 'brick'];
 const PAINT = [0xd6c394, 0x9fb795, 0xc99f8a, 0x9bb4c4, 0xcfc8b4, 0xb9a2a6, 0xd2ad6c]; // walls of shops and flats
 const ROOMS = [0x8fa08c, 0xb99a78, 0x9a7f86, 0x7f93a3, 0xb7a35f, 0xa06a58]; // painted walls inside
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
@@ -74,7 +74,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
   // ---------- walls with rows of windows ----------
   // bays: how many floors stand in each bay, from the left. fancy: street side with mouldings and balconies.
   function facade(b, s, y0, { fancy = true, bays = null, from = 0, mat = b.brick ? 'brick' : b.sound ? 'plaster' : 'facade' } = {}) {
-    const L = length(b.r, s), n = bays ? bays.length : Math.max(1, Math.round(L / 2.6)), w = L / n, uv = b.brick ? 2 : 4.2, hex = fancy ? b.color : shade(b.color, 0.82), trim = b.brick ? 0xb9b1a0 : shade(b.color, 1.22), top = b.floors - 1;
+    const L = length(b.r, s), n = bays ? bays.length : Math.max(1, Math.round(L / 2.6)), w = L / n, uv = b.brick ? 2 : 2.1, hex = fancy ? b.color : shade(b.color, 0.82), trim = b.brick ? 0xb9b1a0 : shade(b.color, 1.22), top = b.floors - 1;
     const at = () => B.at(...side(b.r, s));
     at();
     for (let i = 0; i < n; i++) {
@@ -176,7 +176,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
   function closedGround(b, h) {
     for (const s of new Set([b.front, ...(b.faces || '')])) {
       B.at(...side(b.r, s)); const L = length(b.r, s), n = Math.max(1, Math.round(L / 3.6)), w = L / n, m = b.brick ? 'brick' : 'front';
-      flat(m, -L / 2, 0, L / 2, h, 0, shade(b.color, 0.84), b.brick ? 2 : 4.2, 0.7); B.box('granite', -L / 2, 0, -0.02, L / 2, 0.5, 0.1, STONE, { uv: 2.4, skip: 'NB', shade: 0.7 });
+      flat(m, -L / 2, 0, L / 2, h, 0, shade(b.color, 0.84), b.brick ? 2 : 2.1, 0.7); B.box('granite', -L / 2, 0, -0.02, L / 2, 0.5, 0.1, STONE, { uv: 2.4, skip: 'NB', shade: 0.7 });
       for (let i = 0; i < n; i++) {
         const c = -L / 2 + (i + 0.5) * w, door = i % 3 === 1, a = c - (door ? 0.75 : 1.05), e = c + (door ? 0.75 : 1.05), y = door ? 0 : 0.85, k = b.h ? 2.4 : 2.9;
         B.box('wood', a - 0.12, y, 0, e + 0.12, k + 0.12, 0.08, shade(TRIM, 0.7), { uv: 2, skip: 'N' }); if (door || R() < 0.6) B.box('wood', a, y, 0.02, e, k, 0.1, door ? 0x4a3527 : pick([0x5e5a4d, 0x47544c, 0x6b5442]), { uv: 0.9, skip: 'N' }); else flat('cloth', a, y, e, k, 0.1, 0x0f0d0b);
@@ -332,7 +332,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
     for (const s of 'NSEW') if (s !== F && s !== backSide) { // the two ends
       const near = world(-L / 2, 0), sidePos = side(b.r, s), isLeft = Math.hypot(near[0] - sidePos[0], near[1] - sidePos[2]) < depth * 0.6, i = isLeft ? 0 : n - 1, up = Math.max(b.cut[i], 1), rear = b.back[i];
       B.at(...sidePos); const D = depth, toBack = (isLeft ? -1 : 1); // the yard is on this side of the end wall
-      flat(end, -D / 2, h, D / 2, h + (up - 1) * FLOOR, 0, dull, 4.2); for (let f = up - 1; f < rear - 1; f++) { const k = D * (0.75 - (f - up + 1) * 0.2), a = toBack > 0 ? D / 2 - k : -D / 2, y = h + f * FLOOR; B.box('brick', a, y, -0.35, a + k, y + FLOOR, 0, 0x8f8078, { uv: 2.4 }); ragged(a, a + k, y + FLOOR, 0, -0.35); }
+      flat(end, -D / 2, h, D / 2, h + (up - 1) * FLOOR, 0, dull, 2.1); for (let f = up - 1; f < rear - 1; f++) { const k = D * (0.75 - (f - up + 1) * 0.2), a = toBack > 0 ? D / 2 - k : -D / 2, y = h + f * FLOOR; B.box('brick', a, y, -0.35, a + k, y + FLOOR, 0, 0x8f8078, { uv: 2.4 }); ragged(a, a + k, y + FLOOR, 0, -0.35); }
     }
     B.home();
     for (let i = 0; i < 9; i++) { const [px, pz] = world(-L / 2 + R() * L, -1 - R() * 5), y = h + 0.6 + R() * 1.4; B.at(px, y, pz, R() * 6, (R() - 0.5) * 0.9).box('wood', -0.1, -0.1, -2.2, 0.1, 0.1, 2.2, 0x2f2620); } B.home();
@@ -354,7 +354,7 @@ export function dress(B, ground, { rng: R, flag, windows, wall, wallPiece, rooms
   // The ground, or the pavement where there is one.
   const onTop = (x, z) => B.colliders.reduce((y, b) => (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y < y + 0.3 && b.max.y > y ? b.max.y : y), ground(x, z));
   function pavement(x0, z0, x1, z1) {
-    B.box('slabs', x0, 0, z0, x1, 0.14, z1, 0xffffff, { uv: 3, skip: 'BNSEW' });
+    B.box('slabs', x0, 0, z0, x1, 0.14, z1, 0xffffff, { uv: 6.5, skip: 'BNSEW' });
     for (const [a, b, c, d] of [[x0 - 0.16, z0 - 0.16, x1 + 0.16, z0], [x0 - 0.16, z1, x1 + 0.16, z1 + 0.16], [x0 - 0.16, z0, x0, z1], [x1, z0, x1 + 0.16, z1]]) B.box('granite', a, -0.1, b, c, 0.15, d, 0xc4beb1, { uv: 1.8, skip: 'B' });
     B.solid(x0 - 0.16, -0.5, z0 - 0.16, x1 + 0.16, 0.14, z1 + 0.16, 'stone');
   }

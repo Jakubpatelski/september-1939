@@ -375,7 +375,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
         : { mode: 'mag', t: reload.t / reload.total, empty: reload.empty };
     }
     view.update(dt, {
-      ads, sprint, lower: raise, reload: rl, scoped: state.scoped,
+      ads, sprint, lower: raise, reload: rl, empty: gun().ammo === 0, scoped: state.scoped,
       bolt: boltT !== null && boltT >= 0 ? Math.min(1, boltT / (60 / def().rpm - BOLT_DELAY)) : null,
       melee: melee ? melee.t / MELEE.time : null,
       grenade: nade ? { phase: nade.phase, t: nade.t / (nade.phase === 'pin' ? PIN : THROW) } : null,

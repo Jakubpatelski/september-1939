@@ -11,7 +11,7 @@ import { cheapLight } from './skylight.js';
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
 // puff: metres by which the twigs stand off their branch in all directions, so that crowns fill up instead of lying in shelves.
 const KINDS = {
-  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 28, whorl: 4, cards: 7, size: 1.2, flat: 0.55, cells: [0, 1], bark: [0x8d8078, 0xcf8a5c], turns: [0.34, 3.2], leaf: [1.08, 1.05, 0.95], round: 0.5, dead: 6, bare: 0.35, wild: 0.6, wander: 2.2 },
+  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 2.9, puff: 0.34, lift: [0.1, 0.95], fall: 0.1, branches: 26, whorl: 3, cards: 9, size: 1.5, flat: 0.4, cells: [0, 1], bark: [0x8d8078, 0xcf8a5c], turns: [0.34, 3.2], leaf: [0.98, 1.05, 1.0], round: 0.5, dead: 6, bare: 0.5, wild: 0.75, wander: 2.6 },
   birch: { n: 3, H: 11, r: 0.12, crown: 0.28, reach: 2.4, puff: 0.35, lift: [0.75, 1.15], fall: 0.75, branches: 30, cards: 7, size: 1.3, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.15, 1.12, 0.9], round: 0.8, bare: 0.25, wild: 0.6, wander: 1.4 },
   lime: { n: 3, H: 10.5, r: 0.3, crown: 0.18, reach: 4, puff: 0.75, lift: [0.35, 1.4], fall: 0.45, branches: 48, cards: 10, size: 1.6, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.95, 0.97, 0.9], round: 0.55, bare: 0.3, wild: 0.5, wander: 1.5 },
   apple: { n: 2, H: 4.6, r: 0.13, crown: 0.33, reach: 2.1, puff: 0.4, lift: [0.35, 1.1], fall: 0.3, branches: 22, cards: 6, size: 1.05, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [1, 1, 0.95], round: 0.9, bare: 0.25, wild: 0.6, wander: 1.5 },
@@ -203,8 +203,11 @@ function horizon(strip, { half, ground, wood, clearing }) {
     });
   });
   const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2], ['color', c, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); g.setIndex(index);
-  const m = new THREE.MeshStandardMaterial({ map: strip, alphaTest: 0.35, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => {
-    roughLight(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (vMapUv.y < .1) diffuseColor.a = 1.;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
+  const m = new THREE.MeshStandardMaterial({ map: strip, alphaToCoverage: true, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => {
+    roughLight(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      ${GRAIN} if (vMapUv.y > .1) diffuseColor.a = clamp((diffuseColor.a * (1. + lod * .1) - mix(.2, .85, grain)) * 3. + .5, 0., 1.); else diffuseColor.a = 1.; if (diffuseColor.a < .05) discard;
+      float body = textureLod(map, vMapUv, 5.).g; relief = textureLod(map, vMapUv + vec2(.0022, 0.), 4.).g - textureLod(map, vMapUv - vec2(.0022, 0.), 4.).g; // rounds the crowns, and lets the light fall between them
+      diffuseColor.rgb *= mix(.7, 1.25, fract(grain * 7.3)) * mix(.6, 1.2, smoothstep(.02, .11, body)) * mix(.62, 1.05, smoothstep(.1, .75, vMapUv.y));`).replace('#include <common>', '#include <common>\nfloat relief;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal + vec3(-relief * 14., 0., 0.)); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
   }; m.customProgramCacheKey = () => 'gfx-horizon';
   const mesh = new THREE.Mesh(g, cheapLight(m)); mesh.name = 'map-horizon'; mesh.frustumCulled = false; mesh.userData.moves = true; return mesh;
 }

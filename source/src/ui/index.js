@@ -128,11 +128,12 @@ export function create(ctx) {
     const s = hud.stats;
     // The map shows how it ended: the line still stands, or the arrows go through it.
     const attacker = menu.attacker(battle);
-    map.set(battle, ctx.side, won === (ctx.side !== attacker) ? 'held' : 'taken', attacker);
+    map.set(battle, ctx.side, ctx.missions?.battles?.find((b) => b.id === battle)?.kind === 'escape' ? 'none' : won === (ctx.side !== attacker) ? 'held' : 'taken', attacker);
     end.prepend(map.root);
-    verdict.textContent = won ? TEXT.won : TEXT.lost;
+    const quiet = ctx.missions?.battles?.find((b) => b.id === battle)?.kind === 'escape'; // no weapons, so nothing to count but the time
+    verdict.textContent = quiet ? (won ? TEXT.doneQuiet : TEXT.lostQuiet) : won ? TEXT.won : TEXT.lost;
     reason.textContent = why || (won ? 'Your side won the battle.' : 'Your side lost the battle.');
-    const rows = [['Enemies killed', s.kills], ['Headshots', s.headshots], ['Accuracy', s.shots ? `${Math.min(100, Math.round((s.hits / s.shots) * 100))}%` : 'No shots fired'],
+    const rows = quiet ? [['Time', clock(s.seconds)]] : [['Enemies killed', s.kills], ['Headshots', s.headshots], ['Accuracy', s.shots ? `${Math.min(100, Math.round((s.hits / s.shots) * 100))}%` : 'No shots fired'],
       ['Times killed', s.deaths], ['Time in battle', clock(s.seconds)], ...(civilians ? [['Civilians killed', civilians.all], ['Civilians killed by you', civilians.you]] : [])];
     tally.replaceChildren(...rows.flatMap(([a, b]) => [el('dt', '', a), el('dd', '', String(b))]));
     show('ended');

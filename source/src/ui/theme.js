@@ -35,13 +35,15 @@ export const TEXT = {
   paused: 'Paused', resume: 'Resume', restart: 'Restart battle', quit: 'Quit to menu',
   wonAs: { poland: 'Won as Poland', germany: 'Won as Germany' }, // on the card of a battle
   won: 'Battle won', lost: 'Battle lost', again: 'Play again', retry: 'Try again', restartAll: 'Start over', next: 'Next battle', first: 'Start again from', loading: 'Loading…', change: 'Back to the war map',
+  startQuiet: 'Start mission', doneQuiet: 'Mission complete', lostQuiet: 'Mission failed', // a mission without weapons
+  watch: { quiet: 'Careful', curious: 'A guard is looking your way', alarm: 'They have seen you' }, // under the line that shows how close a guard is to noticing you
   dead: 'You were killed',
   goal: { losing: 'being lost', taking: 'being taken', here: 'hold here' }, // on the marker of a place
   // Shown one at a time in the very first battle.
   tips: [['move', 'Move with W A S D'], ['turn', 'Turn with the mouse or ← →'], ['sprint', 'Run: hold Shift'], ['aim', 'Zoom in and out: Q'], ['fire', 'Fire: click or F'], ['crouch', 'Crouch behind cover: C'], ['prone', 'Lie down and crawl: X'], ['melee', 'Strike a man close to you: V']],
   skip: 'Skip (Space or click)', // on the scene after a battle
   take: 'Pick up',
-  subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated with ElevenLabs (elevenlabs.io).", // the voice licence requires this line
+  subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated with ElevenLabs (elevenlabs.io). Mountains at Narvik: height data © Kartverket.", // the voice licence requires this line
   speaker: { poland: 'Polish soldier', germany: 'German soldier', civilian: 'Civilian' },
   keys: [
     ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'], ['Lie down or get up', 'X'],

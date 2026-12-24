@@ -2,7 +2,7 @@
 // Quality "low" keeps the grading and the eye that gets used to the dark, and skips the rest.
 import * as THREE from 'three';
 
-const LEVELS = { high: { samples: 4, ao: 10, rays: 28, glow: true }, medium: { samples: 4, ao: 6, rays: 16, glow: true }, low: { samples: 2, ao: 0, rays: 0 } };
+const LEVELS = { high: { samples: 4, ao: 8, rays: 28, glow: true }, medium: { samples: 4, ao: 6, rays: 16, glow: true }, low: { samples: 2, ao: 0, rays: 0 } };
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const VIEW = `
   uniform sampler2D tDepth; uniform vec2 uProj; uniform vec2 uNearFar;
@@ -22,13 +22,14 @@ export function createPost(ctx, env) {
     vertexShader: VERT, fragmentShader: `varying vec2 vUv;\n${fragmentShader}`, uniforms: { ...shared, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...extra,
   });
 
-  const ao = pass(`${VIEW}
+  // Red: corners. Green: small shadows towards the sun that the shadow map is too coarse for, 0.1 to 0.6 m long.
+  const ao = pass(`${VIEW} uniform vec3 uSunView;
     void main() {
       vec3 p = viewPos(vUv);
       if (p.z < -70.) { gl_FragColor = vec4(1.); return; }
-      vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+      vec3 n = normalize(cross(dFdx(p), dFdy(p))), p0 = p;
       p += n * .012 * max(1., -p.z * .25);
-      float radius = clamp(-p.z * .12, .25, 1.1), a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      float radius = clamp(-p.z * .12, .25, 1.5), dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), a = 6.2832 * dither;
       float hit = 0.;
       for (int i = 0; i < COUNT; i++) {
         float t = (float(i) + .5) / float(COUNT), r = radius * t * t + .02; a += 2.39996;
@@ -37,17 +38,23 @@ export function createPost(ctx, env) {
         hit += max(dot(q / max(l, 1e-4), n) - .12, 0.) * smoothstep(radius * 1.6, radius * .5, l);
       }
       float v = clamp(1. - hit * 2.3 / float(COUNT), 0., 1.);
-      gl_FragColor = vec4(mix(v * v, 1., smoothstep(45., 70., -p.z)));
-    }`, {}, { defines: { COUNT: 10 } });
+      float dark = 0., reach = clamp(-p0.z * .05, .12, .6);
+      if (dot(n, uSunView) > .05 && p0.z > -45.) for (int i = 0; i < 6; i++) {
+        float t = (float(i) + .3 + .7 * dither) / 6.; vec3 q = p0 + n * .006 * max(1., -p0.z * .4) + uSunView * reach * t; if (q.z > -.05) break;
+        float over = viewZ(texture2D(tDepth, q.xy * uProj / -q.z * .5 + .5).x) - q.z;
+        if (over > .004 * -p0.z + .01 && over < reach * .6 + .05) { dark = 1. - t * t * .7; break; }
+      }
+      gl_FragColor = vec4(mix(v * v, 1., smoothstep(45., 70., -p.z)), 1. - dark * smoothstep(45., 25., -p0.z), 0., 1.);
+    }`, { uSunView: { value: sunView } }, { defines: { COUNT: 8 } });
   const aoBlur = pass(`${VIEW} uniform sampler2D tMap; uniform vec2 uTexel;
     void main() {
-      float z = viewZ(texture2D(tDepth, vUv).x), sum = 0., w = 0.;
+      float z = viewZ(texture2D(tDepth, vUv).x), w = 0.; vec2 sum = vec2(0.);
       for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         vec2 uv = vUv + vec2(x, y) * uTexel;
         float k = exp(-abs(viewZ(texture2D(tDepth, uv).x) - z) * 12. / max(1., -z * .3)) + 1e-4;
-        sum += texture2D(tMap, uv).r * k; w += k;
+        sum += texture2D(tMap, uv).rg * k; w += k;
       }
-      gl_FragColor = vec4(sum / w);
+      gl_FragColor = vec4(sum / w, 0., 1.);
     }`, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const bright = pass(`uniform sampler2D tMap, tGun, tSoft; uniform float uGun, uSoft; uniform vec2 uTexel;
     void main() {
@@ -88,13 +95,14 @@ export function createPost(ctx, env) {
       gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
     }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
   const final = pass(`${VIEW}
-    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye, tSoft; uniform vec2 uEye; uniform float uGun, uSoft; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye, tSoft; uniform vec2 uEye; uniform float uGun, uSoft, uNight, uContact; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
       vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
       c = max(c + clamp((c - near * .25) * .22, -.06, .06), 0.);
-      float open = texture2D(tAo, vUv).r, l = dot(c, vec3(.3, .6, .1));
+      vec2 shade = texture2D(tAo, vUv).rg; float open = shade.r, l = dot(c, vec3(.3, .6, .1)), mean = exp(texture2D(tEye, vec2(.5)).r);
       c *= mix(vec3(1.), mix(vec3(open), vec3(1.), .25 * smoothstep(.3, 1.2, l)), step(-uNearFar.y * .98, p.z));
+      c *= 1. - (1. - shade.g) * uContact * smoothstep(.45, 1.2, l / mean); // only where the sun shines
       float s = max(dot(v, uSunView), 0.);
       c += uSunTone * texture2D(tRays, vUv).r * pow(s, 5.) * .32;
       if (uSoft > 0.) { // smoke and fire from src/fx/sprites.js, half the size: at edges take the neighbour that is as far away as this point
@@ -106,7 +114,7 @@ export function createPost(ctx, env) {
       vec4 gun = texture2D(tGun, vUv) * uGun;
       c = c * (1. - min(gun.a, 1.)) + gun.rgb;
       c += texture2D(tBloom, vUv).rgb * .16;
-      c *= clamp(pow(uEye.x / exp(texture2D(tEye, vec2(.5)).r), .55), .8, uEye.y);
+      c *= clamp(pow(uEye.x / mean, .55), .8, uEye.y);
       vec2 corner = vUv - .5; c *= 1. - dot(corner, corner) * .55;
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
@@ -114,13 +122,14 @@ export function createPost(ctx, env) {
       g = mix(g, g * smoothstep(-.1, .55, g), .5); // deeper shadows
       g = mix(g * vec3(.95, 1., 1.05), g * vec3(1.015, 1.002, .985), smoothstep(.02, .4, k)); // cool in the shade, warm in the light
       g = mix(vec3(dot(g, vec3(.3, .59, .11))), g, 1.06);
+      g = mix(g, dot(g, vec3(.22, .6, .18)) * vec3(.80, .97, 1.22), uNight * .52 * smoothstep(.5, .08, k)); // eyes see hardly any colour in the dark
       gl_FragColor.rgb = max(g, 0.);
       #include <colorspace_fragment>
       float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
-      gl_FragColor.rgb += n * .022;
+      gl_FragColor.rgb += n * .015;
     }`, {
     tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uEye: { value: new THREE.Vector2(0.17, 3) }, uGun: { value: 0 }, tSoft: { value: null }, uSoft: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
-    uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
+    uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 }, uContact: { value: 0 }, uTexel: { value: new THREE.Vector2() },
   }, { toneMapped: true });
 
   let level = null, targets = null;
@@ -137,9 +146,9 @@ export function createPost(ctx, env) {
     dispose();
     const main = target(w, h, { depthBuffer: true, samples: level.samples });
     main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    const byte = { type: THREE.UnsignedByteType, format: THREE.RedFormat }, steps = [4, 8, 16, 32, 64];
+    const byte = { type: THREE.UnsignedByteType, format: THREE.RedFormat }, two = { type: THREE.UnsignedByteType, format: THREE.RGFormat }, steps = [4, 8, 16, 32, 64];
     targets = {
-      w, h, main, gun: target(w, h, { depthBuffer: true, samples: level.samples }), ao: target(w / 2, h / 2, byte), aoBlur: target(w / 2, h / 2, byte), rays: target(w / 4, h / 4, byte),
+      w, h, main, gun: target(w, h, { depthBuffer: true, samples: level.samples }), ao: target(w / 2, h / 2, two), aoBlur: target(w / 2, h / 2, two), rays: target(w / 4, h / 4, byte),
       down: steps.map((s) => target(w / s, h / s)), up: steps.slice(0, -1).map((s) => target(w / s, h / s)),
     };
   }
@@ -214,6 +223,7 @@ export function createPost(ctx, env) {
     }
     if (level.rays && ahead > 0) { draw(rays, t.rays); f.tRays.value = t.rays.texture; }
     if (level.glow) f.tBloom.value = glow(t);
+    f.uNight.value = env.night || 0; f.uContact.value = 0.6 * Math.min(1, env.sun.intensity / 4);
     if (env.eye) f.uEye.value.fromArray(env.eye);
     f.uSunTone.value.copy(env.sun.color).multiplyScalar(env.rays ?? 1); f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
     draw(final, null);

@@ -13,8 +13,8 @@ export const SURFACES = surfaces;
 
 // Low sun in the south-west behind the smoke of burning suburbs.
 export const MOOD = {
-  sun: [-0.40, 0.55, 0.73], haze: 0xa7abae, fog: 0.0062, sunColor: 0xfff0de, sunLight: 3.5, sky: 0xb4bfcc, ground: 0x66645f, skyLight: 1.45, reflect: 1,
-  tint: [0.66, 0.67, 0.67], smoke: 0.6, photo: 'skySmoke', mist: [0.006, 0, 5], glow: 0.3, wet: 0.6, cloudShadow: 0,
+  sun: [-0.40, 0.55, 0.73], haze: 0xa7abae, fog: 0.0062, sunColor: 0xfff0de, sunLight: 4.8, sky: 0xb4bfcc, ground: 0x66645f, skyLight: 1.15, reflect: 0.85,
+  tint: [0.72, 0.73, 0.74], smoke: 0.5, relief: 0.8, photo: 'skySmoke', mist: [0.006, 0, 5], glow: 0.3, wet: 0.6, cloudShadow: 0,
   motes: { count: 320, colour: 0x6f6a64, size: 0.035, wind: 0.5, fall: 0.35 }, birds: null, // ash
 };
 

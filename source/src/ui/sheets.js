@@ -456,7 +456,7 @@ export function createMapView() {
       document.fonts?.load(`500 17px ${FONTS.title}`, 'Młyn').then(() => { if (drawn === battle) paint(battle); }, () => {});
     }
     const m = MARKS[battle] || (LAYOUTS[battle] && anyMarks(LAYOUTS[battle]));
-    if (!m) { svg.replaceChildren(); return; }
+    if (!m || state === 'none') { svg.replaceChildren(); return; }
     const line = side === attacker ? 'foe' : 'own', push = side === attacker ? 'own' : 'foe';
     const p = (d, cls, wait) => `<path pathLength="1" class="${cls}" style="animation-delay:${wait.toFixed(2)}s" d="${d}"/>`;
     let out = '';

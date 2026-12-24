@@ -14,7 +14,7 @@ export const LOOK = { poland: 'west' };
 
 // A bright, hazy morning in the Italian spring, with dust and smoke of the guns over white stone.
 export const MOOD = {
-  sun: [0.52, 0.62, 0.42], haze: 0xc3ccd2, fog: 0.0036, sunColor: 0xfff1d8, sunLight: 5.2, sky: 0xaec6e4, ground: 0x9a9280, skyLight: 1.05, reflect: 0.9,
+  sun: [0.52, 0.31, 0.42], haze: 0xc3ccd2, fog: 0.0036, sunColor: 0xfff1d8, sunLight: 5.2, sky: 0xaec6e4, ground: 0x9a9280, skyLight: 1.05, reflect: 0.9,
   tint: [0.92, 1, 1.1], smoke: 0.12, photo: 'sky', mist: [0.005, 4, 12], glow: 0.35, wet: 0, columns: 0.6, rays: 0.5, exposure: 1.02, cloudShadow: 0.35,
   motes: { count: 220, colour: 0xe9e2d0, bright: 1.2, size: 0.013, wind: 0.5, fall: 0.03, shine: 1 }, birds: null,
   night: { until: 2, flares: { every: [7, 18] } }, // the attack began in the night; it gets light once two places are taken

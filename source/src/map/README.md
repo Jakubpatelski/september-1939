@@ -55,6 +55,10 @@ Notes: every building except the windmill can be entered. Trench sides are slope
 
 - `flat` also gives concrete buildings canopies, steps, window surrounds, vents and an aerial. The trams and the church in Warsaw are built in warsaw-city.js; the church buttresses have colliders.
 
+- `curtains` hang in homes, `middle` puts something into the middle of large rooms (mess tables, posts with crates, a rug and a table). It keeps 2.7 m from doors and 2.1 m from spawn points. `barn` and `depot` are the kinds for barns. New random details use the generator `Q`, so that older furniture stays where it is.
+- `ruin()` in structures.js: bricks (limestone with `STONY` in the layout or `core: 'stone'` in the building) behind plaster that ends below the broken edge, window holes 1 m wide with the sill at 1 m that bullets and sight pass through, soot, heaps to walk over. Everything up to 0.86 m is one piece per stretch of wall, so that no joints show.
+- Never give `B.quad` a side without length: the surface direction becomes invalid and the spot glows white. Use `tri`.
+
 ## Things that break (breakables.js)
 - `B.unit(kind, make)` in the builder: everything drawn with the material `splinter` and made solid inside `make` breaks as one thing. Kinds: `crates` (25 rifle hits), `fence` (15); other guns count half; explosions within about 3 m break both. All pieces of a map are one mesh.
 - A broken thing loses its colliders, path blocks and cover points (`point.gone = true`, taken out of `coverPoints`). `reset()` brings all back. At most a third round an objective may go; the rest there only shows damage.
