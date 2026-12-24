@@ -8,7 +8,7 @@ const MG = { id: 'mg34', name: 'Tank machine gun', mag: 50, gap: 0.075, reload: 
 const DRIVE = { ahead: 6.5, back: 3, gain: 1.6, turn: 0.95, turret: 1.9, radius: 1.5 };
 const SLIP = [-0.16, 0.3]; // how far the gun can look down and up
 
-export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, miss = 1.5 }) {
+export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, miss = 1.5, name = 'Captured tank', crewAfter = CREW_AFTER }) {
   const { THREE } = ctx, p = model.position, [w, h, l] = model.userData.size.toArray();
   const turret = model.getObjectByName('turret'), gun = model.getObjectByName('gun'), muzzle = model.getObjectByName('muzzle');
   const from = new THREE.Vector3(), aim = new THREE.Vector3(), way = new THREE.Vector3(), eye = new THREE.Vector3();
@@ -19,7 +19,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
   model.rotation.order = 'YXZ';
 
   const self = {
-    id: 'captured', name: 'Captured tank', side: 'poland', armored: true, alive: true, health: ctx.side === 'poland' ? HEALTH : 90, position: p, hitBox, model,
+    id: 'captured', name, side: 'poland', armored: true, alive: true, health: ctx.side === 'poland' ? HEALTH : 90, position: p, hitBox, model,
     takeDamage(amount, info = {}) {
       if (!self.alive || !info.explosion || info.from?.side === 'poland') return;
       self.health -= amount;
@@ -146,7 +146,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
   function sees(a) { eye.copy(p).setY(p.y + h); way.set(a.position.x, a.position.y + 1, a.position.z).sub(eye); const d = way.length(); if (d < 5 || d > 75) return false; const hit = ctx.map.raycast(eye, way.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
   function crew(dt) {
     if ((look -= dt) <= 0) {
-      look = 0.5; const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'germany').concat((ctx.bystanders || []).filter((a) => a.alive && a.id === 'tank')), q = ctx.player; if (q?.alive && q.side === 'germany') men.push(q);
+      look = 0.5; const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'germany').concat((ctx.bystanders || []).filter((a) => a.alive && (a.id === 'tank' || a.id === 'sdkfz222'))), q = ctx.player; if (q?.alive && q.side === 'germany') men.push(q);
       const next = men.map((a) => [a.position.distanceTo(p) + (a === q ? 14 : 0) - (a === foe ? 10 : 0), a]).sort((a, b) => a[0] - b[0]).slice(0, 7).find(([, a]) => sees(a))?.[1] || null;
       if (next !== foe) { foe = next; sure = 0; }
     }
@@ -168,7 +168,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
       const near = ctx.side === 'poland' && state !== 'player' && (state === 'crew' || idle > 0.4) && q.alive && !q.vehicle && hitBox.distanceToPoint(q.position) < 1.7;
       if (q.board === self || near) q.board = near ? self : false;
       if (near && ctx.input.wasPressed('use')) return board();
-      if (state === 'empty') { idle += dt; if (idle > CREW_AFTER && (look -= dt) <= 0 && !(ctx.side === 'poland' && hitBox.distanceToPoint(q.position) < 12)) { look = 1; crewUp(); } } // the player goes first when he is close
+      if (state === 'empty') { idle += dt; if (idle > crewAfter && (look -= dt) <= 0 && !(ctx.side === 'poland' && hitBox.distanceToPoint(q.position) < 12)) { look = 1; crewUp(); } } // the player goes first when he is close
       else if (state === 'crew') crew(dt);
     },
     leave() { if (ctx.player.vehicle === self) out(); if (ctx.player.board === self) ctx.player.board = false; self.alive = false; engine(false); unblock(); model.rotation.x = 0; },

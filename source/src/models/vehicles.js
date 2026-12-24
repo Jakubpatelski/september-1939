@@ -1,7 +1,8 @@
 // Vehicles. Origin on the ground at the centre, front towards -Z.
 import * as THREE from 'three';
-import { Builder, mat, KIND, box, frustum, prism, cylX, cylY, cylZ, ball, torus, tube, rivet, plate, loft } from './geo.js';
+import { Builder, mat, KIND, box, coarser, frustum, prism, cylX, cylY, cylZ, ball, torus, tube, rivet, plate, loft } from './geo.js';
 import { makeMaterial } from './material.js';
+import { more } from './more-vehicles.js';
 
 const HIGH = b => { for (let i = 2; i < b.surf.length; i += 4) b.surf[i] += 10; return b; }; // parts above the dust line
 const GREY = mat(0x50575b, 0.62, 0.15, KIND.paint), CAMO = mat(0xffffff, 0.8, 0.05, KIND.camo), TRACK = mat(0x3a3735, 0.7, 0.35, KIND.earth), RUBBER = mat(0x1b1b1a, 0.9, 0, KIND.plain);
@@ -207,15 +208,34 @@ const DEF = {
   },
 };
 
+Object.assign(DEF, more({ both, place, cross, headlamp, roll, can, GREY, RUBBER, STEEL, SLIT, GLASS, RUST, LEATHER: STRAP, WHITE }));
 export const VEHICLE_IDS = Object.keys(DEF);
 const cache = {};
+// Adds a plain version behind a wheel or track link in the same geometry, for shadows and from some distance.
+const PLAIN_FROM = 20;
+function withPlain(g, plain) {
+  const full = g.index.count, n = g.attributes.position.count, out = new THREE.BufferGeometry();
+  for (const k in g.attributes) { const a = g.attributes[k], c = plain.attributes[k], v = new Float32Array(a.array.length + c.array.length); v.set(a.array); v.set(c.array, a.array.length); out.setAttribute(k, new THREE.BufferAttribute(v, a.itemSize)); }
+  out.setIndex([...g.index.array, ...Array.from(plain.index.array, i => i + n)]); out.setDrawRange(0, full); out.computeBoundingSphere(); out.computeBoundingBox(); out.userData = { near: [0, full], far: [full, plain.index.count] }; return out;
+}
+function plainWheel(r, w, paint) { const b = new Builder(); b.add(cylX(r * 0.98, w, 14), RUBBER); b.add(cylX(r * 0.8, w * 1.05, 10), paint); return b.build(); }
+const plainLink = (pitch, w) => new Builder().add(new THREE.BoxGeometry(w, 0.05, pitch), TRACK).build();
+function hullWithPlain(g) { const [near, far] = coarser(g, 0.09); g.userData = { near, far }; return g; }
+// Chooses the version just before each drawing. mult: how much further away the full one is kept.
+const AT = new THREE.Vector3();
+function choose(m, v, mult = 1) {
+  const g = m.geometry, { near, far } = g.userData; if (!far) return m;
+  m.onBeforeRender = (r, s, camera) => { const d = AT.setFromMatrixPosition(v.matrixWorld).distanceTo(camera.position) * (camera.fov || 75) / 75; g.setDrawRange(...(d > PLAIN_FROM * mult ? far : near)); };
+  m.onBeforeShadow = () => g.setDrawRange(...far); m.onAfterRender = m.onAfterShadow = () => g.setDrawRange(...near); return m;
+}
 function data(id) {
   if (!DEF[id]) { console.warn('models: unknown vehicle', id); id = 'panzer2'; }
   if (cache[id]) return cache[id];
   const d = DEF[id](); d.id = id;
-  d.bodyGeo = d.b.bake(0.05, 1).build(); if (d.t) d.turretGeo = HIGH(d.t.bake(0.035, 0.9)).build(); if (d.g) d.gunGeo = HIGH(d.g.bake(0.022, 0.8)).build();
-  d.geos = {}; for (const k in d.wheelGeo) d.geos[k] = d.wheelGeo[k]();
-  if (d.track) { d.path = beltPath(d.track.circles); d.links = Math.round(d.path.total / d.track.pitch); d.linkGeo = trackLink(d.path.total / d.links, d.track.w); }
+  d.bodyGeo = (d.high ? HIGH(d.b.bake(0.09, 0.8)) : d.b.bake(d.size[2] < 2.4 ? 0.03 : 0.05, 1)).build(); if (d.t) d.turretGeo = HIGH(d.t.bake(0.035, 0.9)).build(); if (d.g) d.gunGeo = HIGH(d.g.bake(0.022, 0.8)).build();
+  for (const k of ['bodyGeo', 'turretGeo', 'gunGeo']) if (d[k]) hullWithPlain(d[k]);
+  d.geos = {}; for (const k in d.wheelGeo) { const g = d.wheelGeo[k](), s = g.boundingBox; d.geos[k] = d.wheelShade ? withPlain(g, new Builder().add(torus(s.max.y * 0.88, s.max.y * 0.13, 5, 16), RUBBER, { r: [0, rot, 0] }).build()) : withPlain(g, plainWheel(s.max.y, (s.max.x - s.min.x) * 0.9, d.paint)); }
+  if (d.track) { d.path = beltPath(d.track.circles); d.links = Math.round(d.path.total / d.track.pitch); d.linkGeo = withPlain(trackLink(d.path.total / d.links, d.track.w), plainLink(d.path.total / d.links, d.track.w)); }
   d.b = d.t = d.g = null;
   return (cache[id] = d);
 }
@@ -228,7 +248,7 @@ function layout(v) {
 }
 export function makeVehicle(id) {
   const d = data(id), v = new THREE.Group(), material = makeMaterial(); v.name = d.id;
-  const mesh = (g, name) => { const m = new THREE.Mesh(g, material); m.name = name; m.castShadow = m.receiveShadow = true; return m; };
+  const mesh = (g, name) => { const m = new THREE.Mesh(g, material); m.name = name; m.castShadow = m.receiveShadow = true; return choose(m, v, 2.2); };
   v.add(mesh(d.bodyGeo, 'body'));
   let mount = v; if (d.turretGeo) { const t = new THREE.Group(); t.name = 'turret'; t.position.fromArray(d.turret); t.add(mesh(d.turretGeo, 'turret-body')); v.add(t); mount = t; }
   const g = new THREE.Group(); g.name = 'gun';
@@ -236,7 +256,8 @@ export function makeVehicle(id) {
     g.position.fromArray(d.gun); g.add(mesh(d.gunGeo, 'gun-body')); mount.add(g);
     const mz = new THREE.Object3D(); mz.name = 'muzzle'; mz.position.fromArray(d.muzzle); g.add(mz);
   }
-  const inst = (geo, n, name) => { const m = new THREE.InstancedMesh(geo, material, n); m.name = name; m.castShadow = !!d.track; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.2); v.add(m); return m; };
+  if (d.prop) { const p = new THREE.Mesh(new THREE.CircleGeometry(d.prop.r, 28), new THREE.MeshStandardMaterial({ color: 0x222222, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); p.name = 'propeller'; p.position.set(0, d.prop.y, d.prop.z); v.add(p); }
+  const inst = (geo, n, name) => { const m = new THREE.InstancedMesh(geo, material, n); m.name = name; m.castShadow = name === 'tracks' || !!d.wheelShade; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.2); v.add(m); return choose(m, v); };
   const rig = { d, left: 0, right: 0, wheels: {}, last: new THREE.Vector3(NaN, 0, 0), yaw: 0 };
   for (const k in d.geos) { const list = d.wheels.filter(w => w[0] === k); rig.wheels[k] = { list, mesh: inst(d.geos[k], list.length, k) }; }
   if (d.linkGeo) rig.track = inst(d.linkGeo, d.links * 2, 'tracks');
@@ -250,7 +271,7 @@ export function makeVehicle(id) {
     for (const m of parts) for (let i = 0; i < (m.isInstancedMesh ? m.count : 1); i++) {
       const g = m.geometry; full.multiplyMatrices(to, m.matrixWorld); if (m.isInstancedMesh) { m.getMatrixAt(i, one); full.multiply(one); } turn.getNormalMatrix(full);
       names.forEach((k, j) => { const a = g.attributes[k]; if (!a) return; for (let q = 0; q < a.count; q++) { if (j < 2) { at.fromBufferAttribute(a, q); j ? at.applyMatrix3(turn).normalize() : at.applyMatrix4(full); out[j].push(at.x, at.y, at.z); } else for (let c = 0; c < a.itemSize; c++) out[j].push(a.getComponent(q, c)); } });
-      const c = g.attributes.position.count; if (g.index) for (let q = 0; q < g.index.count; q++) index.push(g.index.getX(q) + n); else for (let q = 0; q < c; q++) index.push(q + n); n += c; if (/body/.test(m.name)) shade = index.length; if (rank(m) < 2) far = index.length;
+      const c = g.attributes.position.count; if (g.index) for (let q = 0, e = g.userData.near ? g.userData.near[1] : g.index.count; q < e; q++) index.push(g.index.getX(q) + n); else for (let q = 0; q < c; q++) index.push(q + n); n += c; if (/body/.test(m.name)) shade = index.length; if (rank(m) < 2) far = index.length;
     }
     const g = new THREE.BufferGeometry(); names.forEach((k, j) => { if (out[j].length) g.setAttribute(k, new THREE.Float32BufferAttribute(out[j], d.bodyGeo.attributes[k].itemSize)); }); g.setIndex(index);
     const still = new THREE.Mesh(g, material); still.name = 'wreck'; still.position.copy(v.position); still.quaternion.copy(v.quaternion); still.castShadow = still.receiveShadow = true;

@@ -1,6 +1,7 @@
 """Simulates smoke and fire in 3D and photographs them with light from the right, the left and above.
-Usage: python3 simulate.py <kind> <outdir>   kinds: blast, dirt, fire, puff0, puff1, puff2   (needs numpy, scipy, numba)
-Writes <kind>.npy: frames x 170 x 170 x 5 = light from right, left, above, cover (alpha), heat. pack.py puts them on one sheet.
+Usage: python3 simulate.py <kind> <outdir>   kinds: blast, dirt, fire, plume, puff0, puff1, puff2   (needs numpy, scipy, numba)
+Writes <kind>.npy: frames x 170 x 170 x 5 = light from right, left, above, cover (alpha), heat. pack.py puts them on the sheets.
+The plume is 192 x 384. fire and plume are steady, and pack.py closes them into a loop.
 """
 import sys, numpy as np
 from numba import njit, prange
@@ -8,16 +9,16 @@ from scipy import fft, ndimage
 
 kind, out = sys.argv[1], sys.argv[2]
 SIZE = 170
-N = 128 if kind != 'fire' else 112
-rs = np.random.default_rng({'blast': 11, 'dirt': 5, 'fire': 3, 'puff0': 21, 'puff1': 22, 'puff2': 23}[kind])
+N = int(sys.argv[3]) if len(sys.argv) > 3 else 72 if kind == 'fire' else 128; H = N * 2 if kind == 'plume' else N; GRID = (N, H, N)  # a smaller grid gives a quick look
+rs = np.random.default_rng({'blast': 11, 'dirt': 5, 'fire': 3, 'plume': 8, 'puff0': 21, 'puff1': 22, 'puff2': 23}[kind])
 
 @njit(parallel=True, fastmath=True, cache=True)
 def advect(f, u, v, w, dt, out):  # fields are [x, y up, z towards the viewer], in cells
-    n = f.shape[0]
+    n, h = f.shape[0], f.shape[1]
     for i in prange(n):
-        for j in range(n):
+        for j in range(h):
             for k in range(n):
-                x = min(max(i - dt * u[i, j, k], 0.0), n - 1.001); y = min(max(j - dt * v[i, j, k], 0.0), n - 1.001); z = min(max(k - dt * w[i, j, k], 0.0), n - 1.001)
+                x = min(max(i - dt * u[i, j, k], 0.0), n - 1.001); y = min(max(j - dt * v[i, j, k], 0.0), h - 1.001); z = min(max(k - dt * w[i, j, k], 0.0), n - 1.001)
                 a, b, c = int(x), int(y), int(z); p, q, r = x - a, y - b, z - c
                 out[i, j, k] = (((f[a, b, c] * (1 - r) + f[a, b, c + 1] * r) * (1 - q) + (f[a, b + 1, c] * (1 - r) + f[a, b + 1, c + 1] * r) * q) * (1 - p)
                     + ((f[a + 1, b, c] * (1 - r) + f[a + 1, b, c + 1] * r) * (1 - q) + (f[a + 1, b + 1, c] * (1 - r) + f[a + 1, b + 1, c + 1] * r) * q) * p)
@@ -30,13 +31,13 @@ def carry(f, vel, dt, sharp=True):
     c = a + 0.5 * (f - b)
     return np.clip(c, ndimage.minimum_filter(a, 2), ndimage.maximum_filter(a, 2)).astype(np.float32)
 
-kx = np.fft.fftfreq(N)[:, None, None].astype(np.float32); ky = np.fft.fftfreq(N)[None, :, None].astype(np.float32); kz = np.fft.rfftfreq(N)[None, None, :].astype(np.float32)
+kx = np.fft.fftfreq(N)[:, None, None].astype(np.float32); ky = np.fft.fftfreq(H)[None, :, None].astype(np.float32); kz = np.fft.rfftfreq(N)[None, None, :].astype(np.float32)
 k2 = kx * kx + ky * ky + kz * kz; k2[0, 0, 0] = 1
 def project(vel, swell=None):  # keeps the flow from piling up; swell = where the gas expands
-    F = [fft.rfftn(c, workers=1) for c in vel]
+    F = [fft.rfftn(c, workers=4) for c in vel]
     d = (kx * F[0] + ky * F[1] + kz * F[2]) / k2
-    if swell is not None: d = d + 1j * fft.rfftn(swell, workers=1) / (2 * np.pi * k2)
-    return [fft.irfftn(f - k * d, s=(N,) * 3, workers=1).astype(np.float32) for f, k in zip(F, (kx, ky, kz))]
+    if swell is not None: d = d + 1j * fft.rfftn(swell, workers=4) / (2 * np.pi * k2)
+    return [fft.irfftn(f - k * d, s=GRID, workers=4).astype(np.float32) for f, k in zip(F, (kx, ky, kz))]
 
 def curl_push(vel, eps):  # keeps small whirls alive
     g = lambda f, ax: (np.roll(f, -1, ax) - np.roll(f, 1, ax)) * 0.5
@@ -47,9 +48,9 @@ def curl_push(vel, eps):  # keeps small whirls alive
     return [vel[0] + eps * (n[1] * o[2] - n[2] * o[1]), vel[1] + eps * (n[2] * o[0] - n[0] * o[2]), vel[2] + eps * (n[0] * o[1] - n[1] * o[0])]
 
 def noise(scale):  # smooth random field, about -1 to 1
-    f = ndimage.gaussian_filter(rs.standard_normal((N,) * 3).astype(np.float32), scale, mode='wrap'); return f / (f.std() * 2)
-X, Y, Z = np.meshgrid(*[np.arange(N, dtype=np.float32)] * 3, indexing='ij'); C = N / 2
-edge = np.clip(np.minimum.reduce([X, Y, Z, N - 1 - X, N - 1 - Y, N - 1 - Z]) / 9, 0, 1)
+    f = ndimage.gaussian_filter(rs.standard_normal(GRID).astype(np.float32), scale, mode='wrap'); return f / (f.std() * 2)
+X, Y, Z = np.meshgrid(*[np.arange(n, dtype=np.float32) for n in GRID], indexing='ij'); C = N / 2
+edge = np.clip(np.minimum.reduce([X, Y, Z, N - 1 - X, H - 1 - Y, N - 1 - Z]) / 9, 0, 1)
 fbm = lambda s: noise(s) * 0.55 + noise(s / 2) * 0.3 + noise(s / 4) * 0.2
 
 def photograph(dens, heat, thick, glow_from=0.25):
@@ -63,10 +64,10 @@ def photograph(dens, heat, thick, glow_from=0.25):
     soft = ndimage.gaussian_filter(a, 6) + 1e-4
     for i in range(3): planes[i] = np.where(a > 0.05, planes[i], ndimage.gaussian_filter(planes[i] * a, 6) / soft)
     img = np.stack(planes + [np.clip(a, 0, 1), hot], -1).transpose(1, 0, 2)[::-1]  # row 0 = top
-    img = ndimage.zoom(img, (SIZE / N, SIZE / N, 1), order=3)
+    img = ndimage.zoom(img, (384 / H, 192 / N, 1) if kind == 'plume' else (SIZE / N, SIZE / N, 1), order=3)
     return np.clip(img, 0, 1).astype(np.float32)
 
-zero = lambda: np.zeros((N,) * 3, np.float32)
+zero = lambda: np.zeros(GRID, np.float32)
 vel = [zero(), zero(), zero()]; dens = zero(); heat = zero(); shots = []
 
 if kind == 'blast':  # fireball that turns into rolling dark smoke
@@ -98,15 +99,26 @@ elif kind == 'dirt':  # earth thrown up by a shell: fingers and a skirt of dust
             for part, blur in ((~fine, 0.75 + t * 0.006), (fine, 1.0 + t * 0.017)):
                 h, _ = np.histogramdd(P[part], bins=N, range=[(0, N)] * 3, weights=mass[part]); grid += ndimage.gaussian_filter(h.astype(np.float32), blur)
             dens = grid * 0.55 * edge; shots += [photograph(dens, heat, 0.36)] * when.count(t)
-elif kind == 'fire':  # a burning heap, steady; the frames are a stretch of its life
-    F, T = 28, 64 + 28 * 3; base = N * 0.10; r = np.hypot(X - C, Z - C)
-    for t in range(1, T + 1):
-        if t % 5 == 1: spots = np.clip(0.35 + fbm(5) * 1.5, 0, 1.3)
-        src = np.clip(1.3 - r / (N * 0.17), 0, 1) * (np.abs(Y - base) < 3) * spots
-        heat = np.maximum(heat, src * 1.35); vel[1] = vel[1] + 0.12 * heat
-        vel = curl_push(vel, 0.38); vel = project(vel, src * 0.25); vel = [carry(f, vel, 1, False) * edge * 0.985 for f in vel]
-        heat = carry(heat, vel, 1) * edge; heat = np.maximum(heat - 0.018 - 0.014 * heat, 0); dens = np.clip(heat, 0, 1)
-        if t > 64 and (t - 64) % 3 == 0: shots.append(photograph(dens * 0.4, heat, 0.3, 0.12))
+elif kind == 'fire':  # a burning heap: tongues that tear off. Gas glows where it burns, so the thin hot sheets are brightest.
+    F, L, T = 40, 3, 70; base = N * 0.07; r = np.hypot(X - C, (Z - C) * 1.25); q = N / 128
+    beds = [(C + rs.normal(0, N * 0.09), C + rs.normal(0, N * 0.06), rs.uniform(0.08, 0.13) * N) for _ in range(7)]; bed = np.maximum.reduce([np.clip(1.4 - np.hypot(X - a, Z - b) / c, 0, 1) for a, b, c in beds])
+    for t in range(1, T + F * L + 1):
+        if t % 6 == 1: spots = np.clip(0.5 + fbm(6 * q) * 1.3, 0, 1.4); stir = [noise(7 * q) for _ in range(3)]
+        src = np.clip(bed * spots * 1.3 - np.abs(Y - base) / (N * 0.06), 0, 1)
+        heat = np.maximum(heat, src * 1.3); vel = [f + 0.10 * q * n * np.clip(heat, 0, 1) for f, n in zip(vel, stir)]; vel[1] = vel[1] + 0.5 * q * heat
+        vel = curl_push(vel, 0.36); vel = project(vel, src * 0.25); vel = [carry(f, vel, 1, False) * edge * 0.985 for f in vel]
+        heat = carry(heat, vel, 1) * edge; heat = np.maximum(heat - 0.0045 - 0.006 * heat, 0)
+        if t > T and (t - T) % L == 0: shots.append(photograph(zero(), heat * 1.05, 0.22 / q, 0.12))
+elif kind == 'plume':  # thick smoke rolling up from a fire. Straight up: the game leans it with the wind.
+    F, L, T = 62, 3, 360; base = H * 0.035; q = N / 128; top = np.clip((H - 1 - Y) / (H * 0.08), 0, 1); wall = np.clip(np.minimum.reduce([X, Z, N - 1 - X, N - 1 - Z, Y + 3]) / 8, 0, 1)
+    for t in range(1, T + F * L + 1):
+        if t % 9 == 1: spots = np.clip(0.75 + fbm(7 * q) * 1.5, 0, 2); stir = [noise(6 * q) for _ in range(3)]; cx, cz = C + rs.normal(0, 3 * q), C + rs.normal(0, 3 * q)
+        src = np.clip(1.5 - np.hypot(X - cx, Z - cz) / (N * 0.07), 0, 1) * (np.abs(Y - base) < 4 * q) * spots
+        dens = np.maximum(dens, src); heat = np.maximum(heat, src)
+        vel = [f + 0.2 * q * n * np.clip(dens * 2, 0, 1) for f, n in zip(vel, stir)]; vel[1] = vel[1] + 0.32 * q * heat
+        vel = curl_push(vel, 0.30); vel = project(vel, src * 0.12 + 0.004 / q * np.clip(dens, 0, 1) * (Y < H * 0.5)); vel = [carry(f, vel, 1, False) * wall * 0.985 for f in vel]
+        sw = 1 - 0.002 * np.clip(Y / H * 2, 0, 1); dens = carry(dens, vel, 1) * wall * top * sw; dens = np.maximum(dens - 0.0003, 0); heat = carry(heat, vel, 1) * wall * top * 0.993
+        if t > T and (t - T) % L == 0: shots.append(photograph(dens, zero(), 0.30 / q))
 else:  # puffs of smoke or dust: a lump that rolls apart
     F, T = 8, 88; when = [6 + round((T - 6) * (i / (F - 1)) ** 1.2) for i in range(F)]
     r = np.sqrt((X - C) ** 2 + (Y - C) ** 2 + (Z - C) ** 2); f = fbm(9); dens = np.clip((N * 0.17 + f * N * 0.10 - r) / 5, 0, 1) * np.clip(0.8 + fbm(4) * 0.7, 0.1, 1.6)

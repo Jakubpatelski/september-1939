@@ -23,8 +23,12 @@ export function createGlass(ctx, list) {
         float far = spike * (.03 + .24 * gh(k) * gh(k + 2.)) + corner - min(rim.x, rim.y); if (far < 0.) discard;
         gEdge = (1. - smoothstep(0., .007, far)) * clamp(.006 / px, 0., 1.);
       }`)
+      // hand-made panes: each sits a little askew and the sheet is wavy, so every window mirrors another piece of the sky
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 at = vPane * vSize.xy; float s = vState.w * 40. + vSize.z * 90. + vSize.x * 7.; vec2 lean = (vec2(gh(2.), gh(5.)) - .5) * .09 + vec2(sin(at.y * 9. + s + sin(at.x * 5. + s)), sin(at.x * 11. + s * 1.7 + sin(at.y * 4.))) * .016;
+        normal = normalize(normal + (viewMatrix * vec4(0., lean.y, 0., 0.)).xyz + normalize(cross(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz)) * lean.x); }`)
       .replace('#include <opaque_fragment>', `
-      float mirror = .14 + .86 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
+      float mirror = .2 + .8 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.5);
       float dirt = .07 + .2 * smoothstep(.1, 0., min(min(vPane.x, 1. - vPane.x) * vSize.x, vPane.y * vSize.y)) + vSize.z, all = clamp(dirt + mirror + gEdge * .5, 0., .96);
       gl_FragColor = vec4((totalDiffuse * 2.5 * dirt + radiance * mirror + reflectedLight.directSpecular + gEdge * radiance * .6) / all, all);`);
   };

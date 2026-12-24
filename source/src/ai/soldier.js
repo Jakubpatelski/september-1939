@@ -24,6 +24,7 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
     // movement
     goal: null, path: null, waypoint: 0, pace: 'run', stuck: 0, stuckCount: 0, lastX: position.x, lastZ: position.z,
     yaw: opts.yaw ?? (side === 'poland' ? Math.PI : 0), lookYaw: null, scan: Math.random() * 6, step: null,
+    stride: 0.94 + Math.random() * 0.12, caution: 1, peeks: 0, fellBack: false,
     deadFor: 0, anim: '', animHold: 0, flinchIn: 0,
   };
   s.ammo = s.handling.mag;
@@ -63,29 +64,43 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
   return s;
 }
 
-export function moveTo(s, pos, pace = 'run') {
-  if (s.goal && Math.hypot(s.goal.x - pos.x, s.goal.z - pos.z) < 0.5) { s.pace = pace; return; }
+export function moveTo(s, pos, pace = 'run', slack = 0.5) {
+  if (s.goal && Math.hypot(s.goal.x - pos.x, s.goal.z - pos.z) < slack) { s.pace = pace; return; }
   s.goal = pos.clone(); s.path = null; s.waypoint = 0; s.pace = pace; s.stuck = 0; s.stuckCount = 0;
 }
 export function halt(s) { s.goal = null; s.path = null; }
 
+// New enemies along the way? Then look for a better one, but keep walking until it is found.
+function reconsider(s, dt, world, danger) {
+  if (!danger || (s.pathAge = (s.pathAge ?? 0) + dt) < 2.5 || Math.hypot(s.goal.x - s.position.x, s.goal.z - s.position.z) < 10) return;
+  const risk = danger.along(s.side, [s.position, ...s.path.slice(s.waypoint)]);
+  if (risk < 8 || risk < (s.pathRisk ?? 0) * 1.5) { s.pathAge = 1; return; }
+  const p = world.path(s.position, s.goal, s);
+  if (p) { s.path = p; s.waypoint = 0; }
+}
+
 /** Walks the path, avoids walls and comrades, turns and animates. */
-export function moveSoldier(s, dt, world, neighbours) {
+export function moveSoldier(s, dt, world, neighbours, danger) {
   const p = s.position;
   let wx = 0, wz = 0, want = 0;
   if (s.goal && s.throwLeft <= 0) {
-    if (!s.path) { s.path = world.path(p, s.goal); s.waypoint = 0; }
+    if (!s.path) { s.path = world.path(p, s.goal, s); s.waypoint = 0; } else reconsider(s, dt, world, danger);
     if (s.path) {
       while (s.waypoint < s.path.length) {
         const w = s.path[s.waypoint], last = s.waypoint === s.path.length - 1;
-        if (Math.hypot(w.x - p.x, w.z - p.z) > (last ? 0.35 : 0.8)) break;
+        if (Math.hypot(w.x - p.x, w.z - p.z) > (last ? 0.35 : 0.7)) break;
         s.waypoint++;
       }
       if (s.waypoint >= s.path.length) halt(s);
       else {
-        const w = s.path[s.waypoint], l = Math.hypot(w.x - p.x, w.z - p.z);
+        const w = s.path[s.waypoint], next = s.path[s.waypoint + 1], l = Math.hypot(w.x - p.x, w.z - p.z);
         wx = (w.x - p.x) / l; wz = (w.z - p.z) / l;
-        want = BODY.speed[s.crouching ? 'crouch' : s.pace];
+        want = BODY.speed[s.crouching ? 'crouch' : s.pace] * s.stride;
+        if (!next) want *= Math.min(1, 0.45 + l * 0.45); // slows down to stop
+        else if (l < 1.6) { // and a little for a sharp corner
+          const nl = Math.hypot(next.x - w.x, next.z - w.z) || 1, along = (wx * (next.x - w.x) + wz * (next.z - w.z)) / nl;
+          want *= 1 - 0.35 * clamp(0.6 - along, 0, 1);
+        }
       }
     }
   } else if (s.step) { // small side step when peeking round a corner
@@ -94,14 +109,25 @@ export function moveSoldier(s, dt, world, neighbours) {
   }
   s.moving = want > 0.5;
 
-  // keep a little space between men
+  // keep a little space between men, and go round whoever stands or comes in the way
   let sx = 0, sz = 0;
   for (const n of neighbours) {
     if (n === s || !n.alive) continue;
     const dx = p.x - n.position.x, dz = p.z - n.position.z, dd = dx * dx + dz * dz;
-    if (dd < 0.81 && dd > 1e-6) { const l = Math.sqrt(dd), k = (0.9 - l) * 3 / l; sx += dx * k; sz += dz * k; }
+    if (dd < 1e-6 || dd > 20) continue;
+    const l = Math.sqrt(dd);
+    if (l < 1) { const k = (1 - l) * 3 / l; sx += dx * k; sz += dz * k; }
+    if (!s.goal || want < 1) continue;
+    const ahead = -(dx * wx + dz * wz), side = dx * -wz + dz * wx; // side: how far to his right he himself passes
+    if (ahead < 0.2 || Math.abs(side) > 0.85) continue;
+    const pace = (n.velocity?.x ?? 0) * wx + (n.velocity?.z ?? 0) * wz;
+    const reach = pace < -1 ? 4.5 : 2.6; // whoever comes towards him needs more room
+    if (ahead > reach) continue;
+    if (pace > want * 0.6) { if (l < 1.7) want = Math.min(want, Math.max(1.5, pace)); continue; } // same way: fall in behind
+    const push = (Math.abs(side) < 0.12 ? 1 : Math.sign(side)) * (0.95 - Math.abs(side)) * 2.4 * (1.1 - ahead / reach);
+    sx += -wz * push; sz += wx * push;
   }
-  const blend = 1 - Math.exp(-10 * dt);
+  const blend = 1 - Math.exp(-(s.pace === 'sprint' ? 8 : 6.5) * dt);
   s.velocity.x += (wx * want + sx - s.velocity.x) * blend;
   s.velocity.z += (wz * want + sz - s.velocity.z) * blend;
   world.moveBody(s, dt);

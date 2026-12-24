@@ -1,7 +1,8 @@
-// Scripted scenes for a battle: naval gunfire, artillery, dive bombers, the burning train and tanks.
+// Scripted scenes for a battle: naval gunfire, artillery, dive bombers, the burning train and tanks. More vehicles are in vehicles.js.
 // They need ctx.map.scene (see layouts/westerplatte.js and warsaw.js); without it they do nothing.
 import { createCaptured } from './captured.js';
 import { createRiver } from './boats.js';
+import { createVehicles } from './vehicles.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the shorter way from one heading to another
 // How a tank fights the player: miss = metres beside them once it has found the range, loose = spread of its machine gun, gap = length of its pauses.
@@ -50,6 +51,7 @@ export function createEvents(ctx) {
   };
 
   const KINDS = {
+    ...createVehicles(ctx, { route, bystanders, arrivals, wrecks: tanks, cleanup: (f) => cleanup.push(f), ground, ready: () => river.ready(), front: () => front, blast }), // armoured cars, tankettes, motorcycles
     guns({ seconds = 12, rate = 1 }) {
       let left = seconds, wait = 0, turn = 0; const shells = [];
       return (dt) => {
@@ -123,7 +125,7 @@ export function createEvents(ctx) {
       const chest = (a) => a.position.y + (a.crouching ? 0.75 : 1.2);
       function sees(a) { top.copy(model.position).setY(model.position.y + h); to.set(a.position.x, chest(a), a.position.z).sub(top); const d = to.length(); if (d > 75 || d < 4) return false; const hit = ctx.map.raycast(top, to.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
       function choose() {
-        const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'poland'), q = ctx.player; if (q?.alive && q.side === 'poland') men.push(q);
+        const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'poland'), q = ctx.player; if (q?.alive && q.side === 'poland') men.push(q); men.push(...bystanders.filter((b) => b.alive && b.side === 'poland' && ['tks', '7tp'].includes(b.id)));
         const near = men.map((a) => [a.position.distanceTo(model.position) + (a === q ? 14 : 0) - (a === foe ? 10 : 0), a]).sort((a, b) => a[0] - b[0]).slice(0, 7), next = near.find(([, a]) => sees(a))?.[1] || null;
         if (next !== foe) { foe = next; sure = 0; }
       }
@@ -228,8 +230,8 @@ export function createEvents(ctx) {
     bridge: (options) => river.build(options),
 
     bombers({ seconds = 15 }) {
-      planes ||= [0, 1, 2].map(() => stuka(THREE));
-      const runs = [0, 1, 2, 3, 4, 5].map((i) => ({ start: (i * (seconds - 8)) / 5, at: target(46), plane: planes[i % 3], x: rand(-25, 25), hit: false, sound: null }));
+      planes ||= [0, 1, 2].map(() => ctx.models?.vehicle?.('stuka')).filter(Boolean); if (!planes.length) { planes = null; return () => false; }
+      const runs = [0, 1, 2, 3, 4, 5].map((i) => ({ start: (i * (seconds - 8)) / 5, at: target(46), plane: planes[i % planes.length], x: rand(-25, 25), hit: false, sound: null }));
       let t = 0; const a = new THREE.Vector3(), b = new THREE.Vector3();
       // Down from the east at about 60 degrees, pulling out low over the depot.
       const place = (r, k, out) => {
@@ -296,21 +298,6 @@ export function createEvents(ctx) {
     light() { river.far(); for (const [x, y, z, size] of ctx.map?.scene?.fires || []) ctx.fx?.emitter?.('fire', new THREE.Vector3(x, y, z), { size }); },
     stop() { queue = []; live = []; tanks.length = 0; cleanup.forEach((f) => f()); cleanup = []; },
   };
-}
-
-// Junkers Ju 87 B in outline: bent wings, fixed wheels. Faces -Z.
-function stuka(THREE) {
-  const g = new THREE.Group(), green = new THREE.MeshStandardMaterial({ color: 0x4a5344, roughness: 0.8 }), pale = new THREE.MeshStandardMaterial({ color: 0x8d9aa3, roughness: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1e1f, roughness: 0.5 });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); };
-  const box = (w, h, l) => new THREE.BoxGeometry(w, h, l);
-  add(new THREE.CylinderGeometry(0.28, 0.68, 7, 10).rotateX(Math.PI / 2), green, 0, 0, 1.9); add(new THREE.CylinderGeometry(0.68, 0.5, 3, 10).rotateX(Math.PI / 2), green, 0, 0, -3);
-  add(box(0.8, 0.7, 3.4), dark, 0, 0.75, 0.2); add(new THREE.CylinderGeometry(1.65, 1.65, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x222222, transparent: true, opacity: 0.25 }), 0, 0, -4.55);
-  for (const s of [-1, 1]) {
-    add(box(2.6, 0.22, 2.5), pale, s * 1.6, -0.55, -0.7, 0, 0, -s * 0.24); add(box(4.6, 0.18, 2), pale, s * 4.9, -0.5, -0.6, 0, 0, s * 0.14);
-    add(box(0.45, 1.3, 1.5), green, s * 2.4, -1.4, -1); add(box(2.2, 0.12, 1.1), green, s * 1.2, 0.35, 5);
-  }
-  add(box(0.12, 1.5, 1.3), green, 0, 0.9, 5);
-  return g;
 }
 
 // Two tank wagons of fuel, built round the origin along Z.

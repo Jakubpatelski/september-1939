@@ -28,7 +28,7 @@ export function create(ctx) {
 
 function build(ctx) {
   const { THREE } = ctx, V = THREE.Vector3, terrain = new Terrain(), groundHeight = terrain.height;
-  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint']); } // fewer things to draw
+  const colliders = [], windows = [], sacks = [], B = new Builder(THREE, colliders); if (CITY) { B.split = 47; B.flat = new Set(['boards', 'posters', 'soot', 'mural', 'glass', 'slabs']); B.whole = new Set([...B.flat, 'bark', 'hay', 'tile', 'paint']); } // fewer things to draw
   if (HALF > 100) { B.chunk = 75; B.wide = new Set(['plaster', 'stone', 'metal', 'hay']); B.flat = new Set(['dirt', 'gravel', 'cloth', 'paint', 'sign']); B.whole = new Set(['splinter', ...B.flat, 'thatch', 'tile', 'bark']); }
 
   B.whole.add('flag'); B.flat.add('flag');
@@ -93,7 +93,7 @@ function build(ctx) {
   return {
     name: NAME, north: NORTH, scene: SCENE, endingSpots: (SCENE?.endings || []).map(at), mood: MOOD, civilians: CIVILIANS, bounds: { min: -HALF + 1, max: HALF - 1 },
     panes: B.panes, rooms: B.rooms, breakable, colliders, groundHeight, objectives, coverPoints, spawns: both(SPAWNS), terrain, nav, root,
-    raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b) => nav.findPath(a, b), isWalkable: (x, z) => nav.walkable(x, z),
+    raycast: (o, d, m) => nav.raycast(o, d, m), findPath: (a, b, risk) => nav.findPath(a, b, risk), isWalkable: (x, z) => nav.walkable(x, z),
     spawnsFor: (id) => phases[id] || both(SPAWNS),
     // Flat shapes for a minimap: rectangles are [x0, z0, x1, z1].
     plan: { buildings: BUILDINGS.map((b) => ({ id: b.id, rect: b.r })), roads: ROADS, trenches: TRENCHES.map((t) => t.r), railwayZ: EMBANKMENT?.z, water: STREAM, trees: trees.map((t) => [t.x, t.z]) },

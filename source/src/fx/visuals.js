@@ -1,5 +1,5 @@
 import { createAtlas, createFlashes, createLayer, TILE } from './particles.js';
-import { createSprites } from './sprites.js';
+import { createSprites, LEAN } from './sprites.js';
 import { createDebris } from './debris.js';
 import { createMarks, HOLE } from './marks.js';
 
@@ -95,13 +95,13 @@ export async function createVisuals(ctx) {
   // Random direction inside a cone around `axis`.
   const cone = (axis, spread, speed) => v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(spread).add(axis).normalize().multiplyScalar(speed);
 
-  const emitters = new Set(), hearth = new THREE.Vector3(), low = new THREE.Vector3(0, -1, 0); let hearthLeft = 0, hearthSize = 1, flicker = 1;
+  const emitters = new Set(), hearths = [new THREE.Vector4(), new THREE.Vector4()], low = new THREE.Vector3(0, -1, 0); let flicker = 1;
   const groundOf = (p) => surfaceOf(ctx.map?.raycast?.(head.copy(p).setY(p.y + 0.4), low, 4)?.material);
 
   const api = {
     sprites: soft, debris, boards, marks, flashTexture,
     muzzle(p, dir, { size = 1, sprite = true } = {}) {
-      flash(p, 26 * size, 0.055);
+      flash(head.copy(p).addScaledVector(dir, -0.2).setY(p.y - dir.y * 0.2 + 0.22), 8 * size, 0.055); // a little above and behind the muzzle, so that the gun gets some of it
       if (sprite) {
         const r = rand(0.75, 1.3) * size; // no two shots look alike
         glow.spawn(p.x, p.y, p.z, dir.x, dir.y, dir.z, { life: 0.05, size0: 0.32 * r, size1: 0.46 * r, color: [3, 1.75, 0.7], tile: TILE.star });
@@ -187,9 +187,19 @@ export async function createVisuals(ctx) {
       for (let i = 0; i < n; i++) { cone(UP, 1.2, rand(0.4, 1.8)); soft.spawn('puff', p.x, p.y + 0.3, p.z, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.7, 1.3) * life, size0: size * 0.5, size1: size * rand(1.1, 2), color, alpha: Math.min(1, alpha * 1.4), drag: 1.4, rise: 0.15, spin: rand(-0.3, 0.3), hold: 0.1, light }); }
     },
 
+    // Dust that wheels, tracks and running boots kick up. strength 1: a lorry at full speed. Nothing rises from wet ground.
+    dust(p, { strength = 1, size = 1, vx = 0, vz = 0 } = {}) {
+      const dry = 1 - (ctx.map?.mood?.wet || 0), floor = groundOf(p), much = { dirt: 1, grass: 0.45, sack: 1, stone: 0.4 }[floor] || 0; if (dry * much * strength < 0.08) return;
+      soft.spawn('puff', p.x, p.y + size * 0.12, p.z, { vx: vx + rand(-0.5, 0.5), vy: rand(0.2, 0.7) * Math.sqrt(size), vz: vz + rand(-0.5, 0.5), life: rand(1, 1.5) * (1 + size), from: 0.2, size0: 0.4 * size, size1: rand(1.7, 2.7) * size, color: floor === 'stone' ? [0.3, 0.28, 0.25] : [0.3, 0.235, 0.16], alpha: Math.min(0.7, 0.6 * dry * much * strength), drag: 1.6, rise: 0.08, spin: rand(-0.4, 0.4), fadeIn: 0.12, hold: 0.1, wind: 1.5 });
+    },
+
     // A steady fire or smoke column. at: Vector3 or Object3D to follow.
     emitter(type, at, { size = 1 } = {}) {
-      const h = { type, at, size, wait: 0, puff: 0, light: null, stop() { emitters.delete(h); } };
+      const k = size, fire = type === 'fire', p = at.isObject3D ? at.getWorldPosition(new THREE.Vector3()) : at.clone(), light = soft.lit(p), c = rand(0.85, 1.2), tall = 15 * k, parts = [];
+      const put = (reel, x, y, z, options) => parts.push([soft.burn(reel, { x: p.x + x, y: p.y + y, z: p.z + z, light, ...options }), x, y, z]);
+      put('column', 0, fire ? 0.35 * k : -0.2 * k, 0, { size: tall, color: [0.05 * c, 0.047 * c, 0.043 * c], alpha: 0.97, heat: fire ? 7 : 0, rate: 11 / Math.sqrt(k), back: 0.6 * k });
+      if (fire) for (const [x, z, s] of [[-0.4, 0.2, 2.3], [0.42, 0.1, 2.6], [0, -0.3, 3.3]].slice(quality() < 0.6 ? 1 : 0)) put('fire', x * k * rand(0.7, 1.3), -0.3 * k, z * k, { size: s * k * rand(0.9, 1.1), heat: 1.35, rate: rand(20, 25) / Math.sqrt(Math.max(1, k * 0.8)) });
+      const h = { type, at, size, p, parts, light, tall, wait: 0, puff: 2.5, stop() { if (emitters.delete(h)) for (const [s] of parts) s.stop(); } };
       emitters.add(h);
       return h;
     },
@@ -201,35 +211,37 @@ export async function createVisuals(ctx) {
         const k = u.left / u.life;
         l.intensity = u.peak * k * k;
       }
-      let closest = Infinity;
+      let closest = Infinity, next = Infinity;
       for (const h of emitters) {
-        h.wait -= dt; h.puff -= dt;
-        if (h.wait > 0 && h.puff > 0) continue;
-        if (h.at.isObject3D) h.at.getWorldPosition(head); else head.copy(h.at);
-        const away = eye.distanceTo(head), k = h.size, { x, y, z } = head; h.light ||= soft.lit(head);
-        if (h.type === 'fire') { if (away < closest) { closest = away; hearth.copy(head); hearthSize = k; } }
-        if (h.wait <= 0) {
-          h.wait = h.type === 'fire' ? 0.42 : 9;
-          if (h.type === 'fire') {
-            soft.spawn('fire', x + rand(-0.5, 0.5) * k, y - 0.35 * k, z + rand(-0.25, 0.25) * k, { life: rand(1.2, 1.5), size0: rand(2.6, 3.6) * k, size1: rand(3, 4) * k, heat: 2.1, upright: true, fadeIn: 0.28, hold: 0.5 });
-            if (away < 45) for (let i = 0; i < 2; i++) glow.spawn(x + rand(-0.4, 0.4) * k, y + rand(0.2, 1) * k, z + rand(-0.4, 0.4) * k, rand(-0.6, 0.6), rand(1.5, 3.5), rand(-0.6, 0.6), { life: rand(0.8, 2), size0: 0.03, size1: 0.015, color: [4, 1.6, 0.4], drag: 0.4, gravity: -0.6, tile: TILE.glow, delay: rand(0, 0.4) });
+        const k = h.size, { p } = h; h.wait -= dt; h.puff -= dt;
+        if (h.at.isObject3D) h.at.getWorldPosition(p); else p.copy(h.at);
+        for (const [s, x, y, z] of h.parts) { s.x = p.x + x; s.y = p.y + y; s.z = p.z + z; }
+        const away = eye.distanceTo(p);
+        if (h.type === 'fire') {
+          if (away < closest) { next = closest; hearths[1].copy(hearths[0]); closest = away; hearths[0].set(p.x, p.y, p.z, k); } else if (away < next) { next = away; hearths[1].set(p.x, p.y, p.z, k); }
+          if (h.wait <= 0) { // embers, carried off by the wind
+            h.wait = 0.22 / quality();
+            if (away < 60) for (let i = 0; i < 2; i++) glow.spawn(p.x + rand(-0.6, 0.6) * k, p.y + rand(0.2, 1.6) * k, p.z + rand(-0.6, 0.6) * k, rand(-0.7, 1.5), rand(1.5, 4.5), rand(-0.8, 1.1), { life: rand(0.8, 3), size0: rand(0.02, 0.045), size1: 0.012, color: [5, 2, 0.45], drag: 0.35, gravity: -0.5, tile: TILE.glow, delay: rand(0, 0.25) });
           }
         }
-        if (h.puff <= 0) {
-          h.puff = (away > 90 ? 1 : 0.42) / Math.max(0.6, quality()); const c = rand(0.8, 1.3);
-          soft.spawn('puff', x + rand(-0.3, 0.3) * k, y + (h.type === 'fire' ? 1.5 : 0.4) * k, z + rand(-0.3, 0.3) * k, { vx: rand(-0.3, 0.3), vy: 0.6, vz: rand(-0.3, 0.3), life: rand(6, 9), size0: 2 * k, size1: rand(6, 9) * k, color: [0.05 * c, 0.047 * c, 0.043 * c], alpha: 0.72, drag: 0.6, rise: rand(1.5, 2.3), spin: rand(-0.18, 0.18), fadeIn: 0.1, hold: 0.15, grow: 1.6, light: h.light });
+        if (h.puff <= 0) { // where the column thins out, loose smoke drifts on
+          h.puff = rand(1, 1.3) * Math.sqrt(k) / Math.max(0.7, quality()); const c = rand(0.9, 1.3), up = h.tall * rand(0.52, 0.66);
+          soft.spawn('puff', p.x + LEAN[0] * up, p.y + up, p.z + LEAN[2] * up, { vx: rand(0, 0.6), vy: 0.8, vz: rand(-0.2, 0.4), life: rand(7, 10), size0: h.tall * 0.34, size1: h.tall * rand(0.8, 1.15), color: [0.06 * c, 0.057 * c, 0.053 * c], alpha: 0.72, drag: 0.6, rise: rand(1.7, 2.2) * Math.sqrt(k), spin: rand(-0.12, 0.12), fadeIn: 0.22, hold: 0.25, grow: 1.6, wind: 3 * Math.sqrt(k), light: h.light });
         }
       }
-      // The nearest fire lends its flicker to its surroundings.
-      if (closest < 45) { hearthLeft = 0.6; } else hearthLeft -= dt;
-      if (hearthLeft > 0) { const l = lights[3]; if (l.userData.left <= 0) { flicker += (rand(0.6, 1.2) - flicker) * Math.min(1, dt * 12); l.position.copy(hearth).y += 1.1 * hearthSize; l.intensity = 22 * hearthSize * flicker; } }
+      // The two nearest fires light up what is near them. The second one borrows a lamp of the muzzle flashes while no shot needs it.
+      flicker += (rand(0.55, 1.25) - flicker) * Math.min(1, dt * 14);
+      [closest, next].forEach((d, i) => {
+        const l = lights[i ? 2 : 3], q = hearths[i]; if (d > 60 || l.userData.left > 0) return;
+        l.position.set(q.x + (flicker - 0.9) * 0.4 * q.w, q.y + (0.9 + flicker * 0.3) * q.w, q.z); l.intensity = 48 * q.w * (i ? 1.8 - flicker : flicker) * Math.min(1, (60 - d) / 15);
+      });
       drawTracers(dt);
       soft.update(dt); bits.update(dt); debris.update(dt); boards.update(dt); glow.update(dt);
     },
 
     reset() {
       emitters.clear(); tracers.length = 0;
-      soft.reset(); bits.clear(); glow.clear(); hearthLeft = 0; marks.clear(); debris.clear(); boards.clear();
+      soft.reset(); bits.clear(); glow.clear(); marks.clear(); debris.clear(); boards.clear();
       for (const l of lights) { l.intensity = 0; l.userData.left = 0; }
       tGeo.setDrawRange(0, 0);
     },

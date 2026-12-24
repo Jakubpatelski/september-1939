@@ -62,18 +62,21 @@ def spray(seed, set_, count, size, tint, flat=.6, n=11, spread=62, reach=.8, sid
         stamp(c, tone(R.choice(set_), light, col, flat), x, y, a, size * R.uniform(.7, 1.15), R.uniform(.35, 1.) if R.random() < .75 else .18)
     return c.resize((512, 512), 1)
 
-def pine(seed, bark=(96, 70, 50, 255)):
-    """Shoots with bunches of long needles, standing out like bottle brushes."""
-    R = random.Random(seed); c = Image.new('RGBA', (S, S)); lines = twigs(R, 9, 58, .72, .42, -.35, 50); ends = []
-    for q, _ in lines: ends += [(q[-1], q[-2], 1.)] + [(q[j], q[j - 1], .8) for j in range(len(q) - 4, 3, -3)]
-    R.shuffle(ends)
-    for i, ((x, y), (x0, y0), k) in enumerate(ends):
-        if i == len(ends) // 2: draw(c, lines, bark)
-        f = i / len(ends); d = ImageDraw.Draw(c); a = math.atan2(x - x0, y0 - y); L = 118 * k
-        for lay in range(3):
-            for _ in range(70):
-                t = R.random(); u, v = x - math.sin(a) * t * L * .75, y + math.cos(a) * t * L * .75; b = a + R.gauss(0, 1) * (.75 - .25 * (1 - t)); l = L * R.uniform(.55, 1.) * (.75 + .25 * t); g = (.45 + .3 * f + .22 * lay) * R.uniform(.8, 1.2); m = R.uniform(-.1, .1)
-                e = (u + math.sin(b) * l, v - math.cos(b) * l); h = ((u + e[0]) / 2 + R.uniform(-5, 5), (v + e[1]) / 2 + R.uniform(0, 7)); d.line([(u, v), h, e], fill=(int(82 * g * (1 + m)), int(104 * g), int(58 * g * (1 - m)), 255), width=4)
+def pine(seed, bark=(104, 72, 50, 255)):
+    """Narrow shoots with needles all round, bare close to the branch, with sky between them."""
+    R = random.Random(seed); c = Image.new('RGBA', (S, S)); lines = twigs(R, 17, 64, .84, .4, -.25, 40); parts = []
+    for n, (q, _) in enumerate(lines):
+        for j in range(1, len(q)):
+            if j / len(q) > (.45 if n == 0 else .22): parts.append((q[j - 1], q[j], j / len(q)))
+    R.shuffle(parts)
+    for lay in range(3):
+        if lay == 1: draw(c, lines, bark, .8)
+        d = ImageDraw.Draw(c)
+        for (x0, y0), (x1, y1), t in parts:
+            a = math.atan2(x1 - x0, y0 - y1); far = math.hypot(x1 - x0, y1 - y0); own = R.uniform(.8, 1.15)
+            for _ in range(int(far * .34) + 2):
+                u = R.random(); x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u; e = a + R.choice((-1, 1)) * R.uniform(.12, 1.05); l = 46 * R.uniform(.5, 1.15) * (1 - .3 * t); g = (.5 + .27 * lay) * own * R.uniform(.75, 1.25); m = R.uniform(-.1, .12)
+                d.line([(x, y), (x + math.sin(e) * l, y - math.cos(e) * l)], fill=(int(86 * g * (1 + m)), int(106 * g), int(62 * g * (1 - m)), 255), width=2 if lay else 3)
     return c.resize((512, 512), 1)
 
 def bush(seed, set_, tint, size=46, count=2100):

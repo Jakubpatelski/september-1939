@@ -4,7 +4,7 @@ import { coarser, Builder, mat, KIND, box, loft, cylZ, cylX, cylY, ball, torus, 
 
 const STEEL = mat(0x3a3e44, 0.38, 0.55), DARK = mat(0x24262a, 0.45, 0.45), WORN = mat(0x7d7f82, 0.32, 0.65), HOLE = mat(0x050505, 1, 0);
 const WALNUT = mat(0x6a4a30, 0.52, 0, KIND.wood), BEECH = mat(0x7d5c3b, 0.55, 0, KIND.wood), BAKE = mat(0x3a1f14, 0.4, 0), BLACKGRIP = mat(0x1a1817, 0.55, 0);
-const BRASS = mat(0xb08a3e, 0.35, 0.6), LEATHER = mat(0x4a2f1c, 0.7, 0, KIND.leather), FIELD = mat(0x4d5442, 0.65, 0.15), HANDLE = mat(0xa27c50, 0.75, 0, KIND.wood);
+const BRASS = mat(0x8f6d30, 0.33, 0.7), LEATHER = mat(0x4a2f1c, 0.7, 0, KIND.leather), FIELD = mat(0x4d5442, 0.65, 0.15), HANDLE = mat(0xa27c50, 0.75, 0, KIND.wood);
 
 // Points: p.muzzle, p.support, p.sight, p.eject. Parts: body plus moving parts with a pivot.
 class Gun {
@@ -32,6 +32,24 @@ function guard(b, z, y, len = 0.062, h = 0.03) {
   b.add(tube([[0, y, z + 0.006], [0, y - h * 0.4, z], [0, y - h * 0.75, z - 0.007]], 0.0026, 6, 5), WORN);
 }
 
+// A flat strap along a path: across = the direction of its width.
+function strap(path, width, thick, across, n = 40) {
+  const curve = new THREE.CatmullRomCurve3(path.map(p => new THREE.Vector3(...p))), pos = [], idx = [], A = new THREE.Vector3(...across), t = new THREE.Vector3(), o = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) { const p = curve.getPoint(i / n); curve.getTangent(i / n, t); o.crossVectors(t, A).normalize(); w.crossVectors(o, t).normalize();
+    const bow = 0.12 * Math.sin(i * 0.9); for (const [a, c] of [[-1, -0.6], [-0.9, 1], [0.9, 1], [1, -0.6], [0.9, -1], [-0.9, -1]]) { q.copy(p).addScaledVector(w, a * width / 2).addScaledVector(o, c * thick / 2 + bow * a * thick); pos.push(q.x, q.y, q.z); } }
+  for (let i = 0; i < n; i++) for (let k = 0; k < 6; k++) { const a = i * 6 + k, b = i * 6 + (k + 1) % 6; idx.push(a, b, a + 6, b, b + 6, a + 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  o.fromBufferAttribute(g.attributes.normal, 6 * (n >> 1) + 1); const c = curve.getPoint((n >> 1) / n); q.fromBufferAttribute(g.attributes.position, 6 * (n >> 1) + 1).sub(c); if (o.dot(q) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
+// Numbers and letters struck into the metal, drawn as short strokes. The text reads towards +X, its top towards +Y, before r and p.
+const STROKES = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgecd', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', A: 'abcefg', B: 'abcdefg', F: 'aefg', R: 'abefgk', S: 'afgcd', K: 'efkm', P: 'abefg', D: 'abcdef', O: 'abcdef', M: 'abcef', '/': 'n', '.': 'q' };
+const STROKE = { a: [0, 1, 1, 0], b: [0.5, 0.5, 1, 1], c: [0.5, -0.5, 1, 1], d: [0, -1, 1, 0], e: [-0.5, -0.5, 1, 1], f: [-0.5, 0.5, 1, 1], g: [0, 0, 1, 0], k: [0.05, -0.5, 1.3, 2], m: [0.05, 0.5, 1.3, 3], n: [0, 0, 2.1, 3], q: [0, -1, 0.25, 0] };
+function stamp(b, text, h, place) {
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(...place.p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(place.r || [0, 0, 0]))), new THREE.Vector3(1, 1, 1)), u = h / 2, w = h * 0.55; let x = -(text.length - 1) * h * 0.4;
+  for (const ch of text) { for (const s of STROKES[ch] || '') { const [cx, cy, l, turn] = STROKE[s], flat = turn === 0, g = box((flat ? w : u) * l, h * 0.10, 0.0004, 0.0001), r = turn === 1 ? Math.PI / 2 : turn === 2 ? -1.1 : turn === 3 ? 1.1 : 0; b.add(g, HOLE, { m: M.clone().multiply(new THREE.Matrix4().makeTranslation(x + cx * w, cy * u, 0)).multiply(new THREE.Matrix4().makeRotationZ(r)) }); } x += h * 0.8; }
+}
+
 function mauser(o) {
   const g = new Gun(), b = g.b, W = o.wood;
   // stock: butt, wrist, forend as one loft
@@ -41,14 +59,14 @@ function mauser(o) {
   b.add(cylX(0.011, 0.0445, 14), STEEL, at(0, -0.045, 0.24)); b.add(cylX(0.005, 0.046, 10), DARK, at(0, -0.045, 0.24));
   b.add(loft([[-0.19, 0.0165, 0.012, 0, 0.044], [-0.3, 0.016, 0.0125, 0, 0.044], [-0.46, 0.0145, 0.0115, 0, 0.043]], 14, 'z'), W); // handguard
   // receiver, barrel
-  b.add(loft([[0.035, 0.011, 0.012, 0, 0.040], [0.02, 0.0155, 0.0155, 0, 0.040], [-0.13, 0.0165, 0.0165, 0, 0.040], [-0.165, 0.0165, 0.0165, 0, 0.040], [-0.175, 0.0145, 0.0145, 0, 0.041], [-0.24, 0.0115, 0.0115, 0, 0.041], [-0.5, 0.0095, 0.0095, 0, 0.041], [o.muz, 0.0083, 0.0083, 0, 0.041]], 16, 'z'), STEEL);
+  b.add(loft([[0.035, 0.011, 0.012, 0, 0.040], [0.02, 0.0155, 0.0155, 0, 0.040], [-0.13, 0.0165, 0.0165, 0, 0.040], [-0.165, 0.0165, 0.0165, 0, 0.040], [-0.175, 0.0145, 0.0145, 0, 0.041], [-0.24, 0.0115, 0.0115, 0, 0.041], [-0.5, 0.0095, 0.0095, 0, 0.041], [o.muz, 0.0083, 0.0083, 0, 0.041]], 36, 'z'), STEEL);
   b.add(cylZ(0.0042, 0.0042, 0.003, 10), HOLE, at(0, 0.041, o.muz - 0.0005));
   b.add(box(0.020, 0.010, 0.082, 0.002), DARK, at(0.0035, 0.052, -0.055));
   b.add(box(0.026, 0.009, 0.075, 0.002), STEEL, at(0, -0.016, -0.075)); // floor plate
   guard(b, -0.012, -0.006, 0.066, 0.032);
   // receiver ring, clip guide, ejector box, gas ports, stamped marks and screws
-  b.add(cylZ(0.0172, 0.0172, 0.030, 24), STEEL, at(0, 0.040, -0.128)); b.add(box(0.024, 0.012, 0.014, 0.002), STEEL, at(0, 0.0535, -0.006)); b.add(box(0.012, 0.012, 0.0145, 0.001), DARK, at(0, 0.0565, -0.006));
-  b.add(box(0.005, 0.013, 0.030, 0.001), STEEL, at(-0.0175, 0.041, -0.004)); b.add(box(0.012, 0.010, 0.040, 0.002), STEEL, at(0, 0.030, 0.045));
+  b.add(cylZ(0.0172, 0.0172, 0.030, 36), STEEL, at(0, 0.040, -0.128)); b.add(box(0.024, 0.012, 0.014, 0.002), STEEL, at(0, 0.0535, -0.006)); b.add(box(0.012, 0.012, 0.0145, 0.001), DARK, at(0, 0.0565, -0.006));
+  b.add(box(0.005, 0.013, 0.030, 0.001), STEEL, at(-0.0175, 0.041, -0.004)); b.add(loft([[0.072, 0.0035, 0.0022, 0, 0.0262, 2.2], [0.066, 0.0055, 0.0032, 0, 0.0270, 2.4], [0.040, 0.0075, 0.0050, 0, 0.0290, 2.6], [0.024, 0.0085, 0.0060, 0, 0.0300, 2.6]], 18, 'z'), STEEL);
   for (const z of [-0.108, 0.030]) { b.add(cylY(0.0042, 0.0042, 0.003, 14), WORN, at(0, -0.0205, z)); b.add(box(0.0068, 0.0006, 0.0011, 0.0002), HOLE, at(0, -0.0222, z)); }
   for (let i = 0; i < 9; i++) b.add(box(0.0135, 0.0007, 0.0007, 0.0002), WORN, at(0, 0.0646, -0.194 - i * 0.0062)); // range marks
   b.add(box(0.017, 0.006, 0.010, 0.001), STEEL, at(0, 0.0645, -0.232)); b.add(cylX(0.0035, 0.024, 10), STEEL, at(0, 0.058, -0.258));
@@ -63,12 +81,21 @@ function mauser(o) {
   b.add(box(0.011, 0.018, 0.045, 0.002), STEEL, at(0, 0.012, o.fore + 0.012)); // bayonet lug
   // sling
   const sx = o.sideSling ? -0.024 : 0, sy = o.sideSling ? 0 : -0.03;
-  b.add(tube([[sx, -0.045 + sy, 0.24], [sx * 1.3, -0.075 + sy, 0.05], [sx * 1.3, -0.06 + sy, -0.2], [sx * 1.05, 0.012 + sy * 0.6, o.bands[0][0]]], 0.0035, 20, 5), LEATHER, { s: o.sideSling ? [1, 1, 1] : [2.6, 1, 1] });
+  if (o.sideSling) b.add(strap([[-0.0245, -0.045, 0.262], [-0.0265, -0.050, 0.232], [-0.031, -0.082, 0.08], [-0.033, -0.086, -0.10], [-0.030, -0.045, -0.28], [-0.0245, 0.010, -0.405], [-0.0235, 0.022, -0.425]], 0.024, 0.0026, [0, 1, 0.25]), LEATHER);
+  else b.add(strap([[0, -0.098, 0.262], [0, -0.108, 0.235], [0.004, -0.128, 0.08], [0.006, -0.122, -0.10], [0.003, -0.072, -0.28], [0, -0.020, -0.395], [0, -0.008, -0.405]], 0.026, 0.0026, [1, 0, 0]), LEATHER);
+  for (const z of [0.225, -0.385]) o.sideSling ? 0 : b.add(cylX(0.0022, 0.034, 8), STEEL, at(0, z > 0 ? -0.104 : -0.022, z));
   // bolt
   const k = g.part('bolt', [0, 0.040, 0.02]);
-  k.add(cylZ(0.0085, 0.0085, 0.135, 14), WORN, at(0, 0.004, -0.055)).add(cylZ(0.0115, 0.0105, 0.045, 26), STEEL, at(0, 0, 0.036)).add(box(0.006, 0.018, 0.014, 0.002), STEEL, at(0, 0.013, 0.048));
-  if (o.bent) k.add(tube([[0.008, 0, 0.004], [0.024, -0.004, 0.005], [0.037, -0.022, 0.008]], 0.0042, 8, 7), WORN).add(ball(0.0095, 12, 9), WORN, at(0.041, -0.03, 0.009));
-  else k.add(cylX(0.0042, 0.045, 8), WORN, at(0.03, 0, 0.004)).add(ball(0.0095, 12, 9), WORN, at(0.056, 0, 0.004));
+  k.add(cylZ(0.0085, 0.0085, 0.135, 28), WORN, at(0, 0.004, -0.055));
+  k.add(loft([[0.0135, 0.0112, 0.0112, 0, 0], [0.017, 0.0120, 0.0120, 0, 0], [0.034, 0.0120, 0.0120, 0, 0], [0.038, 0.0112, 0.0112, 0, 0], [0.040, 0.0118, 0.0118, 0, 0], [0.050, 0.0112, 0.0112, 0, 0], [0.0555, 0.0092, 0.0092, 0, 0], [0.058, 0.0062, 0.0062, 0, 0]], 32, 'z'), STEEL);
+  k.add(cylZ(0.0052, 0.0044, 0.009, 22), WORN, at(0, 0, 0.061)); // cocking piece
+  k.add(cylZ(0.0042, 0.0042, 0.024, 18), STEEL, at(0, 0.0125, 0.040)).add(box(0.0030, 0.0125, 0.0085, 0.0012), STEEL, at(0.0085, 0.0165, 0.0475, [0, 0, -0.9])); // safety, turned to fire
+  for (let i = 0; i < 7; i++) k.add(box(0.0006, 0.0080, 0.0007, 0.0002), HOLE, at(0.0110, 0.0178, 0.0450 + i * 0.0009, [0, 0, -0.9]));
+  if (o.bent) k.add(tube([[0.008, 0, 0.004], [0.024, -0.004, 0.005], [0.037, -0.022, 0.008]], 0.0042, 18, 16), WORN).add(ball(0.0092, 26, 18), WORN, at(0.041, -0.03, 0.009));
+  else k.add(cylX(0.0042, 0.045, 18), WORN, at(0.03, 0, 0.004)).add(ball(0.0095, 26, 18), WORN, at(0.056, 0, 0.004));
+  // struck into the metal: maker and year on the ring, the serial number on its side
+  stamp(b, o.maker[0], 0.0042, at(0, 0.0574, -0.1225, [-Math.PI / 2, 0, 0])); stamp(b, o.maker[1], 0.0042, at(0, 0.0574, -0.1335, [-Math.PI / 2, 0, 0]));
+  stamp(b, o.serial, 0.0036, at(-0.0171, 0.0400, -0.128, [0, -Math.PI / 2, 0]));
   g.points = { muzzle: [0, 0.041, o.muz], support: [0, 0.0, -0.31], sight: [0, 0.069, -0.195], eject: [0.018, 0.055, -0.05], boltHand: [0.045, 0.02, 0.03] };
   return g;
 }
@@ -91,9 +118,9 @@ function scope(g) {
   return g;
 }
 
-const WZ29 = { wood: BEECH, fore: -0.655, muz: -0.760, bent: false, hood: false, sideSling: false, bands: [[-0.40, 0.0208, 0.027], [-0.62, 0.0182, 0.0245], [-0.645, 0.018, 0.024]] };
+const WZ29 = { maker: ['F.B', '1937'], serial: '48216', wood: BEECH, fore: -0.655, muz: -0.760, bent: false, hood: false, sideSling: false, bands: [[-0.40, 0.0208, 0.027], [-0.62, 0.0182, 0.0245], [-0.645, 0.018, 0.024]] };
 const BUILD = {
-  kar98k: () => mauser({ wood: WALNUT, fore: -0.615, muz: -0.765, bent: true, hood: true, sideSling: true, bands: [[-0.42, 0.0205, 0.0265], [-0.585, 0.0185, 0.0245]] }),
+  kar98k: () => mauser({ maker: ['S/42', '1938'], serial: '7394', wood: WALNUT, fore: -0.615, muz: -0.765, bent: true, hood: true, sideSling: true, bands: [[-0.42, 0.0205, 0.0265], [-0.585, 0.0185, 0.0245]] }),
   wz29: () => mauser(WZ29),
 
   kar98k_scope: () => scope(BUILD.kar98k()),
@@ -101,9 +128,9 @@ const BUILD = {
 
   mp38() {
     const g = new Gun(), b = g.b, Y = 0.065;
-    b.add(cylZ(0.0195, 0.0195, 0.215, 20), STEEL, at(0, Y, -0.045)); // receiver tube
+    b.add(cylZ(0.0195, 0.0195, 0.215, 36), STEEL, at(0, Y, -0.045)); stamp(b, '2751', 0.0036, at(0, Y + 0.0194, 0.052, [-Math.PI / 2, 0, 0])); // receiver tube
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; b.add(box(0.003, 0.003, 0.15, 0.001), DARK, at(Math.cos(a) * 0.019, Y + Math.sin(a) * 0.019, -0.03)); } // grooves
-    b.add(cylZ(0.0165, 0.0195, 0.022, 20), STEEL, at(0, Y, 0.073));
+    b.add(loft([[0.0625, 0.0195, 0.0195, 0, Y], [0.072, 0.0193, 0.0193, 0, Y], [0.080, 0.0178, 0.0178, 0, Y], [0.085, 0.0145, 0.0145, 0, Y], [0.0868, 0.0095, 0.0095, 0, Y]], 36, 'z'), STEEL); b.add(cylZ(0.0062, 0.0062, 0.003, 20), DARK, at(0, Y, 0.0875));
     b.add(loft([[0.045, 0.014, 0.013, 0, 0.038, 4], [-0.09, 0.0165, 0.017, 0, 0.040, 4], [-0.15, 0.0165, 0.018, 0, 0.042, 4]], 16, 'z'), BAKE); // lower
     b.add(box(0.027, 0.098, 0.036, 0.008), BAKE, at(0, -0.018, 0.014, [-0.27, 0, 0])); b.add(box(0.029, 0.07, 0.022, 0.004), STEEL, at(0, -0.015, 0.014, [-0.27, 0, 0]));
     guard(b, -0.03, 0.026, 0.058, 0.032);

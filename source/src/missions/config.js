@@ -5,6 +5,7 @@ export const FIRST_CONTACT = 12;     // time to look around before the first att
 export const RESUME_LULL = 15;       // the same, when starting again from a checkpoint
 export const COUNTER_TIME = 60;      // how long a place must be held after it is taken
 export const CAPTURE_TIME = 18;      // one soldier's worth of advantage
+export const RETAKE_FROM = 30;       // a Polish attack on a lost place lasts at least this long
 export const MAX_ADVANTAGE = 3;      // more soldiers than this do not speed a capture up
 export const PLAYER_WEIGHT = 2;      // the player counts as this many soldiers in a capture area
 export const SPAWN_GAP = 1.2;        // between single reinforcements

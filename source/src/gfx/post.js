@@ -112,7 +112,7 @@ export function createPost(ctx, env) {
       #include <tonemapping_fragment>
       vec3 g = gl_FragColor.rgb; float k = dot(g, vec3(.3, .59, .11));
       g = mix(g, g * smoothstep(-.1, .55, g), .5); // deeper shadows
-      g = mix(g * vec3(.9, 1., 1.1), g * vec3(1.04, 1.005, .95), smoothstep(.02, .4, k)); // cool in the shade, warm in the light
+      g = mix(g * vec3(.95, 1., 1.05), g * vec3(1.015, 1.002, .985), smoothstep(.02, .4, k)); // cool in the shade, warm in the light
       g = mix(vec3(dot(g, vec3(.3, .59, .11))), g, 1.06);
       gl_FragColor.rgb = max(g, 0.);
       #include <colorspace_fragment>

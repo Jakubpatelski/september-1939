@@ -104,12 +104,15 @@ export class Nav {
     for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; if (!this.isClear(ax + (bx - ax) * t, az + (bz - az) * t)) return false; }
     return true;
   }
-  findPath(from, to) {
+  // risk (optional) { cell, n, half, data }: extra cost per metre on a coarser grid, for ground worth going round.
+  findPath(from, to, risk = null) {
     const { HALF, W } = this;
     const V = this.THREE.Vector3, h = this.terrain.height, s = this.snap(from.x, from.z), t = this.snap(to.x, to.z);
     if (s < 0 || t < 0) return [];
     const { g, from: prev, seen, done, cost, y } = this, st = ++this.stamp, ti = t % W, tj = (t / W) | 0;
-    const est = (k) => { const a = Math.abs((k % W) - ti), b = Math.abs(((k / W) | 0) - tj); return (a + b - 0.5858 * Math.min(a, b)) * 1.001; };
+    const greed = risk ? 1.3 : 1.001; // with extra costs a slightly longer way is fine, a slow search is not
+    const est = (k) => { const a = Math.abs((k % W) - ti), b = Math.abs(((k / W) | 0) - tj); return (a + b - 0.5858 * Math.min(a, b)) * greed; };
+    const extra = risk ? (i, j) => risk.data[Math.min(risk.n - 1, ((j + 0.5 - HALF + risk.half) / risk.cell) | 0) * risk.n + Math.min(risk.n - 1, ((i + 0.5 - HALF + risk.half) / risk.cell) | 0)] || 0 : null;
     const heap = [], key = [];
     const push = (k, f) => { let i = heap.length; heap.push(k); key.push(f); while (i) { const p = (i - 1) >> 1; if (key[p] <= f) break; heap[i] = heap[p]; key[i] = key[p]; i = p; } heap[i] = k; key[i] = f; };
     const pop = () => {
@@ -121,18 +124,24 @@ export class Nav {
     while (heap.length) {
       const k = pop(); if (k === t) break; if (done[k] === st) continue; done[k] = st;
       this.neighbours(k, (n, d) => {
-        const c = g[k] + d * cost[n] + Math.abs(y[n] - y[k]) * 0.8;
+        const c = g[k] + d * (extra ? cost[n] + extra(n % W, (n / W) | 0) : cost[n]) + Math.abs(y[n] - y[k]) * 0.8;
         if (seen[n] !== st || c < g[n]) { seen[n] = st; g[n] = c; prev[n] = k; push(n, c + est(n)); }
       });
     }
     if (seen[t] !== st) return [];
-    const pts = []; for (let k = t; k >= 0; k = prev[k]) pts.push([(k % W) + 0.5 - HALF, ((k / W) | 0) + 0.5 - HALF]);
+    const pts = []; for (let k = t; k >= 0; k = prev[k]) pts.push([(k % W) + 0.5 - HALF, ((k / W) | 0) + 0.5 - HALF, g[k]]);
     pts.reverse();
-    if (this.isClear(from.x, from.z) && this.straight(from.x, from.z, pts[0][0], pts[0][1])) pts[0] = [from.x, from.z];
-    if (this.walkable(to.x, to.z) && this.straight(pts[pts.length - 1][0], pts[pts.length - 1][1], to.x, to.z)) pts.push([to.x, to.z]);
-    // Pull the string tight.
+    if (this.isClear(from.x, from.z) && this.straight(from.x, from.z, pts[0][0], pts[0][1])) pts[0] = [from.x, from.z, 0];
+    if (this.walkable(to.x, to.z) && this.straight(pts[pts.length - 1][0], pts[pts.length - 1][1], to.x, to.z)) pts.push([to.x, to.z, pts[pts.length - 1][2] + 0.7]);
+    // Pull the string tight, but not across ground the path went round on purpose.
+    const cheap = (a, b) => {
+      if (!extra) return true;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(l) || 1; let c = l;
+      for (let q = 0; q < m; q++) c += extra(Math.floor(a[0] + (b[0] - a[0]) * (q + 0.5) / m + HALF), Math.floor(a[1] + (b[1] - a[1]) * (q + 0.5) / m + HALF)) * (l / m);
+      return c <= (b[2] - a[2]) * 1.05 + 0.4;
+    };
     const out = []; let a = 0; if (this.straight(from.x, from.z, pts[0][0], pts[0][1]) === false) out.push(pts[0]);
-    while (a < pts.length - 1) { let b = a + 1; while (b + 1 < pts.length && b - a < 28 && this.straight(...pts[a], ...pts[b + 1])) b++; out.push(pts[b]); a = b; }
+    while (a < pts.length - 1) { let b = a + 1; while (b + 1 < pts.length && b - a < 28 && this.straight(pts[a][0], pts[a][1], pts[b + 1][0], pts[b + 1][1]) && cheap(pts[a], pts[b + 1])) b++; out.push(pts[b]); a = b; }
     if (!out.length) out.push(pts[pts.length - 1]);
     return out.map(([x, z]) => new V(x, h(x, z), z));
   }

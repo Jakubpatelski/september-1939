@@ -8,7 +8,7 @@ const HIP = {
   mg: { p: [0.12, -0.15, -0.34], r: [0.01, 0.035, 0] },
   pistol: { p: [0.1, -0.12, -0.42], r: [0.02, 0.05, 0] },
 };
-const EYE = { rifle: 0.3, smg: 0.3, mg: 0.34, pistol: 0.46 }; // rear sight to eye when aiming
+const EYE = { rifle: 0.36, smg: 0.3, mg: 0.34, pistol: 0.46 }; // rear sight to eye when aiming
 
 const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 // Keyframes [[time, value], ...] with eased steps between them.
@@ -40,7 +40,7 @@ export function createViewModel(ctx, makeModel) {
   function overlay(obj) {
     const seen = new Map();
     const own = (m) => {
-      if (!seen.has(m)) { const c = m.clone(); c.transparent = true; c.depthWrite = true; seen.set(m, c); }
+      if (!seen.has(m)) { const c = m.clone(); c.transparent = true; c.depthWrite = true; if (m.userData.burn && ctx.settings?.quality !== 'low') c.defines = { ...c.defines, CLOSE: '' }; seen.set(m, c); }
       return seen.get(m);
     };
     obj.traverse((o) => {
@@ -135,7 +135,7 @@ export function createViewModel(ctx, makeModel) {
 
   // ---- ejected cases, in the world
   const CASES = 24;
-  const cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0055, 0.006, 0.045, 7),
+  const cases = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -0.0225], [0.0059, -0.0225], [0.0059, -0.0205], [0.0050, -0.0198], [0.0058, -0.0190], [0.0055, 0.0120], [0.0043, 0.0160], [0.0042, 0.0225], [0.0036, 0.0225], [0.0036, 0.0100]].map(([r, y]) => new THREE.Vector2(r, y)), 10),
     new THREE.MeshStandardMaterial({ color: 0xc79a3f, metalness: 0.8, roughness: 0.35 }), CASES);
   cases.frustumCulled = false; cases.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cases.name = 'cases';
   const shells = Array.from({ length: CASES }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), size: new THREE.Vector3(1, 1, 1), floor: 0 }));
@@ -278,6 +278,10 @@ export function createViewModel(ctx, makeModel) {
       hip.p[2] * hipK - (cur.def.scope ? 0.09 : EYE[type]) * ads + kick);
     pos.addScaledVector(cur.shift, -hipK);
     rot.set(hip.r[0] * hipK + kick * (0.9 * hipK + 0.12) - lagY * 0.05 * hipK, hip.r[1] * hipK + lagX * 0.07 * hipK, roll * (0.3 + hipK) - lagX * 0.06 * hipK);
+
+    // the weight of the gun: it rolls a little with every step and never hangs quite still
+    rot.z += (Math.cos(bobT) * 0.020 + Math.sin(bobT * 2) * 0.006) * amp; rot.x += Math.sin(bobT * 2 + 0.6) * 0.008 * amp; rot.y += Math.cos(bobT + 0.5) * 0.010 * amp;
+    rot.z += (Math.sin(time * 0.7) + Math.sin(time * 1.13 + 2)) * 0.0045 * hipK; rot.y += Math.sin(time * 0.53 + 1) * 0.004 * hipK;
 
     // sprint: across the chest
     const sp = smooth(st.sprint);

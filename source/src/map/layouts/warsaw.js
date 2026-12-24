@@ -13,8 +13,8 @@ export const SURFACES = surfaces;
 
 // Low sun in the south-west behind the smoke of burning suburbs.
 export const MOOD = {
-  sun: [-0.40, 0.55, 0.73], haze: 0xa3958a, fog: 0.0068, sunColor: 0xffc898, sunLight: 3.4, sky: 0xaeb6c2, ground: 0x6a625a, skyLight: 1.45, reflect: 1,
-  tint: [0.62, 0.52, 0.45], smoke: 0.6, photo: 'skySmoke', mist: [0.006, 0, 5], glow: 0.5, wet: 0.6, cloudShadow: 0,
+  sun: [-0.40, 0.55, 0.73], haze: 0xa7abae, fog: 0.0062, sunColor: 0xfff0de, sunLight: 3.5, sky: 0xb4bfcc, ground: 0x66645f, skyLight: 1.45, reflect: 1,
+  tint: [0.66, 0.67, 0.67], smoke: 0.6, photo: 'skySmoke', mist: [0.006, 0, 5], glow: 0.3, wet: 0.6, cloudShadow: 0,
   motes: { count: 320, colour: 0x6f6a64, size: 0.035, wind: 0.5, fall: 0.35 }, birds: null, // ash
 };
 
@@ -178,6 +178,13 @@ export const SCENE = {
   tank: { path: [[30, 139], [1.8, 139], [1.8, 49.8]] }, // the road a tank takes to the barricade
   // Where trucks drive in and unload. near = how far they come once the barricade has fallen.
   trucks: [{ path: [[-30, 139], [-5, 139], [-5, 88]] }, { path: [[30, 139], [5.6, 139], [5.6, 94]] }, { path: [[28, 139], [54, 139], [54, 88]], near: 72 }, { path: [[-28, 139], [-54, 139], [-54, 88]], near: 76 }],
+  // Roads for missions/vehicles.js: German armoured car; Polish tanks up a side street and through the gap in the Kopinska barricade, or into the square.
+  roads: {
+    car: [[30, 139], [1.8, 139], [1.8, 49.8]],
+    counter: [[55, -97], [55.5, -50], [56, -14], [45, -6], [6, -7], [8, 0], [9, 2], [9, 6], [3, 11], [2, 17]],
+    square: [[55, -97], [51, -81], [30, -79], [18, -63]],
+  },
+  standby: [-24, -7, -Math.PI / 2], // an empty Polish tank: x, z, heading
   endings: [[0, -36], [3, 36], [-3, 22], [0, -62]], // open, level places for the scene after the battle
   start: { germany: [0.5, 97] }, // where the player begins, behind the trucks
   fires: [[-16, 9.5, 27, 2.2], [-31, 14, 25, 2], [44, 9, 26, 1.6], [17, 12, -38, 1.6], [-66, 17, -7, 3], [44, 10, -70, 1.8], [-3.2, 1.6, 58.5, 1.2], [-17, 14.5, -34, 1.6]],

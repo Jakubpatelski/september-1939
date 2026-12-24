@@ -3,6 +3,7 @@
 const PLACE = 'Wizna, on the river Narew';
 const DATE = '7 to 10 September 1939';
 
+const CAR = { short: 'armoured car', good: 'It is burning on the road.' };
 const COMING = ['Tanks on the bridge', 'One is coming up the road. Two grenades will stop it. Stay out of its sight.', 'warning'];
 const TANK = { good: 'It is burning on the road below the bunkers.', bad: 'A Polish gun covers the road. Go on without it.' };
 const BRIDGE = ['Their bridge is growing', 'Engineers are laying a floating bridge over the Narew. Trucks and tanks will follow.', 'warning'];
@@ -56,7 +57,7 @@ export const WIZNA = {
     { clock: '8 September', title: 'Second crossing', text: 'More boats are coming, and men are landing further along the bank.', flank: 'left',
       before: [[7, 'barrage', { seconds: 13, rate: 1.3 }, ['Guns on the far bank', 'Get into a trench or a bunker.', 'warning']]] },
     { clock: '9 September, morning', title: 'Attack on Kurpiki', text: 'They have a bridge. Trucks are bringing infantry straight to the hill.', line: 0.25, lull: 42, fallback: 'The river bank cannot be held any longer.',
-      before: [[5, 'bridge', { seconds: 20 }, BRIDGE], [16, 'bombers', { seconds: 15 }, ['Leaflets, then dive bombers', 'They asked us to give up. Nobody did. Take cover.', 'warning']]] },
+      before: [[5, 'bridge', { seconds: 20 }, BRIDGE], [16, 'bombers', { seconds: 15 }, ['Leaflets, then dive bombers', 'They asked us to give up. Nobody did. Take cover.', 'warning']], [30, 'armour', { id: 'sdkfz222', road: 'car', seconds: 50, texts: CAR }, ['An armoured car', 'It has come over the bridge and is driving up the road. One grenade stops it.', 'warning']]] },
     { clock: '9 September, midday', title: 'Attack through the gullies', text: 'They are working their way round the bunker.', line: 0.25, flank: 'right',
       before: [[20, 'tank', { texts: TANK }, COMING]] },
     { clock: '9 September, 18:00', title: 'Attack on the hill', text: 'The trenches are given up. Only the bunkers are still firing.', line: 0.5, fallback: 'Tanks have broken through beside the bunkers.',
@@ -66,7 +67,7 @@ export const WIZNA = {
   ],
   // Scenes on the German side when a place is firmly taken, listed by the number of the next one.
   advance: {
-    1: [[5, 'bridge', { seconds: 18 }, ['The bridge is going up', 'Engineers are laying it over the Narew. Trucks can follow you now.', 'good']], [16, 'barrage', { seconds: 10, by: 'poland' }, ['Polish artillery', 'Their few guns are firing at the crossing. Get away from the river.', 'warning']]],
+    1: [[5, 'bridge', { seconds: 18 }, ['The bridge is going up', 'Engineers are laying it over the Narew. Trucks can follow you now.', 'good']], [16, 'barrage', { seconds: 10, by: 'poland' }, ['Polish artillery', 'Their few guns are firing at the crossing. Get away from the river.', 'warning']], [27, 'armour', { id: 'sdkfz222', road: 'car', seconds: 50, texts: CAR }, ['An armoured car has come over', 'It is driving ahead up the road.', 'info']]],
     2: [[6, 'tank', { texts: TANK }, ['A tank has come over the bridge', 'Go up the hill with it.', 'info']]],
     3: [[7, 'bombers', { seconds: 14 }, ['Dive bombers', 'They are bombing the bunkers ahead. Keep your distance.', 'info']]],
     4: [[7, 'barrage', { seconds: 14, rate: 1.4 }, ['The guns are firing on Strękowa Góra', 'Keep your distance until it stops.', 'info']], [15, 'tank', { texts: TANK }]],

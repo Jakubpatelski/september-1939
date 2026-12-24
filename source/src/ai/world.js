@@ -4,6 +4,7 @@ import { BODY, dist2D } from './config.js';
 const CELL = 8;
 
 export function createWorld(ctx) {
+  let danger = null;
   const { THREE } = ctx;
   const o = new THREE.Vector3(), d = new THREE.Vector3();
   let grid = null, gridSource = null, gridCount = -1;
@@ -24,8 +25,17 @@ export function createWorld(ctx) {
     }
   }
 
+  /** Is this place in front of the player's gun? */
+  function inLane(at) {
+    const p = ctx.player, dx = at.x - p.position.x, dz = at.z - p.position.z, sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), along = -sin * dx - cos * dz;
+    return along > 0.5 && along < 16 && Math.abs(dx * cos - dz * sin) < 1.2;
+  }
+
   const world = {
-    beginFrame() { pathBudget = 3; },
+    inLane,
+    useDanger(d) { danger = d; },
+    dangerAt: (side, x, z) => (danger ? danger.at(side, x, z) : 0),
+    beginFrame() { pathBudget = 1; },
 
     ground(x, z) {
       const y = ctx.map?.groundHeight?.(x, z);
@@ -81,12 +91,14 @@ export function createWorld(ctx) {
     },
 
     /** Returns waypoints, or null when this frame's path budget is spent (ask again next frame). */
-    path(from, to) {
+    path(from, to, s) {
       if (!ctx.map?.findPath) return [to.clone()];
       if (pathBudget <= 0) return null;
       pathBudget--;
-      const p = ctx.map.findPath(from, to);
-      return p?.length ? p.map(v => v.clone()) : [to.clone()];
+      const caution = s?.caution ?? 1, p = ctx.map.findPath(from, to, s && danger ? danger.cost(s.side, caution) : null);
+      if (!p?.length) return [to.clone()];
+      if (s && danger) { const way = [from, ...p]; danger.use(s.side, way); s.pathRisk = danger.along(s.side, way); s.pathAge = 0; }
+      return p;
     },
 
     // --- cover ---
@@ -98,10 +110,11 @@ export function createWorld(ctx) {
      * Does this point protect a crouching man from the threat, and how can he shoot back?
      * peek: {x,z} is the side step needed to see the threat ({0,0} means just stand up), null when he cannot.
      */
-    inspect(point, threat) {
+    inspect(point, threat, only = false) {
       const y = world.ground(point.x, point.z), ty = threat.y + 1.4;
       const shield = world.blockedAt(point.x, y + 0.65, point.z, threat.x, ty, threat.z);
       const hidden = shield < 4;
+      if (only) return { hidden, peek: null };
       let peek = null;
       const eye = y + BODY.eye.stand;
       if (world.clear(point.x, eye, point.z, threat.x, ty, threat.z)) peek = { x: 0, z: 0 };
@@ -116,15 +129,18 @@ export function createWorld(ctx) {
     },
 
     /** Best free cover near an actor. opts: threat, goal (move towards it), centre + leash (stay near), reach, minGain */
-    findCover(actor, { threat, goal, centre, leash = Infinity, reach = 24, minGain = -Infinity, range = 60 }) {
+    findCover(actor, { threat, goal, centre, leash = Infinity, reach = 24, minGain = -Infinity, range = 60, others = null }) {
       const points = ctx.map?.coverPoints;
       if (!points?.length) return null;
       const p = actor.position, own = goal ? dist2D(p, goal) : 0;
-      const list = [];
+      const friendly = ctx.player?.alive && actor.side === ctx.side;
+      const list = [], grenades = ctx.weapons?.liveGrenades ?? [];
       for (const c of points) {
         const holder = reserved.get(c);
         if (holder && holder !== actor && holder.alive) continue;
-        if (actor.badCover === c) continue;
+        if (actor.badCover === c || c.gone) continue;
+        if (grenades.some(g => dist2D(g.position, c) < (g.radius ?? 6) + 1)) continue;
+        if (friendly && dist2D(ctx.player.position, c) < 1.7) continue; // that one is the player's
         const away = dist2D(p, c);
         if (away > reach || (centre && dist2D(c, centre) > leash)) continue;
         let cost = away;
@@ -138,14 +154,20 @@ export function createWorld(ctx) {
           if (t < 7) cost += (7 - t) * 5;
           if (t > range * 0.8) cost += (t - range * 0.8) * 0.8;
         }
+        if (friendly && inLane(c)) cost += 9; // not in front of the player's gun
+        if (threat && danger) { // the way there matters as much as the place
+          for (const t of [0.35, 0.7, 1]) cost += Math.min(2, danger.at(actor.side, p.x + (c.x - p.x) * t, p.z + (c.z - p.z) * t)) * (t === 1 ? 2.5 : away * 0.32);
+        }
         list.push({ point: c, cost: cost + Math.random() * 3 });
       }
+      for (const c of list) for (const q of reserved.keys()) if (q !== c.point && reserved.get(q) !== actor && reserved.get(q).alive && dist2D(q, c.point) < 2.2) { c.cost += 6; break; } // not on top of each other
       list.sort((a, b) => a.cost - b.cost);
       if (!threat) return list.length ? { point: list[0].point, peek: { x: 0, z: 0 }, hidden: false } : null;
       let best = null;
       for (const c of list.slice(0, 7)) {
         const look = world.inspect(c.point, threat);
-        const cost = c.cost + (look.hidden ? 0 : 16) + (look.peek ? 0 : 12);
+        let cost = c.cost + (look.hidden ? 0 : 16) + (look.peek ? 0 : 12);
+        if (look.hidden && others) for (const e of others) if (!world.inspect(c.point, e, true).hidden) cost += 9; // a second enemy looks in from the side
         if (!best || cost < best.cost) best = { point: c.point, peek: look.peek, hidden: look.hidden, cost };
       }
       return best && (best.hidden || best.peek) ? best : null;

@@ -20,6 +20,8 @@ Optional first-person weapon with sleeves and hands already on it. Children `wea
 
 ## vehicle(id) -> Object3D
 Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (inside turret, rotate .x), `muzzle` (inside gun). tks has no turret, only `gun`.
+Ids: panzer2, sdkfz222, opel, bmw (motorcycle with sidecar), stuka (Germany); 7tp, tks (Poland). bmw and stuka are in more-vehicles.js. `riders()` is a mesh with three seated Germans to hang on a bmw, `userData.show(0..3)`. `friendMark(y)` is the blue arrow for a vehicle.
+From about 20 m wheels and tracks, from 44 m hulls, and always the shadows, use a plain version in the same geometry (`userData.near`, `userData.far`); anything that copies the geometry should take the `near` range.
 `userData.size` {x,y,z} for colliders, `userData.setDestroyed(bool)`. Wheels and tracks roll by themselves when the vehicle moves.
 
 ## Look
@@ -28,7 +30,7 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - `handArm(side, s)`: one real arm for the first-person view (s = 1 right, -1 left), with its own finer, painted hand (`ownR`, `ownL`, made by tools/models/hands.py and pack-hands.mjs). Origin = what the hand holds, forearm along +Z.
 - Soldiers are bound in the pose their uniform was draped in; kit is modelled with straight limbs and moved there (`TO_BIND` in soldier.js).
 - Telling sides apart: Germans are blue-grey, Poles sandy khaki, and a blue arrow (`friend-mark`) floats over living AI men on the player's side. It hides behind walls and when the man dies.
-- `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.
+- `civilian({ variant })`: 0 man in a flat cap, 1 woman in a headscarf, 2 old man, 3 woman with her hair up. 4 to 7 are the same kinds in other clothes; asked for 0 to 3, every second round of four gets those by itself. Same handle as a soldier without a gun, plus `hands('down' | 'chest' | 'head' | 'up')`. Clothes are in `CIVIL` in soldier.js.
 - `flinch(x, z, k)`: a hit from which he recovers, pushing him along (x, z) in the world. Called by ai/soldier.js.
 
 ## Soldiers far away
@@ -45,3 +47,15 @@ Origin on the ground at the centre. Named children `turret` (rotate .y), `gun` (
 - `coarser(geometry, ...sizes)` in geo.js adds simpler versions behind the full one in the same geometry. Guns and bodies use them for shadows. The draw range is set just before and put back just after each draw.
 - A soldier is two drawings up close (body, gun) and one beyond 26 m: `farBody` joins the light body and the gun, which then counts as an extra bone. `droppedWeapon(id)` is a gun on the ground in one drawing, without a shadow.
 - Cloth: folds come from the draped picture, creases at elbows, knees, belt and boots, the nap of the wool and the dirt from the shader (material.js). Wool and canvas hardly shine.
+
+## Faces
+
+- `face.js` moves a face: `model.face.shout(seconds)` opens the mouth, `model.face.hurt()` runs by itself on `actor:damaged`. Blinking, looking around and heavy breathing need no call. Only the close version has these bones (`FACE` in soldier.js, after the gun's bone).
+- All nine heads share corners, weights and map; `kit.js` holds only their different shapes. Rebuild with `tools/models/heads.py` and `pack-heads.mjs`.
+- Civilians' hair (`hairOn`) is lifted from the corners of the head itself, so it fits every head.
+
+## The player's own gun
+
+- `viewmodel.js` sets the define `CLOSE` on its copies of the material (not on Low). That adds oil, scratches, thin bluing, wood pores and dirt in the lines of the hands; other guns do not pay for it.
+- `strap()` makes slings, `stamp()` strikes numbers into metal (weapons.js).
+

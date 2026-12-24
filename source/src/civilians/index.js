@@ -131,7 +131,15 @@ export function create(ctx) {
     if (c.step >= c.path.length) return arrive(c);
     to.copy(c.path[c.step]).sub(c.position).setY(0).normalize();
     const speed = RUN * (c.health < 35 ? CROUCHED + 0.2 : 1), k = 1 - Math.exp(-9 * dt), x = c.position.x, z = c.position.z;
-    c.velocity.x += (to.x * speed - c.velocity.x) * k; c.velocity.z += (to.z * speed - c.velocity.z) * k;
+    let sx = 0, sz = 0; // round whoever is in the way
+    for (const a of [ctx.player, ...(ctx.ai?.actors || []), ...actors]) {
+      if (!a?.alive || a === c) continue;
+      const dx = x - a.position.x, dz = z - a.position.z, l = Math.hypot(dx, dz); if (l > 2.4 || l < 0.01) continue;
+      const ahead = -(dx * to.x + dz * to.z), side = dz * to.x - dx * to.z; if (ahead < 0 || Math.abs(side) > 0.85) continue;
+      const push = (Math.abs(side) < 0.12 ? 1 : Math.sign(side)) * (0.95 - Math.abs(side)) * 2.6 * (1 - ahead / 2.8);
+      sx -= to.z * push; sz += to.x * push;
+    }
+    c.velocity.x += (to.x * speed + sx - c.velocity.x) * k; c.velocity.z += (to.z * speed + sz - c.velocity.z) * k;
     ctx.physics.moveBody(c.position, c.velocity, dt, { radius: RADIUS, height: 1.7, step: 0.45 });
     turn(c, Math.atan2(-to.x, -to.z), dt, 9);
     // Held up by something new, such as a wreck: try to reach another place.
@@ -191,7 +199,7 @@ export function create(ctx) {
       if (!c.alive) { c.dead += dt; if (c.dead > 60) remove(c); continue; }
       if (c.wantsPath && (c.delay -= dt) <= 0 && pathFree) {
         pathFree = false; c.wantsPath = false;
-        c.path = ctx.map.findPath(c.position, c.spot.position); c.step = 0; c.stuck = 0;
+        c.path = ctx.map.findPath(c.position, c.spot.position, ctx.ai?.crossfire?.()); c.step = 0; c.stuck = 0; // round the shooting
         if (!c.path?.length) { c.path = null; c.rest = 1; }
       }
       if (c.path) { c.crouching = false; c.model.play('run'); c.model.hands(c.fear > 0.6 ? 'head' : 'down'); walk(c, dt); } else hide(c, dt);

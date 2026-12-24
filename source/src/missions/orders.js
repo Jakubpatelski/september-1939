@@ -96,6 +96,8 @@ export function createOrders(ctx, m) {
     // A tank that is fighting: here only so that the player can find it. Knocking it out is its own reward.
     take(at, tank, token) { return add('take', 'Optional: take the empty tank', 'Empty tank', tank.position, { men: [token] }); },
     tank(at, self) { return add('tank', 'Optional: stop the tank with two grenades', 'Tank', self.position, { men: [self] }); },
+    car(at, self) { return add('car', 'Optional: stop the armoured car with a grenade', 'Armoured car', self.position, { men: [self] }); },
+    tankette(at, self) { return add('tankette', 'Optional: stop the Polish vehicle with grenades', self.name, self.position, { men: [self] }); },
     nest(place) {
       let at = null;
       for (let i = 0; i < 8 && !at; i++) { const p = spot(m.ahead || place, 13, 24, 1, m.enemy); if (p && m.hidden(p)) at = p; } // never where the player can see it appear
@@ -111,7 +113,7 @@ export function createOrders(ctx, m) {
     phone() { m.strike(); m.say('Artillery is on its way', 'Keep away from the enemy for a moment.', 'good'); },
     wounded(o) { m.join(o.position); m.say('He is back on his feet', 'Two more men have come up with him.', 'good'); },
     officer() { m.weaken(); m.say('Their officer is down', 'Part of their attack is falling apart.', 'good'); },
-    tank() {}, take() {},
+    tank() {}, take() {}, car() {}, tankette() {},
     nest() { m.weaken(); m.say('The machine gun is silent', 'The way forward is open.', 'good'); },
   };
 
@@ -139,7 +141,7 @@ export function createOrders(ctx, m) {
       for (const o of [...list]) {
         if (!o.active) { if ((o.linger -= dt) <= 0) { o.clear?.(); list.splice(list.indexOf(o), 1); } continue; }
         if (o.men) {
-          if (o.men.every((a) => !a.alive)) { finish(o); continue; }
+          if (o.men.every((a) => !a.alive)) { if (o.men.some((a) => a.gone)) drop(o); else finish(o); continue; } // gone: it drove away
           if (o.kind === 'officer' && (o.seen -= dt) <= 0) { o.seen = 2.5; o.position.copy(o.men[0].position); } // where he was last reported
           continue;
         }

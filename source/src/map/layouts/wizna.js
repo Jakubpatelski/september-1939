@@ -12,8 +12,8 @@ export const WATER = -1.6;
 
 // The sun goes down behind the far bank. September 1939 was hot and dry, with dust and smoke in the air.
 export const MOOD = {
-  sun: [-0.5, 0.2, 0.84], haze: 0xb98a78, fog: 0.0044, sunColor: 0xff9550, sunLight: 4.6, sky: 0x9f9cc0, ground: 0x6b5348, skyLight: 1.1, reflect: 0.95,
-  tint: [1.12, 0.74, 0.68], smoke: 0.12, photo: 'sky', mist: [0.012, -1.4, 1.8], glow: 1.1, wet: 0, columns: 1, rays: 1, exposure: 1.15, cloudShadow: 0.2,
+  sun: [-0.5, 0.2, 0.84], haze: 0xb39f98, fog: 0.0044, sunColor: 0xffbc8a, sunLight: 4.4, sky: 0x9f9cc0, ground: 0x6b5348, skyLight: 1.1, reflect: 0.95,
+  tint: [1.05, 0.88, 0.84], smoke: 0.12, photo: 'sky', mist: [0.012, -1.4, 1.8], glow: 0.8, wet: 0, columns: 1, rays: 1, exposure: 1.15, cloudShadow: 0.2,
   motes: { count: 220, colour: 0xffc890, bright: 1.6, size: 0.012, wind: 0.3, fall: 0.02, shine: 1 }, birds: { count: 18, colour: 0x1c1816, high: 26, size: 0.8 },
 };
 
@@ -173,11 +173,12 @@ export const SCENE = {
   trucks: [boat(-18, -30), boat(18, 22), boat(-44, -60), boat(64, 74), boat(-72, -60),
     { late: true, path: [[38, 215], [38, 94]], near: 91 }, { late: true, path: [[38, 215], [38, 86], [28, 64]], near: 64 }],
   tank: { path: [[38, 215], ...LANDING.slice(0, 3), [4, 50], ...MAIN.slice(3, 7), [11, -76]] },
+  roads: { car: [[38, 215], [38, 104], [40.5, 99], [54, 73], [64, 59], [62, 44]] }, // an armoured car turns off to the right behind the flood bank
   start: { germany: [8, 102.8], poland: [-16, 62] },
   endings: [[-2, -64], [-2, 30], [-40, 74], [34, -16]],
   fires: [[-12, 3.2, 24, 1.5], [-96, 5, 196, 3.2], [34, 4, 206, 2.4]],
   // German vehicles waiting on the far bank: [id, x, z, facing]
-  far: [['opel', 22, 171, 1.75], ['opel', -30, 171, 1.4], ['opel', -60, 171, 1.6], ['opel', 74, 171, 1.5]],
+  far: [['opel', 22, 171, 1.75], ['opel', -30, 171, 1.4], ['opel', -60, 171, 1.6], ['opel', 74, 171, 1.5], ['bmw', 13, 170, 1.9], ['sdkfz222', 48, 172, 1.7]],
 };
 
 const boxDist = (r, x, z) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - z, 0, z - r[3]));

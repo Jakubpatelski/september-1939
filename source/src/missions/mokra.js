@@ -51,37 +51,42 @@ const HISTORY =
 const DEFEND = { tickets: 36, relief: 7, attacks: [[12, 7, 170], [17, 8, 200], [20, 9, 220], [14, 8, 0], [22, 9, 230], [30, 11, 300]] };
 const INVADE = { tickets: 60, relief: 14, garrison: 6, enemies: 9, reserve: 18, counter: 6, time: 230, hold: 70, counters: [1, 3, -1] };
 
+const CAR = { short: 'armoured car', good: 'It is burning at the edge of the field.' }, TKS = { short: 'tankette', good: 'The way through the village is open.', lost: 'It was only a small one, with thin armour.' };
+const CAR_COMING = ['An armoured car', 'It is coming along the field track on the right. One grenade stops it.', 'warning'];
 const COMING = ['A tank is coming', 'Two grenades will stop it. Stay out of its sight.', 'warning'];
 const TANK = { good: 'It is burning in front of the Polish line.', bad: 'A Polish anti-tank gun has hit it. Go on without it.' };
 
 // line: how far the defence has been pulled back, from 0 (first place) to 1 (the last). flank: they come round one side.
 // retake: the Poles attack and win back this many places. `before` runs in the pause that leads up to the attack.
 const WAVES = [
-  { clock: '06:30', title: 'Reconnaissance attack', text: 'Motorcycle troops and infantry are testing the forward positions.' },
+  { clock: '06:30', title: 'Reconnaissance attack', text: 'Motorcycle troops and infantry are testing the forward positions.',
+    before: [[0.5, 'bikes', { count: 3 }, ['Motorcycles', 'Three men on each. Shoot before they get off.', 'warning']]] },
   { clock: '08:00', title: 'Second attack', text: 'They are back with more men and are trying to get past you.', flank: 'right',
-    before: [[8, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']]] },
+    before: [[8, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']], [16, 'armour', { id: 'sdkfz222', road: 'car', seconds: 50, texts: CAR }, CAR_COMING]] },
   { clock: '10:15', title: 'Attack from the woods', text: 'Tanks and infantry have broken through the trees.', line: 0.25, flank: 'left',
     fallback: 'The first position cannot be held any longer.', before: [[24, 'tank', { texts: TANK }, COMING]] },
   { clock: 'About 11:00', title: 'Counterattack', goal: 'Counterattack: take back the lost position', text: 'Dismounted uhlans are going forward. Go with them.', line: 0.5, retake: 1, lull: 22,
-    fallback: 'German tanks are through on the flank.' },
+    fallback: 'German tanks are through on the flank.',
+    before: [[4, 'armour', { id: 'tks', road: 'tksA', seconds: 80, texts: TKS }, ['Polish tankettes', 'Two TKS of the 21st Armoured Unit are coming through the village. Go forward with them.', 'good']], [8, 'armour', { id: 'tks', road: 'tksB', seconds: 80, texts: TKS }]] },
   { clock: '12:15', title: 'Midday attack', text: 'About a hundred tanks have been counted in front of Mokra. Their infantry is coming at you.', line: 0.5,
     before: [[8, 'barrage', { seconds: 14, rate: 1.3 }, ['Shelling', 'Houses are burning. Take cover.', 'warning']], [26, 'tank', { texts: TANK }, COMING]] },
   { clock: '15:00', title: 'Main attack', text: 'The largest attack of the day has begun. Hold the railway.', line: 0.75, lull: 38,
     fallback: 'The village is in flames.',
-    before: [[10, 'barrage', { seconds: 16, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [30, 'tank', { texts: TANK }, COMING]] },
+    before: [[10, 'barrage', { seconds: 16, rate: 1.6 }, ['The heaviest shelling so far', 'Take cover.', 'warning']], [22, 'armour', { id: 'tks', road: 'village', seconds: 70, texts: TKS }, ['The tankettes are back', 'Colonel Filipowicz has sent them into the village once more.', 'good']], [30, 'tank', { texts: TANK }, COMING]] },
 ];
 // Scenes at the start of the German mission, and those that "hold out" can use.
-const OPENING = [[2, 'barrage', { seconds: 12 }, ['Artillery is firing on the Polish line', 'Go in behind the shells.', 'info']], [6, 'tank', { texts: TANK }]];
+const OPENING = [[2, 'barrage', { seconds: 12 }, ['Artillery is firing on the Polish line', 'Go in behind the shells.', 'info']], [6, 'tank', { texts: TANK }], [9, 'bikes', { count: 1, from: 2 }, ['Motorcycle troops', 'They are going in on your left.', 'info']]];
 // Scenes on the German side when a place is firmly taken, listed by the number of the next one.
 const ADVANCE = {
   1: [[7, 'barrage', { seconds: 11, by: 'poland' }, ['Polish artillery', 'Their guns behind the railway have found you. Take cover.', 'warning']]],
   2: [[6, 'tank', { texts: TANK }, ['A tank is coming up', 'Go forward with it.', 'info']]],
-  3: [[7, 'bombers', { seconds: 14 }, ['Dive bombers', 'They are bombing the village ahead. Keep your distance.', 'info']]],
+  3: [[7, 'bombers', { seconds: 14 }, ['Dive bombers', 'They are bombing the village ahead. Keep your distance.', 'info']], [14, 'armour', { id: 'tks', road: 'village', seconds: 60, texts: TKS }, ['Polish tankettes', 'They are coming through the village. A grenade stops one.', 'warning']], [18, 'armour', { id: 'tks', road: 'village', short: 12, seconds: 60, texts: TKS }]],
   4: [[7, 'barrage', { seconds: 13, rate: 1.3, by: 'poland' }, ['The armoured train Śmiały', 'It is shelling you from the railway line. Take cover.', 'warning']], [16, 'tank', { texts: TANK }]],
 };
 const SHELLING = [
   [6, 'barrage', { seconds: 13, rate: 1.3 }, ['Shelling', 'Take cover.', 'warning']],
   [6, 'bombers', { seconds: 14 }, ['Dive bombers', 'Get into a trench or a house.', 'warning']],
+  [10, 'armour', { id: 'sdkfz222', road: 'car', seconds: 50, texts: CAR }, CAR_COMING],
 ];
 
 const REASONS = {

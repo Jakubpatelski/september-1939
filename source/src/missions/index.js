@@ -162,7 +162,10 @@ export function create(ctx) {
     const onCrew = (spots) => { for (const p of spots) { const a = m && spawnOne('germany', onGround(p.x, p.z), 'crew', 'p08'); if (a) sendBack(a); } };
     const onEmpty = (tank, token) => { if (m?.side === 'poland') orders.give('take', tank.position, tank, token); };
     const onSpawn = (self) => { if (m?.defend) orders.give('tank', self.position, self); };
-    for (const [delay, kind, options, message] of list || []) scripted.add(delay * pace, kind, kind === 'tank' ? { ...options, onSpawn, onCrew, onEmpty } : options, message && (() => say(...message)));
+    // An enemy vehicle becomes an order, so that the player can find it.
+    const onMet = (self) => { if (m && self.side !== m.side) orders.give(self.side === 'germany' ? 'car' : 'tankette', self.position, self); };
+    const extra = { tank: { onSpawn, onCrew, onEmpty }, armour: { onSpawn: onMet }, bikes: { onLost: lostOnTheWay }, standby: { onEmpty } };
+    for (const [delay, kind, options, message] of list || []) scripted.add(delay * pace, kind, extra[kind] ? { ...options, ...extra[kind] } : options, message && (() => say(...message)));
   }
 
   function say(title, text, tone) { ctx.events.emit('mission:message', { title, text, tone }); }
@@ -285,6 +288,15 @@ export function create(ctx) {
     return [0.5, 1.2, 1.75].some((h) => { to.set(p.x, p.y + h, p.z).sub(eye); const d = to.length(); return !ctx.map.raycast(eye, to.normalize(), d - 0.2); });
   }
 
+  // Men who were hit before they could get out. part: 'man' = one man in a boat or on a motorcycle, 'crew' = the last one, 'boat' = all of them at once.
+  function lostOnTheWay(men, byPlayer, part, what = 'boat') {
+    if (!m || m.ended) return;
+    if (m.defend && m.lull <= 0) { const n = Math.min(men, m.cfg.waves[m.wave].size - m.waveSpawned); m.waveSpawned += n; m.waveKilled += n; }
+    else if (m.defend) m.truckLoss += men; // they were meant for the next attack
+    if (part) { if (part !== 'man' && men) say(byPlayer ? `You stopped a ${what}` : `A ${what} has been hit`, m.defend ? (what === 'boat' ? 'Nobody from it will land.' : 'Its men will not get any further.') : what === 'boat' ? 'Reinforcements are coming over in another one.' : 'The others are driving on.', m.defend ? 'good' : 'warning'); return; }
+    say(byPlayer ? 'You destroyed a truck' : 'A truck has been hit', m.defend ? (men ? 'Its men did not get out.' : 'It had already unloaded.') : 'Reinforcements will have to take another street.', m.defend ? 'good' : 'warning');
+  }
+
   // Keeps lorries coming while the Germans still have men to bring up.
   function transport(dt) {
     const roads = ctx.map?.scene?.trucks; if (!roads || (m.truckTimer -= dt) > 0) return;
@@ -294,13 +306,7 @@ export function create(ctx) {
     const here = scripted.arrivals.filter((t) => t.alive), free = roads.filter((r) => !scripted.arrivals.some((t) => t.road === r) && (m.front === 0 ? !r.late : r.near));
     const boats = !!free[0]?.boat; if (here.length >= (boats && ctx.map.scene.landings || 2) || !free.length) return;
     const booked = here.reduce((n, t) => n + t.seats, 0); if (m.defend && booked >= left) return;
-    const lost = (men, byPlayer, boat) => { // boat: 'man' = one man in it was hit, 'crew' = the last one, 'boat' = it went down with all of them
-      if (m.defend && m.lull <= 0) { const n = Math.min(men, m.cfg.waves[m.wave].size - m.waveSpawned); m.waveSpawned += n; m.waveKilled += n; }
-      else if (m.defend) m.truckLoss += men; // they were meant for the next attack
-      if (boat) { if (boat !== 'man' && men) say(byPlayer ? 'You stopped a boat' : 'A boat has been hit', m.defend ? 'Nobody from it will land.' : 'Reinforcements are coming over in another one.', m.defend ? 'good' : 'warning'); return; }
-      say(byPlayer ? 'You destroyed a truck' : 'A truck has been hit', m.defend ? (men ? 'Its men did not get out.' : 'It had already unloaded.') : 'Reinforcements will have to take another street.', m.defend ? 'good' : 'warning');
-    };
-    scripted.now('truck', { road: free[Math.floor(Math.random() * free.length)], near: m.front > 0, seats: Math.min(6, m.defend ? left - booked : 5), onLost: lost });
+    scripted.now('truck', { road: free[Math.floor(Math.random() * free.length)], near: m.front > 0, seats: Math.min(6, m.defend ? left - booked : 5), onLost: lostOnTheWay });
     m.truckTimer = m.defend ? (boats ? 3 : 4) : 26;
   }
 
@@ -486,7 +492,8 @@ export function create(ctx) {
     const behind = m.defend && m.front <= m.floor ? null : m.zones[m.front - 1]; // ground given up on orders is not fought over
     // While the counterattack runs, or the Poles are the ones attacking, the next zone is closed.
     if (target && !m.counter && !m.retake && contest(target, 'germany', dt)) return taken(target);
-    if (behind && contest(behind, 'poland', dt)) return retaken(behind);
+    // Whoever already stands in the place when a Polish attack begins still has to meet the Germans there.
+    if (behind && !(m.retake && m.clock < m.retakeFrom) && contest(behind, 'poland', dt)) return retaken(behind);
   }
 
   function taken(zone) {
@@ -572,7 +579,7 @@ export function create(ctx) {
     const w = m.waves[m.wave], side = w.flank ? ` They are coming round on the ${w.flank}.` : '';
     m.retake = !!w.retake && m.front > 0;
     if (m.retake) { // the Poles attack: the Germans hold the place in front, with the rest of the attack as their reserve
-      m.floor = Math.max(0, m.front - (w.retake || 1));
+      m.floor = Math.max(0, m.front - (w.retake || 1)); m.retakeFrom = m.clock + C.RETAKE_FROM;
       const men = Math.min(m.cfg.waves[m.wave].alive, C.MAX_SOLDIERS - alive('poland') - alive('germany'));
       garrison('germany', m.zones[m.front - 1], Math.max(0, men)); m.waveSpawned = Math.max(0, men);
     }

@@ -3,7 +3,7 @@
 // A battlefield can bring its own light: map.mood, any of the keys of MORNING.
 // photo: which sky picture. columns: smoke columns on the horizon. mist: [thickness, ground level, height]. glow: haze towards the sun.
 const MORNING = {
-  sun: [0.80, 0.29, 0.40], haze: 0xc6b79f, fog: 0.0038, sunColor: 0xffc583, sunLight: 5, photo: 'sky',
+  sun: [0.80, 0.29, 0.40], haze: 0xc2bcb0, fog: 0.0038, sunColor: 0xffdfb8, sunLight: 5, photo: 'sky',
   sky: 0xb4c6e0, ground: 0x7a6440, skyLight: 0.85, reflect: 0.85, // light from above and below
   tint: [1, 1, 1], smoke: 0, // colour over the sky, and how much of it is hidden by smoke, 0 to 1
   columns: 1, mist: null, glow: 0.8, cloudShadow: 0.45, rays: 1, exposure: 1.15,

@@ -37,6 +37,11 @@ export const MEMORY_SECONDS = 12;     // how long a lost enemy is remembered
 export const DEFEND_RADIUS = 9;       // defenders stay this close to what they hold
 export const ATTACK_RADIUS = 5;       // attackers push on until this close to their point
 export const FLANK_SECONDS = 45;      // after this a man who goes round the side attacks from wherever he is
+export const FOLLOW = { near: 7, leash: 11, far: 16 }; // the squad: starts to follow, fights within, drops everything to catch up
+export const PEEKS = [3, 6];          // looks round the same cover this often, then changes place
+export const WOUNDED = 45;            // below this health a man falls back once
+// Choosing a way. look, range: metres. The costs are extra metres of detour a man accepts per metre of bad ground.
+export const DANGER = { look: 38, range: 90, cellsPerSecond: 260, seenSeconds: 14, seenCost: 2, lossSeconds: 30, lossCost: 1.2, usedSeconds: 9, usedCost: 0.35 };
 export const GRENADE = { min: 9, max: 28, safe: 8 };
 export const CORPSES = { seconds: 40, max: 16 };
 

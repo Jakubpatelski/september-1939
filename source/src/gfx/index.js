@@ -10,13 +10,16 @@ import { createShafts } from './shafts.js';
 import { light, measureLight, useLight } from './skylight.js';
 
 const ROUGH_ONLY = { hay: 'thatch' };
-const TINT = { hay: [1.75, 1.62, 1.12] };
+const TINT = { granite: [.52, .52, .54], hay: [1.75, 1.62, 1.12] };
 const METAL = { metal: 0.4 };
 // Paint and cloth keep the colour they are given and take only the wear of a scan: [scan, how much of it shows].
-const WORN = { paint: ['metal', 0.5], cloth: ['sack', 0.55] };
-const RENDER = new Set(['plaster', 'facade']), OUTSIDE = new Set(['plaster', 'facade', 'brick', 'wood', 'stone', 'metal', 'paint', 'sack']); // walls that weather
+const WORN = { paint: ['metal', 0.5], cloth: ['sack', 0.55], granite: ['plaster', 0.45] };
+const RENDER = new Set(['plaster', 'facade']), OUTSIDE = new Set(['plaster', 'facade', 'brick', 'wood', 'stone', 'metal', 'paint', 'sack', 'granite']); // walls that weather
+const WALL_NOISE = `
+  float wallHash(vec2 p) { p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.); }
+  float wallNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wallHash(i), wallHash(i + vec2(1., 0.)), f.x), mix(wallHash(i + vec2(0., 1.)), wallHash(i + vec2(1.)), f.x), f.y); }`;
 const WALLS = new Set(['plaster', 'facade', 'brick', 'stone']); // painted where they face a room
-const BUMP = { plaster: 0.8, metal: 0.6, thatch: 1.4, sack: 0.7 };
+const BUMP = { granite: 0.35, plaster: 0.8, metal: 0.6, thatch: 1.4, sack: 0.7 };
 
 // Lime paint in rooms: a darker band of oil paint below, a line, and above it the pattern that painters rolled on with a rubber
 // roller, as was usual in Polish homes. Old plaster shows where the paint has come off.
@@ -76,7 +79,7 @@ export async function loadGraphics(ctx) {
   }
 
   // One scanned surface. Slow changes in brightness hide the repeating picture on big walls and roofs.
-  function material(name, { metalness, ...opts } = {}) {
+  function material(name, { metalness, joints = false, ...opts } = {}) { // joints: the ground floor looks like big stone blocks
     const [scan, shows] = WORN[name] || [ROUGH_ONLY[name] || name, 1], arm = texture(`${scan}R`, { srgb: false }), bump = BUMP[name] || BUMP[scan] || 1, weather = land && OUTSIDE.has(name) ? land : null, inside = weather && rooms, wall = inside && WALLS.has(name);
     const m = new THREE.MeshStandardMaterial({
       map: texture(scan), normalMap: texture(`${scan}N`, { srgb: false }), normalScale: new THREE.Vector2(bump, bump).multiplyScalar(name === 'paint' ? 0.5 : 1),
@@ -95,24 +98,41 @@ export async function loadGraphics(ctx) {
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLand; varying vec3 vAt, vFace;' + (inside ? `\nuniform sampler2D tRooms; float gRoom = 0.; ${wall ? ROOM_WALL.replace('ROOM_WORN', RENDER.has(name) ? 'smoothstep(.72, .5, grain * mix(1., slow, .6))' : 'smoothstep(.84, .7, slow)') : ''}` : ''));
         if (inside) s.uniforms.tRooms = { value: inside.t };
       }
+      if (RENDER.has(name)) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WALL_NOISE);
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
         vec3 mean = max(textureLod(map, vMapUv, 9.).rgb, vec3(.02)), scan = texture2D(map, vMapUv).rgb; float slow = dot(textureLod(map, vMapUv * .137, 3.).rgb, vec3(.34)) / dot(mean, vec3(.34));
         ${WORN[name] ? `scan = mix(vec3(1.), scan / mean, ${shows.toFixed(2)});` : ''}
-        ${RENDER.has(name) ? `float whole = smoothstep(.72, 1.12, dot(textureLod(map, vMapUv * .071 + .37, 4.).rgb, vec3(.34)) / dot(mean, vec3(.34))); scan = mix(scan, mean * (.8 + .22 * scan / mean), whole * .8);` : ''}
+        ${RENDER.has(name) ? `
+        ${weather ? `vec3 wall = normalize(vFace); vec2 on = abs(wall.y) > .5 ? vAt.xz : vec2(dot(vAt.xz, vec2(wall.z, -wall.x)), vAt.y); float house = dot(floor(vAt.xz / 13.), vec2(3.7, 7.3));` : 'vec2 on = vMapUv * 4.; float house = 0.;'}
+        // Where plaster has come off follows its own slow pattern, not the picture's, so that no two walls or window bays are alike.
+        float lost = wallNoise(on * vec2(.21, .3) + house) * .62 + wallNoise(on * .9 + house * 1.7) * .26 + wallNoise(on * 3.1) * .12, low = dot(scan, vec3(.33)) / dot(mean, vec3(.33));
+        float whole = 1. - smoothstep(.60, .655, lost + (1. - low) * .06);
+        vec3 lime = vec3(dot(mean, vec3(.33))) * vec3(1.06, 1.03, 1.), fresh = lime * (.93 + .14 * wallNoise(on * vec2(.35, .12) + house + 9.) + .06 * (wallNoise(on * 7.) - .5) + .1 * (low - 1.));
+        vec3 bare = scan * mix(vec3(1.), vec3(dot(mean, vec3(.33))) / mean, .35);
+        scan = mix(bare, fresh, whole) * (1. - .22 * smoothstep(.57, .6, lost) * whole); slow = mix(slow, 1., .7);` : ''}
         diffuseColor.rgb *= scan * (.72 + .28 * slow);
         ${weather ? `
         vec3 face = normalize(vFace); float vUpright = 1. - abs(face.y), up = vAt.y - texture2D(tLand, vAt.xz / ${weather.span.toFixed(1)} + .5).r;
         ${inside ? `vec4 room = texture2D(tRooms, (vAt.xz + face.xz * .45) / ${inside.span.toFixed(1)} + .5); float top = floor(room.a * 127.5) / 15.; gRoom = step(.01, room.a) * step(up, top + .02);` : 'const float gRoom = 0.;'}
         float rough1 = textureLod(map, vMapUv * .43, 2.5).g / mean.g;
         float splash = (1. - gRoom) * vUpright * smoothstep(1.15, -.05, up + (rough1 - 1.) * .9) * step(-.6, up);
+        ${joints ? `
+        float upright = step(.9, vUpright) * (1. - gRoom), row = (up - .62) / .46, line = floor(row), run = dot(vAt.xz, vec2(face.z, -face.x)) / 1.05 + .5 * mod(line, 2.), px = fwidth(row) + 1e-4;
+        vec2 cell = vec2(fract(run), fract(row)), rim = min(cell, 1. - cell) * vec2(1.05, .46); gBlock = upright * step(0., row) * step(row, 6.);
+        float seam = smoothstep(.034, .012, min(rim.x, rim.y)) * clamp(.09 / px, 0., 1.), part = fract(sin(floor(run) * 12.7 + line * 78.2) * 437.5);
+        gLean = gBlock * clamp(.09 / px, 0., 1.) * vec2(rim.x < .04 ? sign(cell.x - .5) : 0., rim.y < .04 ? sign(cell.y - .5) : 0.) * smoothstep(.04, .02, min(rim.x, rim.y));
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.42, .39, .36), seam * gBlock) * (1. + gBlock * (part - .5) * .16);` : ''}
         diffuseColor.rgb *= mix(vec3(1.), vec3(.5, .42, .32), splash * .75);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .06, .025), smoothstep(.45, .05, up + (rough1 - 1.) * .5) * vUpright * step(-.6, up) * .4 * (1. - gRoom));
         ${RENDER.has(name) || name === 'stone' ? `diffuseColor.rgb *= mix(1., .8 + .22 * textureLod(map, vec2(vMapUv.x * 1.3, vMapUv.y * .045), 2.).g / mean.g, vUpright * (1. - gRoom));` : ''}` : ''}`);
+      if (RENDER.has(name)) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, whole * .82));');
+      if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gBlock = 0.; vec2 gLean = vec2(0.);').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (gBlock > 0.) { vec3 w = normalize(vFace), side = vec3(w.z, 0., -w.x); normal = normalize(normal + (viewMatrix * vec4(side * gLean.x + vec3(0., gLean.y, 0.), 0.)).xyz * .7); }`);
       if (inside && name === 'wood') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8)) * vec3(1.15, 1.1, 1.02) + .01, gRoom);');
       if (wall) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (gRoom > .5) diffuseColor.rgb = roomWall(room, face, up, scan / mean, slow);`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (gRoom > .5) normal = normalize(mix(normal, nonPerturbedNormal, .8));');
     };
-    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${name === 'stone'}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}`;
+    m.customProgramCacheKey = () => `gfx-surface-${WORN[name] ? name : ''}-${RENDER.has(name)}-${name === 'stone'}-${weather?.span || 0}-${inside ? (wall ? 'wall' : 'in') : ''}${joints ? '-joints' : ''}`;
     return m;
   }
 

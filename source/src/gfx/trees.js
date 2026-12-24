@@ -7,9 +7,10 @@ import { cheapLight } from './skylight.js';
 
 // cells: which twig cards in the sheet. crown: where the branches start, as a share of the height. reach: branch length at the widest.
 // bare: share of a branch without leaves. wild: how much branches differ in length. wander: how crooked the trunk is.
+// whorl: how many branches leave the trunk at one height. turns: where the upper colour of the bark begins, and how quickly.
 // lift: how steeply branches rise (radians) low down and at the top. fall: how much the tips hang.
 const KINDS = {
-  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 25, cards: 6, size: 1.35, flat: 0.5, cells: [0, 1], bark: [0x8d8078, 0xd08a58], leaf: [1.02, 1.02, 0.95], round: 0.5, dead: 6, bare: 0.45, wild: 0.75, wander: 2.2 },
+  pine: { n: 4, H: 15, r: 0.22, crown: 0.5, reach: 3.1, lift: [0.05, 0.85], fall: 0.1, branches: 28, whorl: 4, cards: 7, size: 1.2, flat: 0.55, cells: [0, 1], bark: [0x8d8078, 0xe8955a], turns: [0.34, 3.2], leaf: [1.08, 1.05, 0.95], round: 0.5, dead: 6, bare: 0.35, wild: 0.6, wander: 2.2 },
   birch: { n: 3, H: 11, r: 0.12, crown: 0.28, reach: 2.4, lift: [0.75, 1.15], fall: 0.75, branches: 30, cards: 7, size: 1.3, flat: 0, cells: [4, 5], bark: [0xd8d4ca, 0xf2efe6], leaf: [1.15, 1.12, 0.9], round: 0.8, bare: 0.25, wild: 0.6, wander: 1.4 },
   lime: { n: 3, H: 10.5, r: 0.3, crown: 0.18, reach: 4.2, lift: [0.2, 1.35], fall: 0.45, branches: 48, cards: 10, size: 1.6, flat: 0, cells: [2, 3], bark: [0xa89c8c, 0xb5aa9a], leaf: [0.95, 0.97, 0.9], round: 0.55, bare: 0.3, wild: 0.5, wander: 1.5 },
   apple: { n: 2, H: 4.6, r: 0.13, crown: 0.33, reach: 2.1, lift: [0.35, 1.1], fall: 0.3, branches: 22, cards: 6, size: 1.05, flat: 0, cells: [3, 7], bark: [0x7d7266, 0x8d8274], leaf: [1, 1, 0.95], round: 0.9, bare: 0.25, wild: 0.6, wander: 1.5 },
@@ -25,21 +26,23 @@ function grow(k, seed) {
   const H = k.H * (0.9 + R() * 0.2), a0 = R() * 6.28, lean = R() * 0.35;
   const spine = (t) => { const b = Math.max(0, t - 0.2); return V(Math.sin(a0) * lean * b * b * 3 + Math.sin(t * 9 + seed) * 0.1 * k.wander * b, H * t, Math.cos(a0) * lean * b * b * 3 + Math.cos(t * 7 + seed) * 0.1 * k.wander * b); };
   const width = (t) => k.r * ((1 - t) ** 0.8 * 0.92 + 0.08) * (1 + 0.5 * Math.exp(-t * H / 0.35));
-  function tube(points, radii, sides, tone, rep) {
+  function tube(points, radii, sides, tone, rep, swell = () => 1) {
     const base = wood.p.length / 3, axis = V(0, 0, 0), x = V(0, 0, 0), z = V(0, 0, 0); let run = 0;
     points.forEach((q, j) => {
       axis.subVectors(points[Math.min(j + 1, points.length - 1)], points[Math.max(j - 1, 0)]).normalize();
       x.set(1, 0, 0.01).cross(axis).normalize(); z.crossVectors(axis, x); if (j) run += q.distanceTo(points[j - 1]);
       for (let s = 0; s <= sides; s++) {
         const a = (s / sides) * 6.2832, cx = Math.cos(a), cz = Math.sin(a), nx = x.x * cx + z.x * cz, ny = x.y * cx + z.y * cz, nz = x.z * cx + z.z * cz;
-        wood.p.push(q.x + nx * radii[j], q.y + ny * radii[j], q.z + nz * radii[j]); wood.n.push(nx, ny, nz); wood.u.push((s / sides) * rep, run / 1.3);
+        const r = radii[j] * swell(j, s % sides); wood.p.push(q.x + nx * r, q.y + ny * r, q.z + nz * r); wood.n.push(nx, ny, nz); wood.u.push((s / sides) * rep, run / 1.3);
         col.lerpColors(low, high, Math.min(1, Math.max(0, tone(q.y / H)))); wood.c.push(col.r, col.g, col.b);
       }
     });
     for (let j = 0; j < points.length - 1; j++) for (let s = 0; s < sides; s++) { const a = base + j * (sides + 1) + s, b = a + sides + 1; wood.i.push(a, a + 1, b, a + 1, b + 1, b); }
   }
-  const rings = [0, 0.02, 0.06, 0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
-  tube(rings.map(spine), rings.map(width), 9, (t) => (t - 0.25) * 2.2, 2);
+  // The trunk widens into roots at the ground. Its lowest ring lies below the ground, so that no gap shows on a slope.
+  const feet = [-0.3, 0.02, 0.22, 0.6, 1.3], rings = [...feet.map((y) => y / H), 0.2, 0.38, 0.55, 0.75, 1], [from, speed] = k.turns || [0.25, 2.2], redden = (y) => (y - from) * speed;
+  const roots = Array.from({ length: 12 }, (_, s) => (s % 5 === 0 || s === 7 ? 1 : s % 5 === 2 || s === 8 ? 0.1 : 0.35) * (0.7 + R() * 0.5));
+  tube(rings.map(spine), rings.map((t) => width(Math.max(0, t))), 12, redden, 2, (j, s) => (j < 4 ? 1 + roots[s] * [1.9, 1.15, 0.5, 0.15][j] : 1));
   const mid = spine((k.crown + 1) / 2), halfUp = (H * (1 - k.crown)) / 2;
 
   // One card, folded along its middle so that it never vanishes when seen from the edge.
@@ -58,11 +61,11 @@ function grow(k, seed) {
   }
 
   for (let b = 0; b < k.branches; b++) {
-    const f = (b + R() * 0.7) / k.branches, t = k.crown + (0.97 - k.crown) * f, a = b * 2.4 + R() * 0.7 + seed;
+    const w0 = k.whorl || 1, f = (Math.floor(b / w0) * w0 + R() * 0.7 * (k.whorl ? 1.6 : 1)) / k.branches, t = k.crown + (0.97 - k.crown) * f, a = (k.whorl ? (b % w0) * (6.2832 / w0) + Math.floor(b / w0) * 0.9 : b * 2.4) + R() * 0.7 + seed;
     const shape = Math.sin(Math.PI * Math.min(1, 0.18 + f * 0.82)) ** k.round, L = k.reach * Math.max(0.28, shape) * (1.12 - k.wild * R()), rise = k.lift[0] + (k.lift[1] - k.lift[0]) * f + (R() - 0.5) * 0.3;
     const pts = [spine(t)], dirs = []; let e = rise;
     for (let j = 0; j < 4; j++) { const d = V(Math.cos(e) * Math.sin(a + j * 0.08), Math.sin(e), Math.cos(e) * Math.cos(a + j * 0.08)); dirs.push(d); pts.push(pts[j].clone().addScaledVector(d, L / 4)); e += k === KINDS.pine ? 0.14 : -k.fall * 0.3; }
-    const w = Math.max(0.012, width(t) * 0.42); tube(pts, [w, w * 0.8, w * 0.6, w * 0.4, 0.008], 3, (y) => (y - 0.25) * 2.2, 1);
+    const w = Math.max(0.012, width(t) * 0.42); tube(pts, [w, w * 0.8, w * 0.6, w * 0.4, 0.008], 3, redden, 1);
     for (let c = 0; c < k.cards; c++) {
       const g = c === k.cards - 1 ? 0.92 : k.bare + ((0.92 - k.bare) * c) / k.cards, j = Math.min(3, Math.floor(g * 4)), at = pts[j].clone().lerp(pts[j + 1], g * 4 - j);
       const turn = c === k.cards - 1 ? (R() - 0.5) * 0.5 : (c % 2 ? 1 : -1) * (0.5 + R() * 0.7), d = dirs[j].clone().applyAxisAngle(UP, turn); d.y += (R() - 0.35) * 0.5 - k.fall * 0.4; d.normalize();
@@ -91,7 +94,8 @@ function patch(mat, U, part) {
         ${part === 'leaf' ? 'transformed.y += sin(uTime * 3.1 + position.x * 2.3 + position.z * 3.1 + at.x) * .025 * (1. + gust);' : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; varying float vAway;')
       .replace('#include <map_fragment>', `${DITHER} if (dots < (vAway - uNear) / ${FADE.toFixed(1)}) discard;\n#include <map_fragment>
-        ${part === 'leaf' ? `vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .3;` : ''}`);
+        ${part === 'leaf' ? `vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .16;
+        vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); if (abs(dot(flat_, normalize(vViewPosition))) < .08 + .14 * dots) discard; // a card seen from its edge` : ''}`);
     if (part === 'leaf') s.fragmentShader = shine(s.fragmentShader).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;');
   };
   mat.customProgramCacheKey = () => `gfx-tree-${part}`;
@@ -116,7 +120,7 @@ function farMaterial(sheet, U) {
       .replace('#include <project_vertex>', PLACE).replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(at + transformed, 1.);');
     s.fragmentShader = shine(s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; uniform mat4 viewMatrix_; varying float vAway; varying vec2 vSpot; varying vec3 vSide;')
       .replace('#include <map_fragment>', `${DITHER} if (dots >= (vAway - uNear) / ${FADE.toFixed(1)}) discard;\n#include <map_fragment>
-        vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .22; diffuseColor.rgb *= .78;`)
+        vec2 px = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) * .12; diffuseColor.rgb *= .78;`)
       .replace('#include <normal_fragment_begin>', 'vec3 up = normalize(mat3(viewMatrix) * vec3(0., 1., 0.)); vec3 normal = normalize(vSide * vSpot.x * 1.1 + up * (.35 + vSpot.y * .5) + cross(vSide, up) * .55); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'))
       .replace('uniform mat4 viewMatrix_;', '');
   };

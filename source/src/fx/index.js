@@ -12,7 +12,7 @@ export async function create(ctx) {
   const audio = createAudio(ctx), visuals = await createVisuals(ctx);
   const shouts = createShouts(ctx, audio);
   const later = [];
-  let walkers = new WeakMap(), rounds = new WeakMap();
+  let walkers = new WeakMap(), tracks = new WeakMap(), rounds = new WeakMap();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
   let now = 0, nextDistant = 2, nextBeat = 0, nextRicochet = 0, nextTick = 0, front = null;
 
@@ -111,7 +111,15 @@ export async function create(ctx) {
     if (w.travelled < (running ? 1.25 : actor.crouching ? 0.75 : 0.95)) return;
     w.travelled = 0;
     if (!mine && audio.listener.distanceToSquared(p) > 900) return;
+    if (running && !mine && audio.listener.distanceToSquared(p) < 625) visuals.dust(p, { strength: 0.6, size: 0.45 });
     step(actor, (actor.crouching ? 0.35 : running ? 1.15 : 0.75) * (mine ? 0.7 : 1));
+  }
+  // Lorries and tanks trail dust from both sides of the tail, more the faster they go.
+  function trail(v, dt) {
+    const p = v.position, box = v.hitBox; let t = tracks.get(v); if (!t) return void tracks.set(v, { x: p.x, z: p.z, gone: 0 });
+    const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), speed = d / Math.max(dt, 0.001); t.x = p.x; t.z = p.z; if (d < 0.001 || d > 2 || speed < 1.2 || (t.gone += d) < 0.9) return;
+    t.gone = 0; const far = audio.listener.distanceTo(p); if (far > 130) return; const x = dx / d, z = dz / d, long = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2, wide = Math.min(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    for (const side of [-1, 1]) { a.set(p.x - x * long * 0.85 - z * side * wide * 0.75, 0, p.z - z * long * 0.85 + x * side * wide * 0.75); a.y = ctx.map?.groundHeight?.(a.x, a.z) ?? p.y; visuals.dust(a, { strength: Math.min(1.1, 0.35 + speed / 9), size: 1.5 + speed * 0.08, vx: x * speed * 0.25, vz: z * speed * 0.25 }); }
   }
   function step(actor, gain) {
     a.copy(actor.position).setY(actor.position.y + 0.4);
@@ -167,6 +175,7 @@ export async function create(ctx) {
         if (!front) startAmbience();
         if (ctx.player?.position) walk(ctx.player, dt);
         for (const s of ctx.ai?.actors || []) walk(s, dt);
+        for (const v of ctx.bystanders || []) if (v.hitBox && v.id !== 'boat') trail(v, dt);
         if (now > nextDistant) distantBattle();
         const hp = ctx.player?.alive ? ctx.player.health : 100;
         if (hp < 35 && now > nextBeat) { audio.play('heartbeat', undefined, { gain: 1.2 - hp / 50 }); nextBeat = now + 0.65 + hp / 90; }
@@ -180,7 +189,7 @@ export async function create(ctx) {
     },
 
     reset() {
-      later.length = 0; walkers = new WeakMap(); rounds = new WeakMap(); nextTick = 0;
+      later.length = 0; walkers = new WeakMap(); tracks = new WeakMap(); rounds = new WeakMap(); nextTick = 0;
       front = null; plane = null; nextDistant = now + 2; nextBeat = nextRicochet = 0;
       shouts.reset(); audio.reset(); visuals.reset();
     },
