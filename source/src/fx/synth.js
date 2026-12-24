@@ -304,6 +304,24 @@ export function windLoop() {
   return seamless(a, 1);
 }
 
+// Steady rain: a soft hiss, a lower rush on roofs and earth, and single drops close by.
+export function rainLoop() {
+  const r = rng(41), len = 8, out = level(filter(filter(noise(len, r), 'high', 1100), 'low', 7200), 0.05);
+  mix(out, level(filter(noise(len, r), 'band', 520, 0.7), 0.035));
+  for (let i = 0; i < 900; i++) mix(out, decay(filter(noise(0.02, r), 'band', 1400 + r() * 4200, 2.2), 0.0015 + r() * 0.003), 0.55 * r() * r(), r() * (len - 0.05));
+  for (let i = 0; i < 46; i++) mix(out, thump(0.09, 900 + r() * 700, 500, 0.02, 0.012), 0.07 * r(), r() * (len - 0.1));
+  return level(seamless(out, 0.8), 0.11);
+}
+
+// A flare going up: a dull pop, then a thin hiss while it climbs.
+export function flarePop() {
+  const r = rng(43), out = make(2.4);
+  mix(out, thump(0.4, 190, 70, 0.03, 0.09), 1.6); mix(out, decay(filter(noise(0.3, r), 'low', 1500), 0.05, 0.002), 1.4);
+  const hiss = filter(noise(2, r), 'band', 3400, 1.3); for (let i = 0; i < hiss.length; i++) { const t = i / hiss.length; hiss[i] *= Math.sin(Math.PI * Math.min(1, t * 1.1)) * (1 - t); }
+  mix(out, hiss, 0.35, 0.12);
+  return level(out, 0.075);
+}
+
 // The front beyond the map: overlapping artillery too far off to pick out single guns.
 export function frontLoop() {
   const r = rng(9), len = 13, out = level(filter(filter(noise(len, r), 'low', 85), 'low', 85), 0.05);

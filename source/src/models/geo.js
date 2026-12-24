@@ -118,7 +118,7 @@ export function coarser(g, ...sizes) {
   g.setIndex(all); g.setDrawRange(0, full.length); return out;
 }
 
-function fromArrays(pos, idx, nor) {
+export function fromArrays(pos, idx, nor) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
   if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();

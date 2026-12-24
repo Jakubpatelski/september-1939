@@ -5,6 +5,7 @@ Sounds and effects are made for this game in code: nothing to license. (Voices: 
 - `visuals.js` puts the effects together: flashes, tracers, impacts, explosions, fires. Its layers:
   - `sprites.js`: smoke, dust and fire as moving pictures from a 3D simulation (`pictures.js`, made by `tools/fx/simulate.py` and `pack.py`), lit by the battle's sun. Drawn at half size after the world, only while there is any, and laid over it in `gfx/post.js` (`tSoft`), so it fades softly at walls and ground. `FILL` limits how many screens of smoke are drawn at once; only what is on the screen counts.
     `burn('fire' | 'column')` plays in a loop until `stop()`: a fire is two or three flames and one tall smoke column (own sheet, leaning by `LEAN`), with loose puffs above it. The column comes from `simulate.py plume` (about 20 minutes).
+    An explosion is one large picture (`burst`, own sheet) that holds fire, dark soot and pale dust together; the colour given to `spawn` tints only the dust. Jets of earth, rolling dust and a few loose rags break up its outline. From `simulate.py burst` (about 8 minutes).
   - `particles.js`: grit, sparks and flashes at full size. `flashTexture`: four flash shapes for the player's own gun.
   - `debris.js`: solid lumps and boards that fly, bounce once and lie still. `marks.js`: bullet holes per material, soot, and craters that follow the ground.
 - Crates, fences and sandbags that break are in `map/breakables.js`.

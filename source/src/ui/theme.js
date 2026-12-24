@@ -38,13 +38,13 @@ export const TEXT = {
   dead: 'You were killed',
   goal: { losing: 'being lost', taking: 'being taken', here: 'hold here' }, // on the marker of a place
   // Shown one at a time in the very first battle.
-  tips: [['move', 'Move with W A S D'], ['turn', 'Turn with the mouse or ← →'], ['sprint', 'Run: hold Shift'], ['aim', 'Zoom in and out: Q'], ['fire', 'Fire: click or F'], ['crouch', 'Crouch behind cover: C'], ['melee', 'Strike a man close to you: V']],
+  tips: [['move', 'Move with W A S D'], ['turn', 'Turn with the mouse or ← →'], ['sprint', 'Run: hold Shift'], ['aim', 'Zoom in and out: Q'], ['fire', 'Fire: click or F'], ['crouch', 'Crouch behind cover: C'], ['prone', 'Lie down and crawl: X'], ['melee', 'Strike a man close to you: V']],
   skip: 'Skip (Space or click)', // on the scene after a battle
   take: 'Pick up',
   subtitles: 'Subtitles', voices: "The voices of soldiers and civilians are computer-generated with ElevenLabs (elevenlabs.io).", // the voice licence requires this line
   speaker: { poland: 'Polish soldier', germany: 'German soldier', civilian: 'Civilian' },
   keys: [
-    ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'],
+    ['Move', 'W A S D'], ['Turn', 'Mouse or ← →'], ['Sprint', 'Shift'], ['Jump', 'Space'], ['Crouch on or off', 'C'], ['Lie down or get up', 'X'],
     ['Fire', 'Left mouse or F'], ['Aim (zoom)', 'Q on or off, or hold right mouse'], ['Reload', 'R'], ['Strike close up', 'V'],
     ['Switch weapon', '1, 2 or scroll'], ['Grenade', 'G'], ['Take a gun or an empty tank', 'E'], ['Squad: follow or hold', 'T'], ['Take ammunition', 'Walk over a gold marker'], ['Pause', 'P or Esc'],
   ],

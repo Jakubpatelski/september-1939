@@ -49,3 +49,9 @@ Sources: Poly Haven (all CC0). Pictures are made with `tools/gfx/`: `pack.py`, `
 - `map/sandbags.js`: a light sack that is always there and throws the shadow, and a sewn one within 8 m on High, 6 m on Medium, none on Low. Both shaders use the same distance, so exactly one is seen.
 - `map/glass.js`: cracks run from the point of impact, some pieces fall out.
 - `Builder.surface(mat, rows, hex, { from })`: a smooth curved skin through rows of points, used for the cars in Warsaw.
+
+### Hay, wire, wood (24 December, second round)
+
+- `haystack` in `map/structures.js` is one uneven dome from `Builder.surface` (with `map` for the straw direction) plus loose locks of straw.
+- `wire` in `map/layouts/parts.js`: posts, sagging strands of flat strips, short crossed barbs. Its extra chances come from `h()`, so `R` keeps its order.
+- Outdoor `wood` and `bark` lose colour and are never black (colour step in `gfx/index.js`). For old wood use light grey-brown vertex colours such as 0x958a78: they are multiplied with the scan, so a dark colour comes out nearly black.

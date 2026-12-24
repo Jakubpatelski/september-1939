@@ -1,7 +1,7 @@
 // Scenery that only Westerplatte has: the boundary wall, siding, wire, quay, beach and the battleship.
 import { gun75, wire } from './parts.js';
 
-const GREY = 0x6f757a, DARK = 0x3a3e41, DECK = 0x7d6a52, IRON = 0x4a4a48, POST = 0x5b4632;
+const GREY = 0x6f757a, DARK = 0x3a3e41, DECK = 0x7d6a52, IRON = 0x4a4a48, POST = 0x958a78;
 
 export function dress(B, ground, { rng: R }) {
   // Red brick wall along the land border, blown open in four places on the first morning.
@@ -25,7 +25,7 @@ export function dress(B, ground, { rng: R }) {
 
   // Siding from the gate to a buffer stop.
   const T = -12, end = 61;
-  for (let z = end; z < 225; z += 0.72) { const y = ground(T, z) + 0.02; B.box('wood', T - 1.25, y - 0.05, z, T + 1.25, y + 0.09, z + 0.24, 0x5b4d40, { uv: 1.8, skip: 'B', turn: true }); }
+  for (let z = end; z < 225; z += 0.72) { const y = ground(T, z) + 0.02; B.box('wood', T - 1.25, y - 0.05, z, T + 1.25, y + 0.09, z + 0.24, 0x8d8274, { uv: 1.8, skip: 'B', turn: true }); }
   for (const s of [-0.75, 0.75]) for (let z = end; z < 225; z += 1.25) {
     const a = ground(T, z) + 0.2, b = ground(T, z + 1.25) + 0.2, x = T + s, w = 0.035;
     B.quad('metal', [[x - w, a, z + 0], [x - w, b, z + 1.25], [x + w, b, z + 1.25], [x + w, a, z]], [[0, 0], [0, 1], [0.1, 1], [0.1, 0]], 0x8d8780);

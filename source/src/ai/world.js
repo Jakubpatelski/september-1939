@@ -82,12 +82,28 @@ export function createWorld(ctx) {
     moveBody(s, dt) {
       const p = s.position, v = s.velocity;
       if (ctx.physics?.moveBody) {
-        ctx.physics.moveBody(p, v, dt, { radius: BODY.radius, height: s.crouching ? BODY.height.crouch : BODY.height.stand, step: BODY.step });
+        ctx.physics.moveBody(p, v, dt, { radius: BODY.radius, height: BODY.height[s.prone ? 'prone' : s.crouching ? 'crouch' : 'stand'], step: BODY.step });
         return;
       }
       p.x += v.x * dt; p.z += v.z * dt;
       world.collide(p);
       p.y += (world.ground(p.x, p.z) - p.y) * (1 - Math.exp(-14 * dt));
+    },
+
+    /** Is there room for a man lying here with his head towards (dx, dz), and does he see `target` over the ground? */
+    canLie(s, dx, dz, target = null) {
+      const p = s.position, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l, flat = (a, b) => Math.abs(a - b) < 0.4;
+      if (!flat(p.y, world.ground(p.x, p.z))) return false; // not upstairs, on steps or on a wall
+      let last = p.y;
+      for (const back of [-0.4, 0.5, 1.2]) {
+        const bx = p.x - x * back, bz = p.z - z * back, y = world.ground(bx, bz);
+        if (Math.abs(y - p.y) > (back > 1 ? 0.65 : 0.4) || Math.abs(y - last) > 0.45 || (ctx.map?.isWalkable && !ctx.map.isWalkable(bx, bz))) return false;
+        if (ctx.physics?.blocked?.(bx, y, bz, 0.2, BODY.height.prone, 0.15)) return false;
+        if (back > 0) last = y; // the ground may rise or fall evenly under him
+      }
+      if (!target) return true;
+      const e = target.position, y = p.y + BODY.eye.prone - 0.08, pose = target.prone ? 'prone' : target.crouching ? 'crouch' : 'stand';
+      return world.clear(p.x, y, p.z, e.x, e.y + BODY.chest[pose], e.z);
     },
 
     /** Returns waypoints, or null when this frame's path budget is spent (ask again next frame). */

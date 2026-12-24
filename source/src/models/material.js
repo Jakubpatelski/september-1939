@@ -67,7 +67,7 @@ if(mk==1||mk==8||mk==9){ // cloth
 }else if(mk==3){ // wood: oiled, darker where it is handled
   diffuseColor.rgb*=.72+.45*mn(vec3(op.x*30.,op.y*30.,op.z*5.)+3.); mR+=(med-.5)*.12;
 }else if(mk==4){ // leather
-  float g=mn(op*45.); diffuseColor.rgb*=.75+.35*g*med+.15*big; float ld=smoothstep(.46,.0,op.y)*(.45+.75*mn(op*vec3(19.,11.,19.)))*(.7+.5*mn(op*90.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.155,.105),clamp(ld*.75,0.,.75)); mR+=ld*.3; mR+=(g-.5)*.2;
+  float g=mn(op*45.); diffuseColor.rgb*=.75+.35*g*med+.15*big; float ld=(smoothstep(.085,.02,op.y)*.42+smoothstep(.46,.0,op.y)*.20)*smoothstep(.20,.85,mn(op*vec3(23.,17.,23.))*.45+mn(op*120.)*.55); /* dried mud above the sole, a film of dust higher up; the leather keeps its own colour */ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.085,.055),clamp(ld,0.,.6)); mR+=ld*.3; mR+=(g-.5)*.2;
 }else if(mk==17){ // a helmet: dull paint over steel, chipped at the edge, scratched, dented, dusty. vSurf.y dirt, vMap.y closeness to the edge, coarse the grainy Polish paint
   float coarse=step(.9,vSurf.x), rim=vMap.y; vec3 hp=op+vSurf.y*3.7; float lie=smoothstep(1.70,1.80,op.y), grain=mn(op*mix(1500.,620.,coarse)), spots=mn(hp*24.), fine=mn(hp*140.);
   diffuseColor.rgb*=(.84+.18*mn(hp*15.)+.12*fine)*mix(1.,.62+.76*grain,(.35+.65*coarse)*near);
@@ -165,7 +165,7 @@ export function makeMaterial(opts = {}, pictures = uniforms) {
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + SKIN_LIGHT)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mAO; reflectedLight.indirectSpecular*=mAO*mAO; reflectedLight.directDiffuse*=mix(1.,mAO,.35);');
   };
-  m.customProgramCacheKey = () => 'ww-models-8';
+  m.customProgramCacheKey = () => 'ww-models-9';
   // three does not copy shader hooks when a material is cloned, so do it here
   m.clone = () => { const c = makeMaterial({}, pictures); const own = c.userData.burn; THREE.MeshStandardMaterial.prototype.copy.call(c, m); c.userData.burn = own; own.value = burn.value; return c; };
   return m;

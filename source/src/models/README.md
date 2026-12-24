@@ -3,7 +3,7 @@ Everything faces **-Z** (barrels, soldiers, vehicles). To face a direction d: `o
 
 ## soldier(side, opts?) -> { object3D, play(name), ... }
 - opts: `{weapon:'mp38', variant:0..5}` (0 plain, 1 rolled blanket, 2 leaves on the helmet, 3 cloth cap, 4 dirty, camouflage roll, 5 sergeant with field glasses). Default weapon kar98k / wz29. Origin is at the feet, height about 1.78 m.
-- `play(name)`: idle, run, crouch and die are stances. fire and reload are overlays that keep the stance, so crouch then fire stays crouched. Call fire once per shot.
+- `play(name)`: idle, run, crouch and die are stances. `prone` is one too: flat on the belly, crawling when he moves; the origin is under the shoulders, the head about 0.2 m in front of it and the feet 1.2 m behind, and the body follows the slope. fire and reload are overlays that keep the stance, so crouch then fire stays crouched. Call fire once per shot.
 - models.update(dt) animates every soldier. Legs follow the real movement of object3D, including backwards, sideways and crouch-walking.
 - If `object3D.userData.actor` is set, the soldier carries `actor.weaponId` and tilts his gun towards `actor.target.position` by himself.
 - Extras: `setWeapon(id)`, `setAim(pitchRadians, on?)`, `muzzle(outVector3)` world position, `weaponId`, `dispose()`. play('idle') after die stands the soldier up again.

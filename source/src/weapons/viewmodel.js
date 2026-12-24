@@ -208,7 +208,7 @@ export function createViewModel(ctx, makeModel) {
     const mag = part('magazine'), bolt = part('bolt');
     const magAt = mag ? new THREE.Box3().setFromObject(mag.o).getCenter(new THREE.Vector3()).sub(sight) : fore.clone();
     let knob = null; // the outer end of the bolt, in its own space
-    if (bolt) { const g = bolt.o.geometry, P = g.attributes.position, v = new THREE.Vector3(); g.computeBoundingBox(); const x = g.boundingBox.max.x - 0.012; let n = 0; knob = new THREE.Vector3(); for (let i = 0; i < P.count; i++) if (P.getX(i) > x) { knob.add(v.fromBufferAttribute(P, i)); n++; } knob.divideScalar(n || 1); }
+    if (bolt?.o.geometry) { const g = bolt.o.geometry, P = g.attributes.position, v = new THREE.Vector3(); g.computeBoundingBox(); const x = g.boundingBox.max.x - 0.012; let n = 0; knob = new THREE.Vector3(); for (let i = 0; i < P.count; i++) if (P.getX(i) > x) { knob.add(v.fromBufferAttribute(P, i)); n++; } knob.divideScalar(n || 1); }
     const boltAt = bolt ? new THREE.Box3().setFromObject(bolt.o).getCenter(new THREE.Vector3()).sub(sight).add(tmp.set(0.03, 0, 0.03)) : grip.clone().add(tmp.set(0.03, 0.05, -0.08));
     // A scope's eyepiece sits far behind the open sight. At the hip, hold the gun where the plain rifle is held.
     const shift = def.scope ? muzzle.clone().add(tmp.set(0, geo.sightUp, geo.sightBack)) : new THREE.Vector3();

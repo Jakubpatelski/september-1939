@@ -108,11 +108,11 @@ export async function create(ctx) {
     w.air = false;
     w.travelled += d; w.speed += (d / Math.max(dt, 0.001) - w.speed) * 0.2;
     const running = w.speed > 4.9 || actor.sprinting; // metres a second
-    if (w.travelled < (running ? 1.25 : actor.crouching ? 0.75 : 0.95)) return;
+    if (w.travelled < (running ? 1.25 : actor.prone ? 0.6 : actor.crouching ? 0.75 : 0.95)) return;
     w.travelled = 0;
     if (!mine && audio.listener.distanceToSquared(p) > 900) return;
     if (running && !mine && audio.listener.distanceToSquared(p) < 625) visuals.dust(p, { strength: 0.6, size: 0.45 });
-    step(actor, (actor.crouching ? 0.35 : running ? 1.15 : 0.75) * (mine ? 0.7 : 1));
+    step(actor, (actor.prone ? 0.2 : actor.crouching ? 0.35 : running ? 1.15 : 0.75) * (mine ? 0.7 : 1));
   }
   // Lorries and tanks trail dust from both sides of the tail, more the faster they go.
   function trail(v, dt) {

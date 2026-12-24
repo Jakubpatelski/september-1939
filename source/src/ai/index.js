@@ -53,7 +53,7 @@ export function create(ctx) {
     /** Some of the squad must stay and fire while the rest move. */
     mayAdvance(s) {
       let near = 0, moving = 0;
-      for (const a of actors) if (a !== s && a.isAI && a.alive && a.side === s.side && dist2D(a.position, s.position) < 28) { near++; if (a.goal) moving++; }
+      for (const a of actors) if (a !== s && a.isAI && a.alive && a.side === s.side && dist2D(a.position, s.position) < 28) { near++; if (a.goal && !a.prone) moving++; } // a crawling man takes long and still counts as one who stays
       return moving <= near * 0.45;
     },
     /** Is he standing in front of the player's gun? */

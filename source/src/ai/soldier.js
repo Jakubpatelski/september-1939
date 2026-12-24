@@ -1,5 +1,5 @@
 // The body of one soldier: the shared Actor fields, walking, turning, animation and damage.
-import { BODY, HANDLING, SIDES, clamp } from './config.js';
+import { BODY, HANDLING, LYING, SIDES, clamp } from './config.js';
 
 let nextId = 1;
 
@@ -9,7 +9,7 @@ export function createSoldier(ctx, world, side, position, opts, weaponId) {
   const s = {
     id: `${side}-${nextId++}`, side, isAI: true,
     position: new THREE.Vector3().copy(position), velocity: new THREE.Vector3(),
-    health: opts.health ?? 100, alive: true, crouching: false, object3D: model.object3D,
+    health: opts.health ?? 100, alive: true, crouching: false, prone: false, object3D: model.object3D,
 
     weaponId, handling: HANDLING[weaponId] ?? HANDLING.kar98k,
     grenades: opts.grenades ?? (Math.random() < 0.6 ? 1 : 2), grenadeId: SIDES[side].grenade,
@@ -82,6 +82,9 @@ function reconsider(s, dt, world, danger) {
 /** Walks the path, avoids walls and comrades, turns and animates. */
 export function moveSoldier(s, dt, world, neighbours, danger) {
   const p = s.position;
+  if (!s.crouching) s.prone = false; // whatever makes him stand up also gets him off the ground
+  if (s.prone !== s.wasProne) { s.wasProne = s.prone; s.changing = LYING.change; s.shotIn = Math.max(s.shotIn, LYING.change + 0.2); s.targetTime = 0; }
+  s.changing = Math.max(0, (s.changing ?? 0) - dt);
   let wx = 0, wz = 0, want = 0;
   if (s.goal && s.throwLeft <= 0) {
     if (!s.path) { s.path = world.path(p, s.goal, s); s.waypoint = 0; } else reconsider(s, dt, world, danger);
@@ -95,7 +98,7 @@ export function moveSoldier(s, dt, world, neighbours, danger) {
       else {
         const w = s.path[s.waypoint], next = s.path[s.waypoint + 1], l = Math.hypot(w.x - p.x, w.z - p.z);
         wx = (w.x - p.x) / l; wz = (w.z - p.z) / l;
-        want = BODY.speed[s.crouching ? 'crouch' : s.pace] * s.stride;
+        want = BODY.speed[s.prone ? 'crawl' : s.crouching ? 'crouch' : s.pace] * s.stride;
         if (!next) want *= Math.min(1, 0.45 + l * 0.45); // slows down to stop
         else if (l < 1.6) { // and a little for a sharp corner
           const nl = Math.hypot(next.x - w.x, next.z - w.z) || 1, along = (wx * (next.x - w.x) + wz * (next.z - w.z)) / nl;
@@ -107,7 +110,8 @@ export function moveSoldier(s, dt, world, neighbours, danger) {
     const dx = s.step.x - p.x, dz = s.step.z - p.z, l = Math.hypot(dx, dz);
     if (l > 0.08) { wx = dx / l; wz = dz / l; want = Math.min(2.4, l / Math.max(dt, 0.01)); }
   }
-  s.moving = want > 0.5;
+  if (s.changing > 0) want *= 0.3;
+  s.moving = want > (s.prone ? 0.2 : 0.5);
 
   // keep a little space between men, and go round whoever stands or comes in the way
   let sx = 0, sz = 0;
@@ -132,10 +136,10 @@ export function moveSoldier(s, dt, world, neighbours, danger) {
   s.velocity.z += (wz * want + sz - s.velocity.z) * blend;
   world.moveBody(s, dt);
 
-  if (s.goal) {
+  if (s.goal && !s.changing) {
     s.stuck += dt;
     if (s.stuck > 0.9) {
-      if (Math.hypot(p.x - s.lastX, p.z - s.lastZ) < 0.5) {
+      if (Math.hypot(p.x - s.lastX, p.z - s.lastZ) < (s.prone ? 0.2 : 0.5)) {
         s.path = null;
         if (++s.stuckCount > 2) { s.badCover = s.cover?.point ?? null; world.release(s); halt(s); s.atCover = false; s.gaveUp = true; }
         else { const a = Math.random() * 6.283; s.velocity.x += Math.cos(a) * 3; s.velocity.z += Math.sin(a) * 3; }
@@ -151,12 +155,13 @@ export function moveSoldier(s, dt, world, neighbours, danger) {
     else { s.scan += dt; yaw = (s.restYaw ?? s.yaw) + Math.sin(s.scan * 0.5) * 0.6; }
   }
   const diff = Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw));
-  s.yaw += clamp(diff, -7 * dt, 7 * dt);
+  const turn = (s.prone ? 1.8 : 7) * dt;
+  s.yaw += clamp(diff, -turn, turn);
   s.yawError = Math.abs(diff);
 
   s.flinchIn = Math.max(0, s.flinchIn - dt);
   s.animHold = Math.max(0, s.animHold - dt);
-  s.play(s.moving && !s.crouching ? 'run' : s.crouching ? 'crouch' : 'idle');
+  s.play(s.prone ? 'prone' : s.moving && !s.crouching ? 'run' : s.crouching ? 'crouch' : 'idle');
   s.object3D.position.copy(p);
   s.object3D.rotation.y = s.yaw;
 }

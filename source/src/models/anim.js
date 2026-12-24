@@ -5,18 +5,38 @@ import { REST, PARENT, DIM } from './soldier.js';
 
 export const F = { px: 0, py: 1, pz: 2, prx: 3, pry: 4, prz: 5, srx: 6, sry: 7, srz: 8, hrx: 9, hry: 10, hrz: 11,
   gx: 12, gy: 13, gz: 14, grx: 15, gry: 16, grz: 17, lon: 18, lx: 19, ly: 20, lz: 21, ron: 22, rx: 23, ry: 24, rz: 25,
-  flx: 26, fly: 27, flz: 28, flp: 29, frx: 30, fry: 31, frz: 32, frp: 33, drop: 34, dx: 35, dy: 36, dz: 37, dr: 38, kn: 39 };
-export const NF = 40;
+  flx: 26, fly: 27, flz: 28, flp: 29, frx: 30, fry: 31, frz: 32, frp: 33, drop: 34, dx: 35, dy: 36, dz: 37, dr: 38, kn: 39, lie: 40 }; // lie: 0 upright, 1 flat on the ground, turns elbows and knees that way
+export const NF = 41;
 const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const lerp = (a, b, t) => a + (b - a) * t;
 export const put = (o, v) => { for (const k in v) o[F[k]] = v[k]; };
 
 // Gun positions are relative to the chest joint. lx.. and rx.. are free hand targets in chest space.
 const STAND = { px: 0, py: 0, pz: 0, prx: 0, pry: -0.35, prz: 0, srx: -0.06, sry: -0.1, srz: 0, hrx: 0, hry: 0.4, hrz: 0, lon: 1, lx: -0.25, ly: -0.1, lz: -0.2, ron: 1, rx: 0.3, ry: -0.1, rz: -0.2,
-  flx: -0.12, fly: 0.09, flz: -0.16, flp: 0, frx: 0.13, fry: 0.09, frz: 0.13, frp: 0, drop: 0, dx: 0.35, dy: 0.05, dz: -0.3, dr: 0, kn: 0.1 };
+  flx: -0.12, fly: 0.09, flz: -0.16, flp: 0, frx: 0.13, fry: 0.09, frz: 0.13, frp: 0, drop: 0, dx: 0.35, dy: 0.05, dz: -0.3, dr: 0, kn: 0.1, lie: 0 };
 const LOW = { gx: 0.13, gy: 0.02, gz: -0.27, grx: -0.42, gry: 0.38, grz: 0.12 };      // low ready
 const PORT = { gx: 0.15, gy: -0.02, gz: -0.26, grx: 0.55, gry: 0.85, grz: 0.25 };     // across the chest
 const LOWP = { gx: 0.10, gy: -0.02, gz: -0.36, grx: -0.6, gry: 0.1, grz: 0 };
+
+// Flat on the belly, legs a little to the left of the line of fire, up on both elbows. The origin is under the shoulders.
+const PRONE = { px: -0.10, py: -0.825, pz: 0.42, prx: -1.44, pry: -0.26, prz: 0, srx: 0.22, sry: -0.06, srz: 0, hrx: 1.10, hry: 0.30, hrz: 0, flx: -0.52, fly: 0.08, flz: 1.19, flp: -1.40, frx: -0.04, fry: 0.08, frz: 1.21, frp: -1.40, kn: 0.5, lie: 1 };
+const PRONE_GUN = { gx: 0.11, gy: 0.05, gz: -0.40, grx: 0.02, gry: 0.06, grz: 0.03 }, PRONE_PISTOL = { gx: 0.07, gy: 0.07, gz: -0.50, grx: 0, gry: 0.05, grz: 0 };
+const CRAWL_GUN = { gx: 0.06, gy: 0.03, gz: -0.36, grx: 0.08, gry: 1.05, grz: 0.10 }; // across, in both hands, in front of the face
+function pronePose(o, S, moving, br) {
+  put(o, PRONE); put(o, S.pistol ? PRONE_PISTOL : PRONE_GUN);
+  if (!moving) { o[F.srx] += br * 0.006; o[F.gy] += br * 0.002; o[F.hry] += Math.sin(S.t * 0.4 + S.seed * 31) * 0.16; return; }
+  // Elbows and knees by turns: the knee on one side comes up while the other leg pushes.
+  const v = Math.min(S.speed, 2), freq = strideRate(v) * (S.gait?.pace ?? 1), long = Math.min(0.46, v * 0.5 / freq), p = S.phase, way = S.mz > 0 ? -1 : 1;
+  const leg = (q, x, y, z, turn) => {
+    q -= Math.floor(q); const push = q < 0.5, u = push ? q * 2 : sm(q * 2 - 1), far = push ? u : 1 - u; // 0 drawn up, 1 stretched out
+    o[z] = 1.20 - long * (way > 0 ? 1 - far : far); o[y] = 0.075 + (push ? 0 : Math.sin(Math.PI * u) * 0.05); o[turn] = -1.40 + (1 - far) * 0.25; return 1 - far;
+  };
+  put(o, { px: 0, pry: 0, hry: 0, srx: 0.22, hrx: 1.10, sry: 0, flx: -0.24, frx: 0.24, kn: 2.6 }); if (!S.pistol) put(o, CRAWL_GUN);
+  const l = leg(p, F.flx, F.fly, F.flz, F.flp), r = leg(p + 0.5, F.frx, F.fry, F.frz, F.frp), c = Math.sin(p * Math.PI * 2);
+  o[F.flx] -= l * 0.12; o[F.frx] += r * 0.12;
+  o[F.pry] = c * 0.14; o[F.prz] = c * 0.10; o[F.sry] = -c * 0.26; o[F.srz] = -c * 0.10; o[F.py] += Math.abs(c) * 0.015; o[F.px] = c * 0.02; o[F.hry] = c * 0.10;
+  o[F.gx] += c * 0.05; o[F.gz] -= Math.cos(p * Math.PI * 4) * 0.035; o[F.gry] += c * 0.16; o[F.grz] += c * 0.10; o[F.gy] += Math.abs(c) * 0.015;
+}
 
 // Every man has his own way of moving: how far he leans, how high he bounces, how he carries the gun.
 const own = (seed, n) => { const x = Math.sin((seed + 1) * 127.1 * n) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }; // -1..1
@@ -25,6 +45,7 @@ export function basePose(o, st, S) { // S: {t, phase, speed, mx, mz, pistol, see
   put(o, STAND); put(o, S.pistol ? LOWP : LOW);
   const puff = S.puff || 0, br = Math.sin(S.breath ?? S.t * 1.7 + S.seed * 9) * (1 + puff * 2.6), sway = Math.sin(S.t * 0.55 + S.seed * 20), moving = S.speed > 0.25;
   if (st === 'die') return diePose(o, S);
+  if (st === 'prone') return pronePose(o, S, moving, br);
   if (st === 'crouch' && !moving) {
     put(o, { py: -0.435, pz: 0.04, srx: -0.16, prx: -0.06, flx: -0.13, flz: -0.36, frx: 0.14, fry: 0.125, frz: 0.40, frp: -1.15, kn: 0.25 });
     o[F.srx] += br * 0.008; o[F.gy] += br * 0.003; return;
@@ -70,6 +91,7 @@ export const strideRate = v => 0.82 + Math.min(v, 7) * 0.145; // full cycles per
 // Shouldered gun, eye behind the sights
 export function aimPose(o, k, S) {
   if (k <= 0) return;
+  if (S.prone) return aimProne(o, k, S);
   const g = S.points, sy = g.sight[1], cr = S.crouch, a = {};
   if (S.pistol) Object.assign(a, { gx: 0.05, gy: 0.40 - sy, gz: -0.52, grx: 0, gry: 0, grz: 0, sry: 0.05, srx: 0.02, hrx: -0.02, hrz: 0, hry: 0 });
   else Object.assign(a, { gx: 0.092, gy: 0.352 - sy, gz: S.short ? -0.36 : -0.375, grx: 0, gry: 0, grz: 0.02, sry: -0.38, srx: cr ? -0.02 : -0.10, hrx: -0.05, hrz: -0.26, hry: 0.62 });
@@ -77,6 +99,12 @@ export function aimPose(o, k, S) {
   a.lon = 1; a.ron = 1;
   for (const f in a) o[F[f]] = lerp(o[F[f]], a[f], k);
   o[F.grx] += S.pitch * k; o[F.srx] += S.pitch * 0.35 * k; o[F.hrx] += S.pitch * 0.45 * k; o[F.gy] += Math.sin(S.pitch) * 0.12 * k; o[F.gz] += (1 - Math.cos(S.pitch)) * 0.2 * k;
+}
+// Lying: the same picture over the sights, from the elbows. The back lifts him towards a higher target.
+function aimProne(o, k, S) {
+  const sy = S.points.sight[1], a = { px: -0.10, pry: -0.26, prz: 0, sry: -0.06, srz: 0, srx: 0.22, lon: 1, ron: 1, ...(S.pistol ? { gx: 0.09, gy: 0.185 - sy, gz: -0.60, hrx: 1.10, hry: 0.30, hrz: 0 } : { gx: 0.13, gy: 0.185 - sy, gz: S.short ? -0.39 : -0.40, hrx: 1.06, hry: 0.34, hrz: -0.14 }), grx: 0, gry: 0, grz: 0 };
+  for (const f in a) o[F[f]] = lerp(o[F[f]], a[f], k);
+  const up = Math.max(-0.25, Math.min(0.6, S.pitch)); o[F.grx] += up * k; o[F.srx] += up * 0.35 * k; o[F.hrx] += up * 0.45 * k; o[F.gy] += Math.sin(up) * 0.12 * k;
 }
 export function recoil(o, t, S) { // t seconds since the shot
   if (t > 0.5) return; const r = (t < 0.03 ? t / 0.03 : Math.exp(-(t - 0.03) * 11)) * (S.auto ? 0.45 : 1);
@@ -90,14 +118,15 @@ export function boltCycle(o, t, S) { // right hand works the bolt after a shot, 
 export function reloadPose(o, t, S) { // t from 0 to 1
   const w = win(t, 0, 0.88, 0.10); if (!w) return;
   const tgt = S.pistol ? { gx: 0.06, gy: 0.18, gz: -0.32, grx: 0.35, gry: 0.25, grz: 0.35 } : { gx: 0.13, gy: 0.12, gz: -0.27, grx: 0.22, gry: 0.42, grz: S.boltGun ? -0.05 : 0.45 };
+  if (S.prone) Object.assign(tgt, { gy: S.pistol ? 0.12 : 0.09, gz: -0.38, grx: 0.16 });
   for (const f in tgt) o[F[f]] = lerp(o[F[f]], tgt[f], w);
-  o[F.hrx] = lerp(o[F.hrx], -0.38, w); o[F.hry] = lerp(o[F.hry], -0.05, w); o[F.hrz] *= 1 - w;
+  o[F.hrx] = lerp(o[F.hrx], S.prone ? 0.60 : -0.38, w); o[F.hry] = lerp(o[F.hry], -0.05, w); o[F.hrz] *= 1 - w;
   if (S.boltGun) { // open bolt, clip from the pouch, press, close
     const fetch = win(t, 0.16, 0.34, 0.08), press = win(t, 0.38, 0.62, 0.07), bolt = Math.max(win(t, 0.02, 0.12, 0.06), win(t, 0.70, 0.84, 0.06)), a = Math.max(fetch, press, bolt);
-    o[F.ron] = Math.min(o[F.ron], 1 - a); put(o, { rx: 0.15, ry: -0.17, rz: -0.20 }); S.rTarget = 'bolt'; S.rPull = t < 0.45 ? 1 : 1 - win(t, 0.74, 2, 0.1); S.rFree = fetch; S.rPress = press;
+    o[F.ron] = Math.min(o[F.ron], 1 - a); put(o, S.prone ? { rx: 0.20, ry: -0.10, rz: -0.02 } : { rx: 0.15, ry: -0.17, rz: -0.20 }); S.rTarget = 'bolt'; S.rPull = t < 0.45 ? 1 : 1 - win(t, 0.74, 2, 0.1); S.rFree = fetch; S.rPress = press;
   } else { // magazine out, new one from the pouch
     const mag = Math.max(win(t, 0.06, 0.20, 0.07), win(t, 0.50, 0.66, 0.07)), pouch = win(t, 0.26, 0.42, 0.08), a = Math.max(mag, pouch);
-    o[F.lon] = Math.min(o[F.lon], 1 - a); put(o, { lx: -0.14, ly: -0.17, lz: -0.20 }); S.lMag = mag / (a || 1); S.magOut = t > 0.2 && t < 0.52 ? 1 : 0;
+    o[F.lon] = Math.min(o[F.lon], 1 - a); put(o, S.prone ? { lx: -0.20, ly: -0.10, lz: -0.02 } : { lx: -0.14, ly: -0.17, lz: -0.20 }); S.lMag = mag / (a || 1); S.magOut = t > 0.2 && t < 0.52 ? 1 : 0;
   }
 }
 // Things men do after a battle, laid over the stance. t = seconds since it began. Arms stay bent or hold the rifle:
@@ -129,7 +158,7 @@ export function actPose(o, name, S, t) {
 // Ways to come to rest: on the back, on the face, half on the side, curled on the left side.
 const ENDS = [
   { py: -0.825, pz: 0.32, prx: 1.50, pry: 0.15, prz: 0.05, srx: 0.04, sry: 0.12, srz: 0.12, hrx: 0.10, hry: 0.5, hrz: 0.1, flx: -0.22, fly: 0.10, flz: -0.44, flp: 0.95, frx: 0.20, fry: 0.12, frz: -0.24, frp: 0.75, lx: -0.52, ly: 0.10, lz: 0.02, rx: 0.46, ry: 0.32, rz: 0.03, dx: 0.62, dy: 0.05, dz: 0.45, dr: 0.7, kn: 0.6 },
-  { py: -0.81, pz: -0.30, prx: -1.52, pry: -0.12, prz: 0.04, srx: 0.05, sry: 0.10, srz: -0.10, hrx: 0.12, hry: 0.9, hrz: 0, flx: -0.20, fly: 0.12, flz: 0.55, flp: -1.35, frx: 0.24, fry: 0.12, frz: 0.36, frp: -1.35, lx: -0.36, ly: 0.36, lz: -0.05, rx: 0.42, ry: 0.05, rz: -0.06, dx: 0.35, dy: 0.05, dz: -1.05, dr: 0.3, kn: 1.5 },
+  { py: -0.81, pz: -0.30, prx: -1.52, pry: -0.12, prz: 0.04, srx: 0.05, sry: 0.10, srz: -0.10, hrx: 0.12, hry: 0.9, hrz: 0, flx: -0.20, fly: 0.12, flz: 0.55, flp: -1.35, frx: 0.24, fry: 0.12, frz: 0.36, frp: -1.35, lx: -0.36, ly: 0.36, lz: -0.05, rx: 0.42, ry: 0.05, rz: -0.06, dx: 0.35, dy: 0.05, dz: -1.05, dr: 0.3, kn: 2.6 },
   { py: -0.79, px: -0.20, pz: 0.12, prx: 1.35, pry: -0.75, prz: 0.15, srx: -0.06, sry: 0.25, srz: 0.16, hrx: 0.02, hry: -0.4, hrz: 0.2, flx: 0.10, fly: 0.10, flz: -0.42, flp: 0.6, frx: 0.42, fry: 0.12, frz: -0.12, frp: 0.5, lx: -0.44, ly: 0.05, lz: -0.10, rx: 0.10, ry: -0.05, rz: -0.24, dx: 0.45, dy: 0.05, dz: -0.35, dr: -0.8, kn: 0.7 },
   { py: -0.79, px: -0.12, pz: 0.05, prx: -0.05, pry: 0.25, prz: 1.52, srx: -0.38, sry: -0.10, srz: 0.0, hrx: -0.35, hry: 0.2, hrz: 0.10, flx: 0.42, fly: 0.09, flz: -0.30, flp: 0.3, frx: 0.52, fry: 0.20, frz: 0.02, frp: 0.1, lx: -0.12, ly: 0.16, lz: -0.40, rx: 0.02, ry: -0.08, rz: -0.34, dx: -0.55, dy: 0.05, dz: -0.62, dr: 1.3, kn: 0.1 }];
 const LATE = { srx: 0.05, sry: 0.05, srz: 0.05, hrx: 0.10, hry: 0.12, hrz: 0.10, lx: 0.10, ly: 0.10, lz: 0.10, rx: 0.14, ry: 0.14, rz: 0.14, flp: 0.06, frp: 0.06 }; // head and arms trail behind the hips
@@ -193,7 +222,7 @@ export function solve(o, S, bones, gun) {
     else v.set(o[23], o[24], o[25]).applyQuaternion(wq[2]).add(wp[2]);
     T.lerp(v, 1 - o[22]);
   }
-  pole.set(0.75, -0.75, 0.25).applyQuaternion(wq[2]); limb(8, 9, 10, DIM.ua, DIM.fa, T, 1);
+  pole.set(0.75, -0.75, 0.25).applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(0.55, -1, 0.10), o[40]); limb(8, 9, 10, DIM.ua, DIM.fa, T, 1);
   wq[10].copy(q2).slerp(wq[9], S.dead || S.free ? 1 - o[22] : 0);
   // left hand on the fore-end or the magazine
   q2.copy(gq).multiply(G ? q.fromArray(G.L.turn) : HRP); v2.set(0.028, -0.085, 0).applyQuaternion(q2);
@@ -202,11 +231,11 @@ export function solve(o, S, bones, gun) {
   v.copy(off[5]).applyQuaternion(wq[2]).add(wp[2]); const reach = DIM.ua + DIM.fa - 0.01; Z.set(0, 0, 1).applyQuaternion(gq); for (let i = 0; i < 6 && T.distanceTo(up.copy(v).add(v2)) > reach; i++) T.addScaledVector(Z, 0.03);
   T.sub(v2);
   if (o[18] < 1) { v.set(o[19], o[20], o[21]).applyQuaternion(wq[2]).add(wp[2]); if (S.lMag) { up.set(0, pts.magY ?? -0.10, pts.magZ ?? -0.1).applyQuaternion(gq).add(gp).sub(v2); v.lerp(up, S.lMag); } T.lerp(v, 1 - o[18]); }
-  pole.set(-0.55, -0.85, 0.15).applyQuaternion(wq[2]); limb(5, 6, 7, DIM.ua, DIM.fa, T, 1);
+  pole.set(-0.55, -0.85, 0.15).applyQuaternion(wq[2]); if (o[40]) pole.lerp(v2.set(-0.40, -1, 0.10), o[40]); limb(5, 6, 7, DIM.ua, DIM.fa, T, 1);
   wq[7].copy(q2).slerp(wq[6], S.dead || S.free ? 1 - o[18] : 0);
   // legs
   for (const [a, x, i] of [[11, -1, 26], [14, 1, 30]]) {
-    T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? (S.dieV === 1 || S.dieV === 4 ? 0.05 : S.dieV === 3 ? 0.15 : 0.9) * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q));
+    T.set(o[i], o[i + 1], o[i + 2]); pole.set(x * o[39], S.dead ? (S.dieV === 1 || S.dieV === 4 ? 0.05 : S.dieV === 3 ? 0.15 : 0.9) * o[34] : 0, -1); if (S.dead) pole.normalize(); else pole.applyQuaternion(eq(0, o[4] * 0.6, 0, q)); if (o[40] && !S.dead) pole.lerp(v2.set(x * o[39], -1, 0).normalize(), o[40]); // lying, the knees point down and out
     limb(a, a + 1, a + 2, DIM.th, DIM.sh, T, -1); eq(o[i + 3], -x * 0.14 + o[4] * 0.4 + ((x < 0 ? S.turnL : S.turnR) || 0), 0, wq[a + 2]);
   }
   write(bones);

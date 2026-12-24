@@ -48,7 +48,10 @@ export function createDetail(B) {
     const k = face(side, line), ns = side === 'S' || side === 'N', p = parts(k, ns ? a0 : a0 - T, ns ? a1 : a1 + T, h, openings), x0 = Math.min(...p.map((q) => q[0])), x1 = Math.max(...p.map((q) => q[1]));
     if (b.wall === 'log') logs(p, b.color);
     else if (b.wall === 'plank') { battens(p, 0.55, b.color); for (const x of [x0, x1 - 0.18]) B.box('wood', x, 0, 0, x + 0.18, h, 0.05, BEAM, { turn: true }); }
-    else if (b.wall === 'brick') { // a stepped cornice and a course of upright bricks over each opening
+    else if (b.wall === 'board') { // painted planks lying over each other, with white boards at the corners
+      for (const [s, e, y0, y1] of p) for (let y = Math.ceil(y0 / 0.2) * 0.2; y < y1 - 0.02; y += 0.2) B.box('board', s, y, 0, e, y + 0.035, 0.022, b.color, { uv: 2, skip: 'NEW' });
+      for (const x of [x0, x1 - 0.16]) B.box('board', x, 0.3, 0, x + 0.16, h, 0.045, 0xefebe0, { uv: 2, skip: 'NB' });
+    } else if (b.wall === 'brick') { // a stepped cornice and a course of upright bricks over each opening
       B.box('brick', x0, h - 0.32, 0, x1, h - 0.18, 0.04, b.color, { uv: 2, skip: 'N' }); B.box('brick', x0, h - 0.18, 0, x1, h, 0.08, b.color, { uv: 2, skip: 'N' });
       for (const o of openings) { const c = k * o.c; for (let x = c - o.w / 2 - 0.2; x < c + o.w / 2 + 0.15; x += 0.1) B.box('brick', x + 0.006, o.y1 + 0.12, 0, x + 0.094, o.y1 + 0.38, 0.03 + ((x * 77) & 1) * 0.008, b.color, { uv: 2, turn: true, skip: 'N' }); }
     } else if (!b.flat) for (const x of [x0, x1 - 0.22]) B.box('plaster', x, 0.32, 0, x + 0.22, h, 0.035, b.color, { uv: 4, skip: 'NB' });

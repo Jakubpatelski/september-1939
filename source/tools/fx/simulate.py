@@ -1,5 +1,5 @@
 """Simulates smoke and fire in 3D and photographs them with light from the right, the left and above.
-Usage: python3 simulate.py <kind> <outdir>   kinds: blast, dirt, fire, plume, puff0, puff1, puff2   (needs numpy, scipy, numba)
+Usage: python3 simulate.py <kind> <outdir>   kinds: burst, dirt, fire, plume, puff0 to puff4   (needs numpy, scipy, numba)
 Writes <kind>.npy: frames x 170 x 170 x 5 = light from right, left, above, cover (alpha), heat. pack.py puts them on the sheets.
 The plume is 192 x 384. fire and plume are steady, and pack.py closes them into a loop.
 """
@@ -8,9 +8,9 @@ from numba import njit, prange
 from scipy import fft, ndimage
 
 kind, out = sys.argv[1], sys.argv[2]
-SIZE = 170
-N = int(sys.argv[3]) if len(sys.argv) > 3 else 72 if kind == 'fire' else 128; H = N * 2 if kind == 'plume' else N; GRID = (N, H, N)  # a smaller grid gives a quick look
-rs = np.random.default_rng({'blast': 11, 'dirt': 5, 'fire': 3, 'plume': 8, 'puff0': 21, 'puff1': 22, 'puff2': 23}[kind])
+SIZE = 336 if kind == 'burst' else 170
+N = int(sys.argv[3]) if len(sys.argv) > 3 else 72 if kind == 'fire' else 84 if kind.startswith('puff') else 96 if kind == 'burst' else 128; H = N * 2 if kind == 'plume' else N; GRID = (N, H, N)  # a smaller grid gives a quick look
+rs = np.random.default_rng({'burst': 14, 'dirt': 5, 'fire': 3, 'plume': 8, 'puff0': 21, 'puff1': 22, 'puff2': 23, 'puff3': 24, 'puff4': 25}[kind])
 
 @njit(parallel=True, fastmath=True, cache=True)
 def advect(f, u, v, w, dt, out):  # fields are [x, y up, z towards the viewer], in cells
@@ -56,7 +56,7 @@ fbm = lambda s: noise(s) * 0.55 + noise(s / 2) * 0.3 + noise(s / 4) * 0.2
 def photograph(dens, heat, thick, glow_from=0.25):
     d = dens * thick; one = lambda ax, rev: np.exp(-0.55 * (np.flip(np.cumsum(np.flip(s, ax), ax), ax) if rev else np.cumsum(s, ax)))
     s = ndimage.gaussian_filter(d, 1.0)
-    see = np.exp(-(np.flip(np.cumsum(np.flip(d, 2), 2), 2) - d * 0.5)); w = see * (1 - np.exp(-d))
+    see = np.exp(-(np.flip(np.cumsum(np.flip(d, 2), 2), 2) - d)); w = see * (1 - np.exp(-d))
     a = w.sum(2); planes = []
     for ax, rev in ((0, True), (0, False), (1, True)): planes.append((w * one(ax, rev)).sum(2) / np.maximum(a, 1e-3))
     h = np.clip((heat - glow_from) / (1 - glow_from), 0, 1.5); hot = 1 - np.exp(-(see * h ** 1.5).sum(2) * 0.16)
@@ -70,20 +70,31 @@ def photograph(dens, heat, thick, glow_from=0.25):
 zero = lambda: np.zeros(GRID, np.float32)
 vel = [zero(), zero(), zero()]; dens = zero(); heat = zero(); shots = []
 
-if kind == 'blast':  # fireball that turns into rolling dark smoke
-    F, T = 36, 150; when = [max(1, round(T * ((i + 1) / F) ** 1.6)) for i in range(F)]; ball = zero(); warp = fbm(5) * 5
-    for i in range(13):  # many small bursts thrown apart, so that no two sides look the same
-        way = rs.standard_normal(3); way /= np.linalg.norm(way); way[1] = way[1] * 0.8 + 0.25; far = 2 + rs.random() * 7; p = [C + way[0] * far, N * 0.43 + way[1] * far, C + way[2] * far]; size = rs.uniform(1.8, 4.6)
-        b = np.clip((size + warp - np.sqrt((X - p[0]) ** 2 + (Y - p[1]) ** 2 + (Z - p[2]) ** 2)) / 2, 0, 1); ball = np.maximum(ball, b); k = rs.uniform(1.0, 3.2)
-        for j in range(3): vel[j] += ndimage.gaussian_filter(b, 1.5) * way[j] * k
-    ball = ndimage.gaussian_filter(ball, 0.8); heat = ball * np.clip(1.35 + fbm(3) * 1.1, 0.3, 2.2); dens = ball * np.clip(0.8 + fbm(2.5) * 0.9, 0.1, 2); lumps = np.clip(0.8 + fbm(3) * 2.6, 0.0, 4); stir = [noise(5) for _ in range(3)]
+if kind == 'burst':  # a whole shell burst: fire, dark soot and pale dust that tear and roll into each other. The 6th number is the share of soot.
+    F, T = 36, 190; when = [max(1, round(T * ((i + 1) / F) ** 1.75)) for i in range(F)]; q = N / 128; base = N * 0.05; soot, dust = zero(), zero(); above = np.clip(Y - base + 1, 0, 1)
+    for i in range(38):  # jets of earth, each with its own force, width and share of soot
+        a, tilt = rs.uniform(0, 6.283), min(1.45, abs(rs.normal(0, 0.85))); way = [np.sin(tilt) * np.cos(a), np.cos(tilt), np.sin(tilt) * np.sin(a)]; far, wide, force = rs.uniform(9, 30) * q, rs.uniform(1.4, 4.2) * q, rs.uniform(4.0, 13.0) * q
+        along = np.clip((X - C) * way[0] + (Y - base) * way[1] + (Z - C) * way[2], 0, far); off = np.sqrt((X - C - along * way[0]) ** 2 + (Y - base - along * way[1]) ** 2 + (Z - C - along * way[2]) ** 2)
+        b = np.clip(1.6 - off / wide, 0, 1); (soot if rs.random() < 0.3 else dust)[:] += b * rs.uniform(0.9, 2.4); push = ndimage.gaussian_filter(b, 1.6 * q)
+        for j in range(3): vel[j] += push * way[j] * force * (0.35 + 0.65 * along / far)
+    warp = fbm(6 * q) * 6 * q; ball = np.clip((6 * q + warp - np.sqrt((X - C) ** 2 + ((Y - base - 8 * q) * 1.2) ** 2 + (Z - C) ** 2)) / (2 * q), 0, 1); heat = ball * np.clip(1.4 + fbm(3.5 * q) * 0.9, 0.5, 2.4); dust *= 1 - 0.7 * ball; soot += ball * np.clip(0.9 + fbm(4 * q), 0, 2) * 0.7
+    r = np.hypot(X - C, Z - C); ring = np.exp(-((r - 11 * q) / (5 * q)) ** 2) * np.clip(1.2 - (Y - base) / (5 * q), 0, 1) * np.clip(0.7 + fbm(5 * q) * 1.5, 0, 2); dust += ring * 2
+    for j, f in ((0, X), (2, Z)): vel[j] += ring * (f - C) / (r + 1) * 3.2 * q
+    lumps = np.clip(0.5 + fbm(3.2 * q) * 3, 0, 4); stir = [noise(6 * q) for _ in range(3)]
     for t in range(1, T + 1):
-        q = (t - 1) / 26; swell = np.clip(heat - 0.3, 0, 1) * lumps * 0.3 * max(0, 1 - q) ** 1.5
-        vel[1] = vel[1] + 0.05 * heat - 0.002 * dens
-        vel = [f + 0.26 * np.roll(n, t // 3, 1) * np.clip(dens + heat, 0, 1) * (t < 50) for f, n in zip(vel, stir)]; vel = curl_push(vel, 0.22); vel = project(vel, swell); vel = [carry(f, vel, 1, False) * edge * 0.985 for f in vel]
-        sw = np.exp(-swell * 0.35); dens = carry(dens, vel, 1) * sw * edge; heat = carry(heat, vel, 1) * edge
-        heat = np.maximum(heat - 0.007 - 0.028 * heat ** 2, 0); dens = dens + np.clip(heat, 0, 1) * 0.05 * (t < 50); dens *= 0.994 if t > 60 else 1
-        if t in when: shots += [photograph(dens, heat, 0.42)] * when.count(t)
+        if t < 34:  # earth and soot keep pouring out of the crater for a moment, which fills the cloud
+            if t % 4 == 1: feed, mixed = np.clip(0.55 + fbm(4 * q) * 1.6, 0, 2), np.clip(0.45 + fbm(7 * q) * 1.8, 0, 1)
+            much = np.clip(1.5 - np.sqrt((X - C) ** 2 + ((Y - base - 3 * q) * 1.4) ** 2 + (Z - C) ** 2) / (8 * q), 0, 1) * feed * (1 - t / 34) ** 0.5
+            soot = np.maximum(soot, much * mixed * 1.5); dust = np.maximum(dust, much * (1 - mixed) * 1.5); vel[1] = vel[1] + much * 0.3 * q; vel[0] += much * (X - C) * 0.07; vel[2] += much * (Z - C) * 0.07
+        d = soot + dust; swell = np.clip(heat - 0.25, 0, 1) * lumps * 0.05 * max(0, 1 - t / 22) ** 1.5
+        vel[1] = vel[1] + (0.035 * heat + 0.012 * np.clip(soot, 0, 1) * (t < 110) - 0.018 * np.clip(dust, 0, 1)) * q
+        vel = [f + 0.42 * q * np.roll(n, t // 2, 1) * np.clip(d, 0, 1) * max(0.12, 1 - t / 45) for f, n in zip(vel, stir)]; vel = curl_push(vel, 0.34); vel = project(vel, swell); vel[1] = np.where(Y < base, np.maximum(vel[1], 0), vel[1])
+        vel = [carry(f, vel, 1, False) * edge * (0.94 if t < 25 else 0.985) for f in vel]; sw = np.exp(-swell * 0.3)
+        soot, dust, heat = (carry(f, vel, 1) * edge * above for f in (soot * sw, dust * sw, heat)); heat = np.maximum(heat - 0.008 - 0.022 * heat ** 2, 0); soot += np.clip(heat, 0, 1) * 0.03 * (t < 40)
+        if t > 60: soot, dust = np.maximum(soot * 0.988 - 0.001, 0), np.maximum(dust * 0.985 - 0.001, 0)
+        if t in when:
+            d = soot + dust; k = 0.40 / q; f = photograph(d, heat, k); f[..., 4] = photograph(d, heat * 1.1, k * 0.25)[..., 4]; see = np.exp(-np.flip(np.cumsum(np.flip(d * k, 2), 2), 2) + d * k) * (1 - np.exp(-d * k)); share = ((see * soot / (d + 1e-3)).sum(2) + 0.004) / (see * d / (d + 1e-3)).sum(2).__add__(0.01)
+            share = ndimage.zoom(share.T[::-1], SIZE / N, order=1)[..., None]; shots += [np.concatenate([f, np.clip(share, 0, 1)], -1)] * when.count(t)
 elif kind == 'dirt':  # earth thrown up by a shell: fingers and a skirt of dust
     # Not a gas but grains: heavy ones fly in fingers and fall back, fine ones stop in the air and drift.
     F, T = 36, 150; when = [max(1, round(T * ((i + 1) / F) ** 1.5)) for i in range(F)]; base = N * 0.08; M = 400000; J = 46
@@ -119,11 +130,13 @@ elif kind == 'plume':  # thick smoke rolling up from a fire. Straight up: the ga
         vel = curl_push(vel, 0.30); vel = project(vel, src * 0.12 + 0.004 / q * np.clip(dens, 0, 1) * (Y < H * 0.5)); vel = [carry(f, vel, 1, False) * wall * 0.985 for f in vel]
         sw = 1 - 0.002 * np.clip(Y / H * 2, 0, 1); dens = carry(dens, vel, 1) * wall * top * sw; dens = np.maximum(dens - 0.0003, 0); heat = carry(heat, vel, 1) * wall * top * 0.993
         if t > T and (t - T) % L == 0: shots.append(photograph(dens, zero(), 0.30 / q))
-else:  # puffs of smoke or dust: a lump that rolls apart
-    F, T = 8, 88; when = [6 + round((T - 6) * (i / (F - 1)) ** 1.2) for i in range(F)]
-    r = np.sqrt((X - C) ** 2 + (Y - C) ** 2 + (Z - C) ** 2); f = fbm(9); dens = np.clip((N * 0.17 + f * N * 0.10 - r) / 5, 0, 1) * np.clip(0.8 + fbm(4) * 0.7, 0.1, 1.6)
-    vel = [noise(8) * 1.0 + (c - C) / N * 1.7 for c in (X, Y, Z)]
+else:  # puffs of smoke or dust: a torn heap of lumps that roll apart
+    F, T = 16, 92; when = [5 + round((T - 5) * (i / (F - 1)) ** 1.2) for i in range(F)]; f = fbm(9)
+    for _ in range(11):
+        way = rs.standard_normal(3); way /= np.linalg.norm(way); far = rs.uniform(0.02, 0.15) * N; size = rs.uniform(0.07, 0.15) * N
+        rad = np.sqrt((X - C - way[0] * far) ** 2 + (Y - C - way[1] * far * 0.8) ** 2 + (Z - C - way[2] * far) ** 2); dens = np.maximum(dens, np.clip((size + f * N * 0.07 - rad) / 3, 0, 1) * rs.uniform(0.6, 1.5))
+    dens *= np.clip(0.85 + fbm(4) * 0.9, 0.05, 1.8); vel = [noise(8) * 1.35 + (c - C) / N * 1.0 for c in (X, Y, Z)]
     for t in range(1, T + 1):
-        vel = curl_push(vel, 0.36); vel = project(vel, np.clip(dens, 0, 1) * 0.02 * (t < 40)); vel = [carry(f, vel, 1, False) * edge * 0.99 for f in vel]; dens = carry(dens, vel, 1) * edge * 0.993
-        if t in when: shots.append(photograph(dens, heat, 0.24))
+        vel = curl_push(vel, 0.42); vel = project(vel, np.clip(dens, 0, 1) * 0.018 * (t < 40)); vel = [carry(f, vel, 1, False) * edge * 0.99 for f in vel]; dens = np.maximum(carry(dens, vel, 1) * edge * 0.995 - 0.0004, 0)
+        if t in when: shots.append(photograph(dens, heat, 0.36 * 128 / N))
 np.save(f'{out}/{kind}.npy', np.stack(shots)); print(kind, len(shots))

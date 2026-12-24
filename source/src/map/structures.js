@@ -9,7 +9,7 @@ const PAINT = [0x9db7c9, 0xd9c9a0, 0xa9bd9a, 0xd3ab98, 0xc9c6b6, 0x8fb0b5, 0xd8b
 const T = 0.4;                       // wall thickness
 const TRIM = 0xd9d2bf, BEAM = 0x5b4632, PLANK = 0x8a7053, IRON = 0x4a4a48, OLIVE = 0x5c6047;
 const WALL = {                       // look: [texture, texture size in metres, turned, hit material]
-  plaster: ['plaster', 4, false, 'plaster'], brick: ['brick', 2, false, 'brick'], log: ['wood', 2.6, true, 'wood'], plank: ['wood', 2, false, 'wood'],
+  plaster: ['plaster', 4, false, 'plaster'], brick: ['brick', 2, false, 'brick'], log: ['wood', 2.6, true, 'wood'], plank: ['wood', 2, false, 'wood'], board: ['board', 2, false, 'wood'], // painted boards: the layout brings the material `board`
 };
 const SHUTTER = [0x4f6b5c, 0x5d7486, 0x7a4a3a, 0x6b6a4a];
 
@@ -143,7 +143,7 @@ export function buildStructures(B, ground, windows, sacks) {
       }
     }
     const end = b.barn || b.wall === 'log' || b.roof === 'thatch' ? ['wood', PLANK, 2] : [w[0], b.color, w[1]];
-    const roofMat = b.roof === 'shingle' ? 'wood' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : 0xffffff, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
+    const roofMat = b.roof === 'shingle' ? 'wood' : b.roof === 'slate' ? 'stone' : b.roof, top = gable(b.r, h, ridgeX, roofMat, b.roof === 'tile' ? 2.6 : 2.2, ...end, b.roof === 'shingle' ? 0x77695a : b.roof === 'slate' ? 0x6d737b : 0xffffff, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
     D.roof(b, b.r, h, ridgeX, tall, 0.55, b.roof === 'thatch' ? 0.34 : 0.2);
     if (b.chapel) chapelTower(b, h, top);
     if (b.sign) { B.at((x0 + x1) / 2 + 3.4, 2.75, z1 + 0.03).quad('sign', [[-1.3, 0, 0.04], [1.3, 0, 0.04], [1.3, 0.55, 0.04], [-1.3, 0.55, 0.04]], b.sign === SIGNS[1] ? [[0, 0], [1, 0], [1, 0.5], [0, 0.5]] : [[0, 0.5], [1, 0.5], [1, 1], [0, 1]]); B.home(); flag(x0 + 2.2, 2.6, z1); }
@@ -176,11 +176,11 @@ export function buildStructures(B, ground, windows, sacks) {
 
   function chapelTower(b, h, top) {
     const [x0, r0, x1, r1] = b.r, cx = (x0 + x1) / 2, z0 = r1 - 0.4, w = 2.2, H = 11; // the tower rides on the front gable
-    B.box('plaster', cx - w, h, z0 - 2 * w, cx + w, H, z0, b.color, { uv: 4, skip: 'B' }); B.solid(cx - w, h + 0.2, z0 - 2 * w, cx + w, H, z0, 'plaster');
+    B.box(WALL[b.wall][0], cx - w, h, z0 - 2 * w, cx + w, H, z0, b.color, { uv: 4, skip: 'B' }); B.solid(cx - w, h + 0.2, z0 - 2 * w, cx + w, H, z0, 'plaster');
     B.box('stone', cx - w - 0.15, H, z0 - 2 * w - 0.15, cx + w + 0.15, H + 0.25, z0 + 0.15, 0xc9c2b1);
     for (const [x, z, ry] of [[cx, z0 + 0.02, 0], [cx + w + 0.02, z0 - w, 1.5708], [cx, z0 - 2 * w - 0.02, 3.1416], [cx - w - 0.02, z0 - w, -1.5708]]) { B.at(x, H - 2.6, z, ry).box('wood', -0.6, 0, 0, 0.6, 1.8, 0.05, 0x3a2f25, { turn: true, uv: 1 }); }
     B.home(); const e = w + 0.35, y = H + 0.25, a = [cx, H + 6, z0 - w], c = [[cx - e, y, z0 - w + e], [cx + e, y, z0 - w + e], [cx + e, y, z0 - w - e], [cx - e, y, z0 - w - e]];
-    for (let i = 0; i < 4; i++) B.quad('tile', [c[i], c[(i + 1) % 4], a], [[0, 0], [2, 0], [1, 2.3]], 0x8f8a86, 1, true);
+    for (let i = 0; i < 4; i++) B.quad(b.roof === 'slate' ? 'stone' : 'tile', [c[i], c[(i + 1) % 4], a], [[0, 0], [2, 0], [1, 2.3]], b.roof === 'slate' ? 0x6d737b : 0x8f8a86, 1, true);
     B.box('metal', cx - 0.04, H + 5.8, z0 - w - 0.04, cx + 0.04, H + 7.4, z0 - w + 0.04, 0x2c2b29).box('metal', cx - 0.4, H + 6.8, z0 - w - 0.04, cx + 0.4, H + 6.88, z0 - w + 0.04, 0x2c2b29);
     for (let i = 0; i < 4; i++) for (const x of [cx - 2.8, cx + 2.8]) { const z = r0 + 2.5 + i * 2.6; if (x < cx && i === 1) continue; B.box('wood', x - 1.3, 0.42, z - 0.2, x + 1.3, 0.5, z + 0.2, 0x6b4b31).box('wood', x - 1.3, 0, z - 0.28, x + 1.3, 1, z - 0.2, 0x6b4b31); B.solid(x - 1.3, 0, z - 0.28, x + 1.3, 1, z + 0.2, 'wood', true); }
   }
@@ -274,7 +274,7 @@ export function buildStructures(B, ground, windows, sacks) {
       B.at(x, y, z, q * 1.5708); for (const [n, h, o] of [[5, 0.2, 0], [4, 0.53, 0.19], [3, 0.86, 0.38]]) for (let i = 0; i < n; i++) B.cyl('wood', -2.2 + R() * 0.2, h, -0.76 + o + i * 0.38, 0.19, 0.17, 4.2, 0x7b6a55, { axis: 'x', seg: 7, uv: 0.8 });
       B.home(); const r = turnBox(x, z, q, 2.2, 0.95); B.solid(r[0], y, r[1], r[2], y + 1.05, r[3], 'wood', true);
     },
-    sleepers(x, z, y) { for (let l = 0; l < 4; l++) for (let i = 0; i < 4; i++) l % 2 ? B.box('wood', x - 1.2 + i * 0.68, y + l * 0.26, z - 0.6, x - 0.9 + i * 0.68, y + l * 0.26 + 0.25, z + 0.6, 0x4d4238) : B.box('wood', x - 1.2, y + l * 0.26, z - 0.6 + i * 0.33, x + 1.2, y + l * 0.26 + 0.25, z - 0.36 + i * 0.33, 0x574a3e, { turn: true }); B.solid(x - 1.2, y - 0.4, z - 0.6, x + 1.2, y + 1.04, z + 0.6, 'wood', true); },
+    sleepers(x, z, y) { for (let l = 0; l < 4; l++) for (let i = 0; i < 4; i++) l % 2 ? B.box('wood', x - 1.2 + i * 0.68, y + l * 0.26, z - 0.6, x - 0.9 + i * 0.68, y + l * 0.26 + 0.25, z + 0.6, 0x9a8f80) : B.box('wood', x - 1.2, y + l * 0.26, z - 0.6 + i * 0.33, x + 1.2, y + l * 0.26 + 0.25, z - 0.36 + i * 0.33, 0xa39888, { turn: true }); B.solid(x - 1.2, y - 0.4, z - 0.6, x + 1.2, y + 1.04, z + 0.6, 'wood', true); },
     hedgehog(x, z, y) { for (const [a, b, c] of [[0.6, 0.78, 0], [0.6 + 2.09, 0.78, 0], [0.6 + 4.19, 0.78, 0]]) B.at(x, y + 0.55, z, a, b, c).box('metal', -0.07, -0.95, -0.02, 0.07, 0.95, 0.02, 0x6a625a).box('metal', -0.02, -0.95, -0.07, 0.02, 0.95, 0.07, 0x6a625a); B.home(); B.solid(x - 0.45, y, z - 0.45, x + 0.45, y + 1, z + 0.45, 'metal', true); },
     wreck(x, z, y) { // burnt-out lorry
       const c = 0x4b443d; B.at(x, y, z, 0.0); B.box('metal', -1, 0.6, -2.6, 1, 0.75, 2.6, 0x2c2927).box('metal', -1, 0.75, -0.9, -0.92, 1.35, 2.6, c).box('metal', 0.92, 0.75, -0.9, 1, 1.35, 2.6, c).box('metal', -1, 0.75, 2.52, 1, 1.35, 2.6, c).box('metal', -0.95, 0.75, -1.9, 0.95, 1.3, -0.95, c);
@@ -287,11 +287,11 @@ export function buildStructures(B, ground, windows, sacks) {
   function railway() {
     const z = EMBANKMENT.z, y = EMBANKMENT.height, end = HALF + 60, at = EMBANKMENT.cross || 0;
     B.box('gravel', -end, y - 0.3, z - 1.75, end, y + 0.06, z + 1.75, 0xffffff, { uv: 1.6, skip: 'B' });
-    for (let x = -end; x < end; x += 0.75) if (Math.abs(x - at) > 3.2) B.box('wood', x, y, z - 1.25, x + 0.24, y + 0.12, z + 1.25, 0x5b4d40, { uv: 1.8, skip: 'B' });
+    for (let x = -end; x < end; x += 0.75) if (Math.abs(x - at) > 3.2) B.box('wood', x, y, z - 1.25, x + 0.24, y + 0.12, z + 1.25, 0x8d8274, { uv: 1.8, skip: 'B' });
     for (const s of [-0.75, 0.75]) B.box('metal', -end, y + 0.1, z + s - 0.035, end, y + 0.24, z + s + 0.035, 0x8d8780, { uv: 1.5, skip: 'B' });
     B.box('wood', at - 3.2, y, z - 1.9, at + 3.2, y + 0.2, z + 1.9, 0x6c5b48, { uv: 2, turn: true, skip: 'B' }); // crossing deck
     for (const s of [-1, 1]) { const x = at + s * 4.6, q = z + s * 3.1, g = ground(x, q); B.box('wood', x - 0.1, g, q - 0.1, x + 0.1, g + 1.1, q + 0.1, 0xd8d3c4); B.at(x, g + 1.05, q, s > 0 ? 3.1416 : 0, 0, 1.15); for (let i = 0; i < 6; i++) B.box('wood', i * 0.8, -0.05, -0.05, i * 0.8 + 0.8, 0.05, 0.05, i % 2 ? 0xe9e4d8 : 0xa82a2a); B.home(); } // raised barriers
-    const wire = []; for (let x = 5 - HALF; x <= HALF - 5; x += 27) { const q = z - 7.6, g = ground(x, q); B.cyl('wood', x, g, q, 0.12, 0.09, 6.2, 0x6b5a48, { seg: 7 }); B.box('wood', x - 0.05, g + 5.5, q - 0.75, x + 0.05, g + 5.62, q + 0.75, BEAM); B.solid(x - 0.14, g, q - 0.14, x + 0.14, g + 6.2, q + 0.14, 'wood'); wire.push([x, g + 5.7, q]); }
+    const wire = []; for (let x = 5 - HALF; x <= HALF - 5; x += 27) { const q = z - 7.6, g = ground(x, q); B.cyl('wood', x, g, q, 0.12, 0.09, 6.2, 0x968b7b, { seg: 7 }); B.box('wood', x - 0.05, g + 5.5, q - 0.75, x + 0.05, g + 5.62, q + 0.75, BEAM); B.solid(x - 0.14, g, q - 0.14, x + 0.14, g + 6.2, q + 0.14, 'wood'); wire.push([x, g + 5.7, q]); }
     for (let i = 1; i < wire.length; i++) for (const o of [-0.65, 0.65]) for (let k = 0; k < 6; k++) { const p = (t) => [wire[i - 1][0] + 27 * t, wire[i - 1][1] + (wire[i][1] - wire[i - 1][1]) * t - 2.4 * t * (1 - t), wire[i][2] + o], a = p(k / 6), b = p((k + 1) / 6), up = (v) => [v[0], v[1] + 0.02, v[2]]; B.quad('metal', [a, b, up(b), up(a)], [[0, 0], [1, 0], [1, 0], [0, 0]], 0x222222); B.quad('metal', [b, a, up(a), up(b)], [[0, 0], [1, 0], [1, 0], [0, 0]], 0x222222); }
     for (const [type, x0, x1] of TRAIN) stock(type, x0, x1, y + 0.24, z);
   }
@@ -328,7 +328,7 @@ export function buildStructures(B, ground, windows, sacks) {
         const px = ax ? x0 + a + 0.5 : s ? x1 : x0, pz = ax ? (s ? z1 : z0) : z0 + a + 0.5; if (covered(px, pz)) continue;
         const ry = ax ? (s ? 3.1416 : 0) : s ? -1.5708 : 1.5708; // local +z points into the trench
         const h = ground(px, pz), g = h > 0.6 ? h : Math.min(h, 0.02); B.at(px, g - d, pz, ry).quad('wood', [[-0.5, 0.03, 0.85], [0.5, 0.03, 0.85], [0.5, d - 0.02, 0.06], [-0.5, d - 0.02, 0.06]], [[0, a * 0.5], [0, a * 0.5 + 0.5], [0.72, a * 0.5 + 0.5], [0.72, a * 0.5]], a % 3 ? 0x8b775c : 0x7d6a52, 0.6);
-        if (a % 2) B.at(px, g - d, pz + 0, ry, -0.588).box('wood', -0.05, -0.4, 0.72, 0.05, 1.12, 0.8, BEAM, { uv: 1 });
+        if (a % 2) B.at(px, g - d, pz + 0, ry, -0.588).box('wood', -0.05, -0.4, 0.72, 0.05, 1.12, 0.8, 0x958a78, { uv: 1 });
         if (s && ax && R() < 0.8) { const x = px + (R() - 0.5) * 0.3, z = pz + 0.35; sacks.push([x, ground(x, z) + 0.07, z, (R() - 0.5) * 0.4, 1]); }
       }
       B.home();

@@ -1,5 +1,5 @@
 // Scenery that more than one battlefield uses.
-const SHIELD = 0x59604a, BARREL = 0x4c523f, STAKE = 0x5b4632;
+const SHIELD = 0x59604a, BARREL = 0x4c523f, STAKE = 0x958a78;
 
 // The Polish 75 mm field gun, without its crew. ry = 0 points the barrel to +Z.
 export function gun75(B, ground, x, z, ry) {

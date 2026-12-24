@@ -9,6 +9,13 @@ const MORNING = {
   columns: 1, mist: null, glow: 0.8, cloudShadow: 0.45, rays: 1, exposure: 1.15,
   motes: { count: 260, colour: 0xffe2b0, bright: 2, size: 0.012, wind: 0.25, fall: 0.02, shine: 1 }, birds: { count: 14, colour: 0x1c1b1a, high: 34, size: 0.75 }, // see gfx/life.js
 };
+// What `night` in a mood changes; a battle can give its own values there, as in `night: { sunLight: 1.2 }`.
+// The moon stands where the sun of the day will be, so the measured light fits both and night can turn into morning (see turn).
+const NIGHT = {
+  haze: 0x0d141f, sunColor: 0xa9c2ee, sunLight: 1.1, sky: 0x54709f, ground: 0x1a1e26, skyLight: 0.5, reflect: 1, smoke: 0, columns: 0.8, glow: 0.35, cloudShadow: 0.25, rays: 0, exposure: 1.15,
+  eye: [0.085, 6],
+};
+const EYE = [0.17, 3]; // how bright the eye wants the picture, and how far it goes to get it
 const QUALITY = {
   high: { ratio: 1.5, shadow: 2048, range: 48 }, // further away gfx/skylight.js draws the shadows of everything that stands still
   medium: { ratio: 1, shadow: 2048, range: 42 },
@@ -27,11 +34,11 @@ export function createEnvironment(ctx) {
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: null }, columns: { value: 1 }, tint: { value: tint }, murk: smoke },
+    uniforms: { sun: { value: sunDir }, haze: { value: haze }, photo: { value: null }, columns: { value: 1 }, tint: { value: tint }, murk: smoke, night: { value: 0 } },
     defines: ctx.gfx ? { PHOTO: 1 } : {},
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: `
-      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo; uniform vec3 tint; uniform float murk, columns;
+      varying vec3 d; uniform vec3 sun; uniform vec3 haze; uniform sampler2D photo; uniform vec3 tint; uniform float murk, columns, night;
       float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -54,6 +61,16 @@ export function createEnvironment(ctx) {
         col *= tint;
         float bank = fbm(v.xz / (h + .3) * .9 + 9.);
         col = mix(col, haze * (.55 + bank * .7), murk * smoothstep(.1, .75, bank + .25 - h * .25));
+        if (night > 0.) {
+          vec3 dark = mix(vec3(.030,.042,.066), vec3(.010,.016,.032), pow(h,.5)); vec2 a2 = abs(v.y) > .7 ? v.xz / v.y : vec2(atan(v.z, v.x) * 1.2, v.y * 1.4);
+          for (int i=0;i<2;i++) { vec2 q = a2 * (i == 0 ? 70. : 150.), cell = floor(q); float r = hash(cell + float(i) * 17.); vec2 f = fract(q) - .5 - (vec2(hash(cell + 3.), hash(cell + 9.)) - .5) * .6;
+            dark += mix(vec3(.75,.85,1.), vec3(1.,.9,.75), hash(cell + 5.)) * step(i == 0 ? .978 : .965, r) * smoothstep(i == 0 ? .11 : .2, .0, length(f)) * (i == 0 ? .5 : .16) * smoothstep(.02, .3, h); }
+          float cover = smoothstep(.42, .74, n), near = pow(s, 6.), rim = pow(s, 60.);
+          dark = mix(dark, vec3(.016,.022,.034) + vec3(.10,.13,.17) * (near * .5 + rim) * (.4 + clamp(.5 + (n-m)*3., 0., 1.)), cover * .92 * smoothstep(0., .14, h));
+          dark += vec3(.20,.25,.33) * (pow(s, 30.) * .12 + pow(s, 400.) * .5);
+          float disc = smoothstep(.99955, .99972, s); dark = mix(dark, vec3(1.5,1.55,1.5) * (.72 + .4 * noise(v.xy * 90. + 4.)), disc * (1. - cover * .75));
+          col = mix(col, dark, night);
+        }
         col = mix(col, haze, exp(-h*9.));
         float a = atan(v.x, v.z);
         float smoke = 0.;
@@ -61,7 +78,7 @@ export function createEnvironment(ctx) {
           float w = .018 + h*.22; float x = a - c0 - h*.7 - (fbm(vec2(h*16.-k*4.,k*9.))-.5)*.14;
           smoke += exp(-x*x/(w*w)) * smoothstep(.42,.05,h) * smoothstep(-.02,.03,v.y); }
         col = mix(col, vec3(.17,.155,.14), clamp(smoke,0.,1.)*(.55 + murk*.35)*columns);
-        col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-c*.6)*(1.-murk*.7);
+        col += vec3(1.,.86,.62)*smoothstep(.9993,.9998,s)*9.*(1.-night)*(1.-c*.6)*(1.-murk*.7);
         #ifdef PHOTO
         col *= 1. + (hash(gl_FragCoord.xy + v.xy * 91.) - .5) * .02; // hides steps in the smooth sky
         #endif
@@ -71,9 +88,37 @@ export function createEnvironment(ctx) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), skyMat);
   const skyScene = new THREE.Scene();
   skyScene.add(sky);
-  const cube = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const newCube = (size = 1024, more) => new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false, ...more }), cube = newCube();
   const eye = new THREE.CubeCamera(0.1, 50, cube);
   scene.background = cube.texture;
+
+  // For a night that ends, the sky of the night and that of the day are drawn once when the battle starts. While it gets light
+  // the two are only blended, and so are their reflections, because drawing the clouds again would make the game stutter.
+  let pair = null;
+  const mix = { value: 0 }, blend = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { a: { value: null }, b: { value: null }, k: mix, level: { value: 0 } },
+    vertexShader: skyMat.vertexShader, fragmentShader: 'varying vec3 d; uniform samplerCube a, b; uniform float k, level; void main() { gl_FragColor = vec4(mix(textureLod(a, d, level).rgb, textureLod(b, d, level).rgb, k), 1.); }',
+  }), blendScene = new THREE.Scene().add(new THREE.Mesh(sky.geometry, blend));
+  function drawSky(target) { eye.renderTarget = target; eye.update(renderer, skyScene); }
+  function mirror(target) { pmrem ||= new THREE.PMREMGenerator(renderer); return pmrem.fromCubemap(target.texture); }
+  function dropPair() { if (pair) for (const t of Object.values(pair)) t.dispose(); pair = null; }
+  function drawPair({ day, night }) {
+    dropPair(); pair = {}; const small = newCube(512); // enough for reflections, and saves memory
+    for (const [name, look, k] of [['day', day, 0], ['night', night, 1]]) { dress(look, k); drawSky(pair[name] = newCube()); drawSky(small); pair[`${name}Light`] = mirror(small); }
+    small.dispose();
+    const { width, texture } = pair.dayLight; // the blended one is laid out like three's own: one level for each roughness
+    pair.light = newCube(width, { minFilter: texture.minFilter, colorSpace: texture.colorSpace, depthBuffer: false });
+    pair.light.texture.mipmaps = texture.mipmaps.map((m) => ({ ...m })); pair.light.texture.isPMREMTexture = true;
+  }
+  function blendPart(day, night, to, level, size) {
+    blend.uniforms.a.value = day.texture; blend.uniforms.b.value = night.texture; blend.uniforms.level.value = level;
+    to.viewport.set(0, 0, size, size); eye.renderTarget = to; eye.activeMipmapLevel = level; eye.update(renderer, blendScene); eye.activeMipmapLevel = 0; to.viewport.set(0, 0, to.width, to.width);
+  }
+  function blendPair(k) {
+    mix.value = k; blendPart(pair.day, pair.night, cube, 0, cube.width);
+    pair.light.texture.mipmaps.forEach((m, level) => blendPart(pair.dayLight, pair.nightLight, pair.light, level, m.width));
+  }
+  function dress(look, k) { haze.set(look.haze); tint.setRGB(...look.tint); smoke.value = look.smoke; skyMat.uniforms.columns.value = look.columns; skyMat.uniforms.night.value = k; }
   scene.environmentIntensity = 1;
   scene.fog = new THREE.FogExp2(0, 0);
 
@@ -86,37 +131,66 @@ export function createEnvironment(ctx) {
 
   // Shadow map axes, used to move it in whole texels so edges do not shimmer.
   const right = new THREE.Vector3(), up = new THREE.Vector3();
-  let mood = null, reflections = null;
+  let mood = null, reflections = null, pmrem = null;
+  const base = new THREE.Vector3(), c1 = new THREE.Color(), c2 = new THREE.Color(), shine = new THREE.Color(), bounce = new THREE.Color();
 
-  const api = { rays: 1 }, life = ctx.gfx?.life();
+  const api = { rays: 1, night: 0, eye: EYE }, life = ctx.gfx?.life();
 
-  // Draws the sky again and sets every light. Does nothing when the light is already right.
+  // Sets the light of a battle. Does nothing when it is already right.
   function setMood(own) {
     if (mood && mood.own === own) return;
-    mood = { ...MORNING, ...own, own };
-    sunDir.fromArray(mood.sun).normalize();
-    haze.set(mood.haze); tint.setRGB(...mood.tint); smoke.value = mood.smoke;
-    skyMat.uniforms.columns.value = mood.columns;
-    if (ctx.gfx) {
-      skyMat.uniforms.photo.value = ctx.gfx.sky(mood.photo);
-      ctx.gfx.setAir(mood, sunDir);
-      life.set(mood, sunDir);
-      expose();
-      api.rays = mood.rays;
+    const day = { ...MORNING, eye: EYE, ...own };
+    mood = { ...day, own, day, night: own?.night ? { ...day, ...NIGHT, fog: day.fog * 1.15, ...own.night } : null };
+    api.mood = mood; base.fromArray(mood.sun).normalize(); sunDir.copy(base);
+    skyMat.uniforms.photo.value = ctx.gfx ? ctx.gfx.sky(mood.photo) : null;
+    turn(mood.night ? 1 : 0, true);
+    if (ctx.gfx) { ctx.gfx.setAir(mood, base); life.set(mood, base); }
+  }
+  // 1 is night, 0 is day, for battles with `night` in their mood. Changes only when there is enough to see.
+  let drawn = -1;
+  function turn(k, now) {
+    if (!mood.night) k = 0;
+    if (!now && Math.abs(k - drawn) < 0.04 && (k > 0 && k < 1 || k === drawn)) return;
+    drawn = k;
+    k = 1 - (1 - k) ** 3; // daylight is so much stronger than the night that it has to come in slowly
+    const { day, night } = mood;
+    if (night) for (const key of ['haze', 'sunColor', 'sky', 'ground']) mood[key] = c1.set(day[key]).lerp(c2.set(night[key]), k).getHex();
+    if (night) for (const key of ['fog', 'sunLight', 'skyLight', 'reflect', 'smoke', 'columns', 'glow', 'cloudShadow', 'rays', 'exposure']) mood[key] = day[key] + (night[key] - day[key]) * k;
+    if (night) mood.eye = day.eye.map((v, i) => v + (night.eye[i] - v) * k);
+    if (now || !night) {
+      const live = sunDir.clone(); sunDir.copy(base); // a burning flare may have turned it
+      reflections?.dispose(); reflections = null;
+      if (night) drawPair(mood); else { dropPair(); dress(mood, 0); drawSky(cube); reflections = mirror(cube); }
+      sunDir.copy(live);
     }
-    right.set(0, 1, 0).cross(sunDir).normalize();
-    up.crossVectors(sunDir, right).normalize();
-    eye.update(renderer, skyScene);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    reflections?.dispose();
-    reflections = pmrem.fromCubemap(cube.texture);
-    pmrem.dispose();
-    scene.environment = reflections.texture;
+    if (pair) blendPair(k);
+    scene.environment = (pair ? pair.light : reflections).texture;
     scene.environmentIntensity = mood.reflect * (ctx.gfx ? 1 : 0.65);
     scene.fog.color.set(mood.haze); scene.fog.density = mood.fog;
-    hemi.color.set(mood.sky); hemi.groundColor.set(mood.ground); hemi.intensity = mood.skyLight * (ctx.gfx ? 1 : 0.73);
-    sun.color.set(mood.sunColor); sun.intensity = mood.sunLight;
+    hemi.color.set(mood.sky); hemi.groundColor.set(mood.ground);
+    api.rays = mood.rays; api.eye = mood.eye; api.night = k;
+    expose();
+    if (ctx.gfx) ctx.gfx.tintLight(ctx.map, ...shades(), 0.32 + 0.5 * k); // rooms keep more light at night, or nobody finds the door
+    if (ctx.gfx && !now) ctx.gfx.setAir(mood, base);
+    relight(); backdrop();
   }
+  // Hills painted on the horizon take no light, so they fade with the haze they were painted for.
+  function backdrop() {
+    c1.set(mood.haze); c2.set(mood.day.haze); const r = c1.r / c2.r, g = c1.g / c2.g, b = c1.b / c2.b;
+    ctx.map?.root?.traverse((o) => { const m = o.material; if (!m?.isMeshBasicMaterial || m.transparent || !m.vertexColors) return; m.userData.day ||= m.color.clone(); m.color.copy(m.userData.day); m.color.r *= r; m.color.g *= g; m.color.b *= b; });
+  }
+  // Light thrown back by sunlit ground, and the sunlight itself.
+  function shades() { shine.set(mood.sunColor).multiplyScalar(mood.sunLight); bounce.copy(shine).multiply(c1.setRGB(0.341, 0.3025, 0.231)); return [bounce, shine]; }
+  // A flare burns instead of the moon: { position, colour, power }, or null. Its light and its shadows use the one sun light.
+  let flare = null;
+  function setFlare(f) { if (!f && !flare) return; flare = f; relight(); }
+  function relight() {
+    const lift = flare ? flare.power / 60 : 0;
+    if (flare) { sun.color.set(flare.colour); sun.intensity = flare.power; } else { sun.color.set(mood.sunColor); sun.intensity = mood.sunLight; sunDir.copy(base); }
+    hemi.intensity = (mood.skyLight + lift) * (ctx.gfx ? 1 : 0.73);
+    aim();
+  }
+  function aim() { right.set(0, 1, 0).cross(sunDir).normalize(); up.crossVectors(sunDir, right).normalize(); }
   setMood();
   const focus = new THREE.Vector3();
   let q = QUALITY.high;
@@ -174,7 +248,7 @@ export function createEnvironment(ctx) {
     ctx.gfx?.airTime(clock += dt);
     life?.update(dt);
     if (ctx.gfx && ctx.map?.root && (lit?.map !== ctx.map || lit.mood !== mood)) { // a new map or a new sun
-      lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, sunDir, new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight * 0.55).multiply(new THREE.Color(0.62, 0.55, 0.42)), new THREE.Color(mood.sunColor).multiplyScalar(mood.sunLight)));
+      lit = { map: ctx.map, mood }; guardLight(() => ctx.gfx.lightFor(ctx.map, base.clone(), ...shades()));
     }
     if (ctx.gfx) guardLight(() => ctx.gfx.lightStep(dt, stepped));
     const cam = ctx.camera;
@@ -183,11 +257,12 @@ export function createEnvironment(ctx) {
     if (focus.lengthSq() > 1e-6) focus.normalize();
     focus.multiplyScalar(q.range * 0.5).add(cam.position);
     focus.y = 0;
+    if (flare) { sunDir.copy(flare.position).sub(focus).normalize(); aim(); }
     const texel = (q.range * 2) / q.shadow;
     const a = focus.dot(right), b = focus.dot(up);
     focus.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sunDir, 130);
   }
-  return Object.assign(api, { update, watch, setMood, sun, sunDir });
+  return Object.assign(api, { update, watch, setMood, turn, setFlare, sun, sunDir });
 }

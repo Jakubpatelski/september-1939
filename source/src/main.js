@@ -12,6 +12,7 @@ const PARTS = {
   fx: () => import('./fx/index.js'),
   models: () => import('./models/index.js'),
   map: () => import('./map/index.js'),
+  weather: () => import('./weather/index.js'),
   weapons: () => import('./weapons/index.js'),
   ai: () => import('./ai/index.js'),
   civilians: () => import('./civilians/index.js'),
@@ -20,7 +21,7 @@ const PARTS = {
   endings: () => import('./endings/index.js'),
   intro: () => import('./intro/index.js'),
 };
-const UPDATE_ORDER = ['map', 'weapons', 'ai', 'civilians', 'missions', 'endings', 'models', 'fx'];
+const UPDATE_ORDER = ['map', 'weather', 'weapons', 'ai', 'civilians', 'missions', 'endings', 'models', 'fx'];
 
 const query = new URLSearchParams(location.search);
 const bootText = document.getElementById('boot-text');

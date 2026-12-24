@@ -48,7 +48,7 @@ export function createShouts(ctx, audio) {
   // who: a soldier, or a side, meaning whoever of that side is closest to the player when it is time to speak.
   function ask(id, who, { rank = CHATTER, chance = 1, delay = 0, patience = rank === NEWS ? 5 : 0.7 } = {}) {
     const side = who?.side || who;
-    if (!who || ctx.state !== 'playing' || !(LINES[id] || CURSES[id]) || !LANG[side] || Math.random() > chance) return;
+    if (!who || ctx.state !== 'playing' || !(LINES[id] || CURSES[id]) || !LANG[side] || (side === 'germany' && ctx.missions?.foe?.silent) || Math.random() > chance) return;
     if (now < (last.get(id + side) ?? -99) + (AGAIN[id] ?? 4) || queue.some((q) => q.id === id && q.side === side)) return;
     queue.push({ id, side, man: who.side ? who : null, rank, from: now + delay, until: now + delay + patience });
   }
@@ -71,7 +71,7 @@ export function createShouts(ctx, audio) {
     const { voice, rate } = men.get(man), take = takeOf(said.line, [0, 1, 2], voice);
     const [original, english] = said.words, seconds = (VOICES.takes[take]?.[1] ?? 1.4) / rate;
     if (current && now < current.until) current.sound?.stop(0.06);
-    const position = man.position.clone().setY(man.position.y + (man.crouching ? 1.1 : 1.65));
+    const position = man.position.clone().setY(man.position.y + (man.prone ? 0.4 : man.crouching ? 1.1 : 1.65));
     const buffer = takes?.get(take);
     current = { man, rank: q.rank, until: now + seconds, sound: buffer ? audio.shout(buffer, position, { rate }) : null };
     freeAt = now + seconds + GAP;

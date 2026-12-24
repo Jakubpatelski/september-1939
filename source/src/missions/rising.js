@@ -12,7 +12,7 @@ export const RISING = {
   // What people had hidden for five years, and what they took from the Germans
   rifles: { poland: [['wz29', 0.5], ['kar98k', 0.22], ['mp38', 0.18], ['wz28', 0.1]] },
   // Numbers are explained in config.js.
-  invade: { tickets: 58, relief: 13, garrison: 8, enemies: 9, reserve: 28, counter: 8, time: 260, hold: 80, counters: [0, 1, -1] },
+  invade: { tickets: 60, relief: 13, garrison: 8, enemies: 9, reserve: 28, counter: 8, time: 260, hold: 80, counters: [0, 1, -1] },
 
   briefings: {
     poland: {

@@ -5,8 +5,9 @@ import pictures from './pictures.js';
 // The tall smoke column of a fire has a sheet of its own (10 x 5), as it plays in a loop: COLUMN frames, one after the other.
 const COLUMN = 50;
 // First cell and number of frames on the 12 x 12 sheet.
-export const REEL = { blast: [0, 36], heat: [36, 20], dirt: [56, 36], fire: [92, 28], puff: [120, 8] };
-const PACE = { blast: 0.62, dirt: 0.67, fire: 1, puff: 0.83 }; // the simulation took more pictures early on, when things move fast
+export const REEL = { dirt: [0, 36], fire: [36, 28], puff: [64, 16], burst: [200, 36] }; // puff: five kinds, one after the other. burst: a whole shell burst, from 200 on a sheet of its own (6 x 6)
+const PUFFS = 5;
+const PACE = { burst: 0.571, dirt: 0.67, fire: 1, puff: 0.83 }; // the simulation took more pictures early on, when things move fast
 const MAX = 320, FLOATS = 16;
 const FILL = { high: 9, medium: 6, low: 3.5 }; // how many whole screens of smoke may be drawn at once
 
@@ -27,7 +28,7 @@ void main() {
     float c = cos(aFrame.x), s = sin(aFrame.x); right = (r * c + u * s) * (aLook.w < -.5 ? -1. : 1.); up = u * c - r * s;
   }
   if (aLook.w > 0. && aFrame.x < 0.) right *= -1.; // mirrored
-  vWorld = aAt.xyz + (right * position.x + up * position.y) * aAt.w; vColumn = abs(aLook.w - .5) < .1 ? 1. : 0.; vWorld += uLean * vColumn * (position.y + .5) * aAt.w; vec4 mvPosition = viewMatrix * vec4(vWorld, 1.);
+  vWorld = aAt.xyz + (right * position.x + up * position.y) * aAt.w; vColumn = aFrame.y > 199. ? 2. : abs(aLook.w - .5) < .1 ? 1. : 0.; vWorld += uLean * (vColumn == 1. ? 1. : 0.) * (position.y + .5) * aAt.w; vec4 mvPosition = viewMatrix * vec4(vWorld, 1.);
   gl_Position = projectionMatrix * mvPosition;
   vUv = vec2(position.x + .5, .5 - position.y); vFrame = aFrame; vColor = aColor; vHeat = aLook.xyz; vDepth = -mvPosition.z; vSize = aAt.w;
   vLit = vec3(dot(uSun, right), dot(uSun, up), dot(uSun, toEye));
@@ -36,13 +37,14 @@ void main() {
 const FRAG = /* glsl */`
 #include <common>
 #include <fog_pars_fragment>
-uniform sampler2D uLight, uCover, uColumn, uColumnCover, tDepth; uniform vec2 uNearFar, uTexel; uniform vec3 uSunColor, uSky, uGround; uniform vec4 uFlash; uniform float uTime;
+uniform sampler2D uLight, uCover, uColumn, uColumnCover, uBurst, uBurstCover, tDepth; uniform vec2 uNearFar, uTexel; uniform vec3 uSunColor, uSky, uGround; uniform vec4 uFlash; uniform float uTime;
 varying vec2 vUv; varying vec4 vFrame, vColor; varying vec3 vHeat, vLit; varying float vDepth, vSize, vColumn; varying vec3 vWorld;
 vec2 tall(float i) { i = floor(i + .5); return (vec2(mod(i, 10.), floor(i / 10.)) + clamp(vUv, .008, .992)) * vec2(.09375, .1875); }
+vec2 wide(float i, float size) { i = floor(i - 199.5); return (vec2(mod(i, 6.), floor(i / 6.)) + clamp(vec2(.5, .95) + (vUv - vec2(.5, .95)) * size, .006, .994)) * .1640625; }
 vec2 cell(float i) { i = floor(i + .5); return (vec2(mod(i, 12.), floor(i / 12.)) + clamp(vUv, .012, .988)) * (170. / 2048.); }
 float cover(float i) { return max(texture2D(uCover, cell(i)).r - .03, 0.) * 1.031; } // packing leaves faint noise in the empty parts
 void main() {
-  float a = 0.; vec3 col = vec3(0.);
+  float a = 0., hot = 0.; vec3 col = vec3(0.);
   float soft = 1.;
   #ifdef SOFT
     float z = uNearFar.x * uNearFar.y / (uNearFar.y - (uNearFar.y - uNearFar.x) * texture2D(tDepth, gl_FragCoord.xy * uTexel).x);
@@ -51,19 +53,21 @@ void main() {
   #endif
   soft *= smoothstep(.25, 1. + min(vSize, 3.) * .5, vDepth); // clears in front of the eye
   if (vColor.a > 0.) {
-    vec3 l; bool column = vColumn > .5;
-    if (column) a = mix(texture2D(uColumnCover, tall(vFrame.y)).r, texture2D(uColumnCover, tall(vFrame.z)).r, vFrame.w); else a = mix(cover(vFrame.y), cover(vFrame.z), vFrame.w);
+    vec3 l, tone = vColor.rgb; bool burst = vColumn > 1.5, column = vColumn > .5 && !burst;
+    if (burst) { // cover, share of dark soot in the dust, heat
+      vec3 b = mix(texture2D(uBurstCover, wide(vFrame.y, vHeat.y)).rgb, texture2D(uBurstCover, wide(vFrame.z, vHeat.z)).rgb, vFrame.w); a = max(b.r - .02, 0.) * 1.02; hot = max(b.b - .04, 0.) * 1.04; tone = mix(tone, vec3(.05, .046, .042), smoothstep(.12, .8, b.g));
+    } else if (column) a = mix(texture2D(uColumnCover, tall(vFrame.y)).r, texture2D(uColumnCover, tall(vFrame.z)).r, vFrame.w); else a = mix(cover(vFrame.y), cover(vFrame.z), vFrame.w);
     a *= vColor.a * soft;
     if (a > .002) {
-      if (column) l = mix(texture2D(uColumn, tall(vFrame.y)).rgb, texture2D(uColumn, tall(vFrame.z)).rgb, vFrame.w); else l = mix(texture2D(uLight, cell(vFrame.y)).rgb, texture2D(uLight, cell(vFrame.z)).rgb, vFrame.w); l = l * l * (1.9 - .9 * l) + .08; // deeper folds
+      if (burst) l = mix(texture2D(uBurst, wide(vFrame.y, vHeat.y)).rgb, texture2D(uBurst, wide(vFrame.z, vHeat.z)).rgb, vFrame.w); else if (column) l = mix(texture2D(uColumn, tall(vFrame.y)).rgb, texture2D(uColumn, tall(vFrame.z)).rgb, vFrame.w); else l = mix(texture2D(uLight, cell(vFrame.y)).rgb, texture2D(uLight, cell(vFrame.z)).rgb, vFrame.w); l = l * l * (1.9 - .9 * l) + .08; // deeper folds
+      if (burst) l = l * l * (1.5 - .35 * l) + .02;
       float front = .3 + .7 * (l.r + l.g) * .5, thin = 1. - a;
       float sun = l.r * max(vLit.x, 0.) + l.g * max(-vLit.x, 0.) + l.b * max(vLit.y, 0.) + (1. - l.b) * .5 * max(-vLit.y, 0.) + front * max(vLit.z, 0.) + thin * thin * .9 * max(-vLit.z, 0.);
-      col = vColor.rgb * (uSunColor * sun * 1.15 + mix(uGround, uSky, .25 + .75 * l.b) * (.45 + .55 * l.b));
-      vec3 near = uFlash.xyz - vWorld; col += vColor.rgb * vec3(1., .5, .2) * uFlash.w / (2. + dot(near, near));
+      col = tone * (uSunColor * sun * 1.15 + mix(uGround, uSky, .25 + .75 * l.b) * (.45 + .55 * l.b));
+      vec3 near = uFlash.xyz - vWorld; col += tone * vec3(1., .5, .2) * uFlash.w / (2. + dot(near, near));
       if (column) col += vColor.rgb * vec3(1., .36, .09) * vHeat.x * exp(-(1. - vUv.y) * 6.5) * (.35 + .9 * (1. - l.b)); // the flames light it from below
     }
   }
-  float hot = 0.;
   if (vHeat.x > 0. && vColumn < .5) hot = mix(cover(vHeat.y), cover(vHeat.z), vFrame.w);
   if (a < .003 && hot < .004) discard;
   gl_FragColor = vec4(col, 1.);
@@ -86,14 +90,14 @@ function pale(c, k) { const g = c.r * 0.3 + c.g * 0.6 + c.b * 0.1; c.r += (g - c
 export async function createSprites(ctx) {
   const { THREE } = ctx, own = !!ctx.gfx; // without the realistic graphics there is no extra pass: draw straight into the scene
   const load = async (url) => { const image = new Image(); image.src = url; await image.decode(); const t = new THREE.Texture(image); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t; };
-  const [light, cover, column, columnCover] = await Promise.all([pictures.light, pictures.cover, pictures.column, pictures.columnCover].map(load)); columnCover.format = THREE.RedFormat;
+  const [light, cover, column, columnCover, burst, burstCover] = await Promise.all(['light', 'cover', 'column', 'columnCover', 'burst', 'burstCover'].map((k) => load(pictures[k]))); columnCover.format = THREE.RedFormat;
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * FLOATS), FLOATS, 1); buf.setUsage(THREE.DynamicDrawUsage);
   ['aAt', 'aFrame', 'aColor', 'aLook'].forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); geo.instanceCount = 0;
   const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uLean: { value: new THREE.Vector3(...LEAN) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFlash: { value: new THREE.Vector4() }, uNearFar: { value: new THREE.Vector2() }, uTexel: { value: new THREE.Vector2() } }]);
   if (own) for (const k of ['airMist', 'airGlow', 'airWarm']) u[k] = THREE.UniformsLib.fog[k];
-  Object.assign(u, { uLight: { value: light }, uCover: { value: cover }, uColumn: { value: column }, uColumnCover: { value: columnCover }, tDepth: { value: null } });
+  Object.assign(u, { uLight: { value: light }, uCover: { value: cover }, uColumn: { value: column }, uColumnCover: { value: columnCover }, uBurst: { value: burst }, uBurstCover: { value: burstCover }, tDepth: { value: null } });
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, uniforms: u, defines: own ? { SOFT: 1, AIR: 1 } : {}, fog: true, transparent: true, depthWrite: false, depthTest: !own, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
@@ -121,9 +125,9 @@ export async function createSprites(ctx) {
   return {
     lit, live, steady,
     /** reel: name in REEL. heat: brightness of the glow. upright: stands on the ground, never turned. speed: how much of the reel is played in one life. */
-    spawn(reel, x, y, z, { vx = 0, vy = 0, vz = 0, life, size0, size1, color = [0, 0, 0], alpha = 1, heat = 0, drag = 0, rise = 0, upright = false, spin = 0, delay = 0, from = 0, to = 1, light: l = null, fadeIn = 0.04, hold = 0.35, grow = 3, back = 0, wind = 1 }) {
+    spawn(reel, x, y, z, { vx = 0, vy = 0, vz = 0, life, size0, size1, color = [0, 0, 0], alpha = 1, heat = 0, drag = 0, rise = 0, upright = false, spin = 0, delay = 0, from = 0, to = 1, light: l = null, fadeIn = 0.04, hold = 0.35, grow = 3, back = 0, wind = 1, wide = 1 }) {
       if (live.length >= MAX) live.shift();
-      live.push({ reel, x, y, z, vx, vy, vz, life, size0, size1, color, alpha, heat, drag, rise, upright, spin, born: time + delay, from, to, fadeIn, hold, grow, back, wind, sun: l?.sun ?? 1, sky: l?.sky ?? 1, turn: upright ? (Math.random() < 0.5 ? -1 : 1) : Math.random() * 6.283, flip: Math.random() < 0.5 ? -1 : 0, kind: reel === 'puff' ? (Math.random() * 3) | 0 : 0 });
+      live.push({ reel, x, y, z, vx, vy, vz, life, size0, size1, color, alpha, heat, drag, rise, upright, spin, born: time + delay, from, to, fadeIn, hold, grow, back, wind, wide, sun: l?.sun ?? 1, sky: l?.sky ?? 1, turn: upright ? (Math.random() < 0.5 ? -1 : 1) : Math.random() * 6.283, flip: Math.random() < 0.5 ? -1 : 0, kind: reel === 'puff' ? (Math.random() * PUFFS) | 0 : 0 });
     },
     /** Flames ('fire') or a smoke column ('column') that burn on in a loop until stop(). Move them by changing x, y, z. rate: pictures a second. */
     burn(reel, { x, y, z, size, color = [0, 0, 0], alpha = 1, heat = 0, rate = 20, back = 0, light: l = null }) {
@@ -162,13 +166,15 @@ export async function createSprites(ctx) {
       }
       let o = 0;
       for (let i = order.length - 1; i >= 0; i--) {
-        const s = order[i]; if (!s.show) continue; if (s.steady) { o = writeSteady(s, o); continue; } const [first, frames] = REEL[s.reel], t = s.t, at = Math.min(frames - 1.001, (s.from + (s.to - s.from) * t ** PACE[s.reel]) * (frames - 1)), k = Math.floor(at), base = first + s.kind * 8 + k;
+        const s = order[i]; if (!s.show) continue; if (s.steady) { o = writeSteady(s, o); continue; } const [first, frames] = REEL[s.reel], t = s.t, at = Math.min(frames - 1.001, (s.from + (s.to - s.from) * t ** PACE[s.reel]) * (frames - 1)), k = Math.floor(at), base = first + s.kind * 16 + k;
         const a = s.show * Math.min(1, t / s.fadeIn) * (t < s.hold ? 1 : 1 - ((t - s.hold) / (1 - s.hold)) ** 1.5), flame = s.reel === 'fire';
         data[o] = s.px; data[o + 1] = s.py; data[o + 2] = s.pz; data[o + 3] = s.size;
         data[o + 4] = s.turn + (s.upright ? 0 : s.spin * (time - s.born)); data[o + 5] = base; data[o + 6] = base + 1; data[o + 7] = at - k;
         const shade = shadeOf(s); data[o + 8] = s.color[0] * shade; data[o + 9] = s.color[1] * shade; data[o + 10] = s.color[2] * shade; data[o + 11] = flame ? 0 : s.alpha * a;
-        const glow = flame ? s.heat * a : s.heat && at < 18.5 ? s.heat * (at > 15 ? (18.5 - at) / 3.5 : 1) : 0, hot = flame ? base : REEL.heat[0] + Math.min(18, k);
-        data[o + 12] = glow; data[o + 13] = hot; data[o + 14] = hot + 1; data[o + 15] = s.upright ? 1 : s.flip;
+        const glow = flame ? s.heat * a : s.heat * s.show, hot = base;
+        data[o + 12] = glow; data[o + 13] = hot; data[o + 14] = hot + 1;
+        if (s.reel === 'burst') { const g = pictures.burstGrowth[k]; data[o + 13] = g ** (k - at); data[o + 14] = g ** (1 - at + k); } // both pictures at the size between them, or the fast growth shows double edges
+        data[o + 15] = s.upright ? s.wide : s.flip;
         o += FLOATS;
       }
       geo.instanceCount = count; buf.clearUpdateRanges(); buf.addUpdateRange(0, o); buf.needsUpdate = true;

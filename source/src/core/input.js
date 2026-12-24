@@ -2,7 +2,7 @@
 const KEYS = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back',
   KeyA: 'left', KeyD: 'right', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch',
+  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch', KeyX: 'prone',
   KeyR: 'reload', Digit1: 'slot1', Digit2: 'slot2', KeyG: 'grenade',
   KeyE: 'use', KeyV: 'melee', KeyT: 'squad', KeyF: 'fire', KeyQ: 'aimToggle', KeyP: 'pause', Escape: 'pause',
 };

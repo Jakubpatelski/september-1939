@@ -1,5 +1,6 @@
 // Scenery that only Monte Cassino has: white rock, shattered olive trees, poppies, the ruined fort, the shell of the abbey, and the mountains around.
 import { fbm, noise, smooth, segDist } from '../util.js';
+import { rocks, mountains } from './stone.js';
 
 const LIME = [0xf3e6cc, 0xe4d6bb, 0xfff3dc, 0xd4c5a8], WALL = 0xd9cfba, INNER = 0xc4b8a1, TRIM = 0xe6dfcf, CHAR = 0x3d342c, DEAD = [0xd8cdbd, 0xb8ab9a, 0x8f8272];
 
@@ -15,15 +16,7 @@ export function dress(B, ground, { rng: R, bare, abbey, fort, mounds, terraces, 
     && !walls.some((w) => segDist(x, z, w[1], w[2], w[3], w[4]) < r + 1.2) && !props.some((p) => Math.hypot(p[1] - x, p[2] - z) < r + 2) && !trees.some((t) => Math.hypot(t[1] - x, t[2] - z) < r + 1) && !people.some((p) => Math.hypot(p[0] - x, p[1] - z) < r + 1.3);
 
   // ---- rock ----
-  // A block of limestone: a ball pushed out of shape, flat on top, with its foot in the ground.
-  function rock(x, z, r, h, solid = true) {
-    const y = ground(x, z) - 0.3, seed = R() * 90, turn = R() * 6.28, long = 0.7 + R() * 0.6, n = r > 1 ? 12 : 7, m = r > 1 ? 7 : 3, rows = [];
-    for (let i = 0; i <= m; i++) { const t = i / m, ring = []; for (let k = 0; k <= n; k++) { const a = (k % n) / n * 6.2832, c = Math.cos(a), s = Math.sin(a), q = 0.62 + 0.5 * noise(c * 1.7 + seed, s * 1.7 + t * 2.1) + (r > 1 ? 0.34 * (noise(c * 4.4 + seed, s * 4.4 + t * 6) - 0.4) : 0) + (r > 1 && i % 2 ? 0.07 : 0), w = Math.sqrt(Math.max(0, 1 - t ** 3.2)); ring.push([c * r * w * q * long, (h + 0.3) * Math.min(1, t * 1.12) * (0.84 + 0.26 * noise(c * 1.4 + seed, s * 1.4 + 9)), s * r * w * q]); } rows.push(ring); }
-    const hex = pick(LIME); B.at(x, y, z, turn);
-    for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) { const q = [rows[i][k + 1], rows[i][k], rows[i + 1][k], rows[i + 1][k + 1]], u = (p, j) => [(k + j) / n * r * 5, (Math.hypot(p[0], p[2]) * -0.6 + p[1]) / 1.1]; B.quad('rock', q, [u(q[0], 1), u(q[1], 0), u(q[2], 0), u(q[3], 1)], hex, i ? 1 : 0.6); }
-    B.home();
-    if (solid) { const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn)), a = r * 0.8 * long, b = r * 0.8, hx = a * c + b * s, hz = a * s + b * c; B.solid(x - hx, y - 0.3, z - hz, x + hx, y + 0.3 + h * 0.9, z + hz, 'stone', h < 1.6); }
-  }
+  const rock = rocks(B, ground, R, LIME, 0.6);
   let made = 0; const taken = [];
   for (let i = 0; i < 2600 && made < 260; i++) {
     const x = -146 + R() * 292, z = -146 + R() * 292, big = R(), r = big < 0.55 ? 0.8 + R() * 0.6 : big < 0.9 ? 1.4 + R() * 0.9 : 2.4 + R() * 1.4;
@@ -117,13 +110,5 @@ export function dress(B, ground, { rng: R, bare, abbey, fort, mounds, terraces, 
   }
 
   // ---- the Apennines, blue with distance ----
-  // Ridges behind ridges, paler the further away and paler towards the foot, where the haze lies. Lit from the side of the sun. Each ring closes on itself.
-  const ridge = (t, k) => { let s = 0; for (let o = 0, f = 3.1, w = 0.5; o < 6; o++, f *= 2.05, w *= 0.52) s += w * (1 - Math.abs(noise(t * f + 20 + k * 37, o * 9 + k) * 2 - 1)); return s; }, near = (t) => ((t % 6.2832) + 6.2832) % 6.2832;
-  const crest = (a, k) => { const t = near(a), w = smooth(5.3, 6.2832, t); return 6 + [24, 50, 88][k] * (ridge(t, k) * (1 - w) + ridge(t - 6.2832, k) * w) ** 1.7; }, N = 420, HAZE = [0.57, 0.62, 0.65];
-  for (const [k, rad, head] of [[2, 540, [0.33, 0.42, 0.54]], [1, 470, [0.25, 0.33, 0.40]], [0, 400, [0.19, 0.25, 0.24]]]) {
-    const at = (i, t) => { const a = (i / N) * 6.2832, h = crest(a, k), slope = (crest(a + 0.02, k) - crest(a - 0.02, k)) / 8, spur = noise(a * 60 + t * 3, k * 7 + t * 2) - 0.5, lit = 1 + Math.max(-0.22, Math.min(0.22, -slope * Math.sin(a - 0.7) * 0.6 + spur * 0.3 * t)), m = smooth(-0.05, 0.75, t); return { p: [Math.cos(a) * rad, t < 0 ? -70 : h * t, Math.sin(a) * rad], c: HAZE.map((v, j) => (v * (1 - m) + head[j] * m) * (1 + (lit - 1) * m)) }; };
-    const rows = [-1, 0.12, 0.4, 0.7, 1]; for (let i = 0; i < N; i++) for (let r = 0; r < 4; r++) {
-      const q = [at(i + 1, rows[r]), at(i, rows[r]), at(i, rows[r + 1]), at(i + 1, rows[r + 1])]; B.quad('far', q.map((v) => v.p), [[0, 0], [1, 0], [1, 1], [0, 1]]); const col = B.batch('far', 0, 0).col; q.forEach((v, j) => { for (let n = 0; n < 3; n++) col[col.length - 12 + j * 3 + n] = v.c[n]; });
-    }
-  }
+  mountains(B, { rings: [[2, 540, [0.33, 0.42, 0.54]], [1, 470, [0.25, 0.33, 0.40]], [0, 400, [0.19, 0.25, 0.24]]] });
 }

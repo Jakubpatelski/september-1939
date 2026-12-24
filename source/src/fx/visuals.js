@@ -111,7 +111,7 @@ export async function createVisuals(ctx) {
       }
       if (eye.distanceTo(p) > 70) return;
       cone(dir, 0.18, rand(2, 5) * Math.sqrt(size));
-      soft.spawn('puff', p.x + dir.x * 0.15, p.y + dir.y * 0.15, p.z + dir.z * 0.15, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.7, 1.3) * Math.sqrt(size), from: 0.25, size0: 0.25 * size, size1: rand(1, 1.7) * size, color: [0.42, 0.41, 0.4], alpha: sprite ? 0.42 : 0.16, drag: 4.5, rise: 0.2, spin: rand(-0.5, 0.5), hold: 0.1 });
+      soft.spawn('puff', p.x + dir.x * 0.15, p.y + dir.y * 0.15, p.z + dir.z * 0.15, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.7, 1.3) * Math.sqrt(size), from: 0.25, size0: 0.25 * size, size1: rand(1, 1.7) * size, color: [0.42, 0.41, 0.4], alpha: sprite ? 0.28 : 0.1, drag: 4.5, rise: 0.2, spin: rand(-0.5, 0.5), hold: 0.1 });
     },
 
     tracer(from, to, { bright = false } = {}) {
@@ -128,7 +128,7 @@ export async function createVisuals(ctx) {
       if (loose) soft.spawn('dirt', x, y - 0.03, z, { life: rand(0.7, 1), size0: 0.5 * f.puff, size1: rand(1.1, 1.8) * f.puff, color: f.dust, alpha: 0.95, upright: true, hold: 0.3, grow: 6, light }); // a spurt of earth
       for (let i = 0; i < (far || loose ? 1 : 2); i++) {
         cone(n, 0.35, rand(1.2, 4.5) * f.puff);
-        soft.spawn('puff', x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.8, 1.8) * (0.6 + f.puff * 0.4), from: 0.25, size0: 0.14, size1: rand(0.9, 1.7) * f.puff, color: dust, light, alpha: name === 'flesh' ? 0.35 : 0.6, drag: 4.5, rise: -0.08, spin: rand(-0.6, 0.6), hold: 0.1 });
+        soft.spawn('puff', x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, { vx: v.x, vy: v.y, vz: v.z, life: rand(0.8, 1.8) * (0.6 + f.puff * 0.4), from: 0.25, size0: 0.12, size1: rand(0.6, 1.25) * f.puff, color: dust, light, alpha: name === 'flesh' ? 0.25 : 0.42, drag: 4.5, rise: -0.08, spin: rand(-0.6, 0.6), hold: 0.1 });
       }
       if (far) return;
       for (let i = 0; i < times(name === 'flesh' ? 4 : 8); i++) {
@@ -153,24 +153,24 @@ export async function createVisuals(ctx) {
         for (let i = 0; i < 6; i++) soft.spawn('fire', x + rand(-1.2, 1.2) * k, y - rand(0.6, 1.4), z + rand(-1.2, 1.2) * k, { vy: rand(0.5, 3), drag: 1, life: rand(0.8, 1.6), size0: rand(2.5, 3.5) * k, size1: rand(5, 7) * k, heat: 2.4, upright: true, fadeIn: 0.06, hold: 0.35, delay: rand(0, 0.25), back: -0.3 });
         for (let i = 0; i < 7; i++) { const c = rand(0.7, 1.4); soft.spawn('puff', x + rand(-1, 1) * k, y + rand(0.5, 2.5) * k, z + rand(-1, 1) * k, { vx: rand(-1.5, 1.5), vy: rand(2, 5), vz: rand(-1.5, 1.5), life: rand(4, 8), size0: 2.5 * k, size1: rand(6, 10) * k, color: [0.045 * c, 0.042 * c, 0.039 * c], alpha: 0.85, drag: 0.8, rise: 0.8, spin: rand(-0.2, 0.2), delay: rand(0.1, 0.6), fadeIn: 0.1, hold: 0.2, light }); }
       }
-      soft.spawn('blast', x, y - 0.5 * k, z, { life: 1.7, size0: 5.4 * k, size1: 6 * k, back: 0.1, color: [0.06, 0.057, 0.053], alpha: 0.95, heat: wet ? 1 : 2.6, rise: 0.25, upright: true, fadeIn: 0.001, hold: 0.45, light });
-      if (ground) for (const [size, shade, back] of [[11.5, 0.5, 0.2], [8, 0.26, -0.3]]) // earth thrown up in fingers
-        soft.spawn('dirt', x + rand(-0.2, 0.2), y - 0.3, z + rand(-0.2, 0.2), { life: rand(2.4, 3.2), size0: size * 0.62 * k, size1: size * k, color: dust.map((c) => c * shade), alpha: 1, upright: true, fadeIn: 0.001, hold: 0.4, grow: 8, back, delay: back < 0 ? 0.07 : 0.02, light });
-      for (let i = 0; i < (near ? times(ground ? 7 : 3) : 3); i++) { // dust rolling out along the ground
-        const a = (i + Math.random()) * 0.9, sp = rand(5, 10) * k;
-        soft.spawn('puff', x, y + 0.5 * k, z, { vx: Math.cos(a) * sp, vy: rand(0.1, 0.8), vz: Math.sin(a) * sp, life: rand(2.5, 5), size0: 1.4 * k, size1: rand(4, 7) * k, from: 0.3, color: dust.map((c) => c * 0.6 + 0.03), alpha: rand(0.4, 0.65), drag: 2.4, spin: rand(-0.2, 0.2), hold: 0.12, light });
+      // The cloud itself is one picture, in which fire, dark soot and pale dust tear into each other. Everything below only breaks up its outline.
+      soft.spawn('burst', x, y, z, { life: rand(4.2, 5.2), size0: rand(11, 13) * k, size1: 13.5 * k, wide: rand(0.8, 1.15), color: ground ? dust : [0.13, 0.12, 0.11], alpha: 1, heat: wet ? 0 : 2.6, rise: 0.12, upright: true, fadeIn: 0.001, hold: 0.32, wind: 1.6, light });
+      if (ground) soft.spawn('dirt', x + rand(-0.2, 0.2), y - 0.3, z + rand(-0.2, 0.2), { life: rand(1.5, 2.1), size0: 7 * k, size1: rand(9, 11) * k, color: dust.map((c) => c * 0.4), alpha: 1, upright: true, wide: rand(0.75, 1), fadeIn: 0.001, hold: 0.3, grow: 8, back: -0.3, light }); // earth thrown up in fingers
+      for (let i = 0; i < (near ? times(ground ? 6 : 3) : 2); i++) { // dust rolling out along the ground
+        const a = i * 1.047 + rand(0, 1.2), sp = rand(3, 11) * k, c = rand(0.5, 0.75);
+        soft.spawn('puff', x, y + 0.4 * k, z, { vx: Math.cos(a) * sp, vy: rand(0.1, 0.8), vz: Math.sin(a) * sp, life: rand(2.2, 5), size0: rand(1, 2.2) * k, size1: rand(3.5, 8.5) * k, from: 0.12, color: dust.map((q) => q * c + 0.02), alpha: rand(0.45, 0.8), drag: 2.4, spin: rand(-0.25, 0.25), hold: 0.12, light });
       }
-      for (let i = 0; i < (near ? times(6) : 3); i++) { // smoke that hangs and drifts off
-        const c = rand(0.8, 1.5), low = i / 6;
-        soft.spawn('puff', x + rand(-1, 1) * k, y + (0.8 + low * 3.2) * k, z + rand(-1, 1) * k, { vx: rand(-1, 1), vy: rand(0.5, 1.6) * k, vz: rand(-1, 1), life: rand(4, 8.5), size0: 2.2 * k, size1: rand(5, 8.5) * k, color: [0.1 * c, 0.092 * c, 0.082 * c], alpha: rand(0.55, 0.8), drag: 1.2, rise: 0.35, spin: rand(-0.12, 0.12), delay: 0.15 + low * 0.2, fadeIn: 0.12, hold: 0.15, light });
+      for (let i = 0; i < (near ? 3 : 1); i++) { // torn rags that drift off when the cloud thins out
+        const c = rand(0.7, 2);
+        soft.spawn('puff', x + rand(-2.5, 2.5) * k, y + rand(2.5, 7) * k, z + rand(-2, 2) * k, { vx: rand(-0.6, 0.6), vy: rand(0.2, 0.8), vz: rand(-0.6, 0.6), life: rand(4, 7), size0: rand(3, 5) * k, size1: rand(6, 9) * k, from: 0.25, color: [0.1 * c, 0.092 * c, 0.082 * c], alpha: rand(0.45, 0.7), drag: 0.8, rise: 0.3, spin: rand(-0.1, 0.1), delay: rand(1, 2.4), fadeIn: 0.25, hold: 0.3, wind: 1.6, light });
       }
       if (!wet) for (let i = 0; i < times(near ? 34 : 10); i++) { // lumps that fly off, fall and stay for a while
         v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar(rand(4, 15) * Math.sqrt(k)); const t = rand(0.05, 0.09) + Math.random() ** 4 * 0.22, c = rand(0.7, 1.4);
-        debris.throw(x, y + 0.2, z, v.x, v.y, v.z, { size: [t * rand(0.8, 1.5), t * rand(0.6, 1), t], color: chip.map((q) => q * c), life: rand(7, 14) });
+        debris.throw(x, y + 0.2, z, v.x, v.y, v.z, { size: [t * rand(0.8, 1.5), t * rand(0.6, 1), t], color: (floor === 'stone' && Math.random() < 0.4 ? BARE.brick : chip).map((q) => q * c), life: rand(7, 14) });
       }
-      for (let i = 0; i < times(near ? 40 : 14); i++) { // grit
-        v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar(rand(6, 19) * Math.sqrt(k));
-        bits.spawn(x, y + 0.2, z, v.x, v.y, v.z, { life: rand(0.7, 1.9), size0: rand(0.04, 0.12), size1: 0.04, color: chip, alpha: 1, drag: 0.35, gravity: 9.8, tile: TILE.clod, spin: rand(-8, 8) });
+      for (let i = 0; i < times(near ? 48 : 16); i++) { // grit; the fastest part leaves as streaks of earth and brick
+        const fast = i % 2, c = rand(0.6, 1.2); v.set(rand(-1, 1), rand(0.7, 2.6), rand(-1, 1)).normalize().multiplyScalar((fast ? rand(16, 34) : rand(6, 17)) * Math.sqrt(k));
+        bits.spawn(x, y + 0.2, z, v.x, v.y, v.z, { life: fast ? rand(0.5, 1.1) : rand(0.8, 1.9), size0: rand(0.05, 0.13), size1: 0.05, color: (floor === 'stone' && i % 3 === 0 ? BARE.brick : chip).map((q) => q * c), alpha: 1, drag: fast ? 1.3 : 0.35, gravity: 9.8, tile: TILE.clod, spin: rand(-8, 8), stretch: fast ? 0.045 : 0 });
       }
       for (let i = 0; i < times(26); i++) {
         v.set(rand(-1, 1), rand(0.1, 1.6), rand(-1, 1)).normalize().multiplyScalar(rand(12, 34));

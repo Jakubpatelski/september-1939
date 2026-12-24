@@ -6,6 +6,8 @@ import { MOKRA } from './mokra.js';
 import { WESTERPLATTE } from './westerplatte.js';
 import { WARSAW } from './warsaw.js';
 import { WIZNA } from './wizna.js';
+import { ANKENES } from './ankenes.js';
+import { TOBRUK } from './tobruk.js';
 import { CASSINO } from './cassino.js';
 import { RISING } from './rising.js';
 import { FINALE } from './finale.js';
@@ -16,10 +18,10 @@ import { createSave } from './save.js';
 import * as C from './config.js';
 
 // In the order they are played: winning one leads to the next.
-const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW, wizna: WIZNA, cassino: CASSINO, rising: RISING };
+const BATTLES = { mokra: MOKRA, westerplatte: WESTERPLATTE, warsaw: WARSAW, wizna: WIZNA, ankenes: ANKENES, tobruk: TOBRUK, cassino: CASSINO, rising: RISING };
 const ORDER = Object.keys(BATTLES);
 const battleOf = (id) => BATTLES[id] || MOKRA;
-const NATION = { poland: 'Polish', germany: 'German' };
+const NATION = { poland: 'Polish', germany: 'German' }; // a battle can say who fights on the German side instead: foe: { nation, soldier, silent }
 const other = (side) => (side === 'poland' ? 'germany' : 'poland');
 const FALLBACK_ZONES = [
   { id: 'outpost', name: 'Forward position', z: 30 },
@@ -34,6 +36,7 @@ const small = (title) => title[0].toLowerCase() + title.slice(1); // names insid
 
 export function create(ctx) {
   let m = null; // state of the running mission
+  const nation = (side) => (side === 'germany' && m.battle.foe?.nation) || NATION[side];
   let mode = 'battle'; // or 'holdout': attacks without end, Polish side only
   let again = null;    // the checkpoint that the next start uses
   const scripted = createEvents(ctx); // shelling, dive bombers, the burning train, tanks
@@ -126,6 +129,7 @@ export function create(ctx) {
     else prelude(battle.advance?.[from.step]);
     if (from) ctx.player?.spawn?.();
     else if (battle.startForward) { const p = ctx.map?.scene?.start?.[side]; ctx.player?.spawn?.(p && onGround(...p)); } // now that the zones exist, this picks a point near the front
+    stepBack();
     m.objectives.forEach(emitObjective);
   }
 
@@ -281,9 +285,15 @@ export function create(ctx) {
     // In a city nobody steps out of thin air in front of the player: use the points behind walls.
     if ((ctx.map?.scene?.city || ctx.map?.scene?.hideSpawns) && ctx.player?.position) { const hidden = choices.filter((p) => !inSight(p)); if (hidden.length) choices = hidden; else choices = [...choices].sort((a, b) => b.distanceTo(ctx.player.position) - a.distanceTo(ctx.player.position)).slice(0, 3); }
     // Prefer a point no living soldier is standing on.
-    const free = choices.filter((p) => !m.units[side].some((a) => a.alive && a.position.distanceTo(p) < 1.5));
+    const free = choices.filter((p) => !m.units[side].some((a) => a.alive && a.position.distanceTo(p) < 1.5) && (side !== m.side || !crowds(p)));
     const pool = free.length ? free : choices;
     return pool[Math.floor(Math.random() * pool.length)].clone();
+  }
+
+  // Nobody starts with a comrade's back in front of the eyes.
+  function crowds(p) { return !!ctx.player?.position && p.distanceTo(ctx.player.position) < 4; }
+  function stepBack() {
+    for (const a of m.units[m.side]) if (a.alive && crowds(a.position)) { const p = spawnPoint(m.side); if (crowds(p)) continue; a.position.copy(p); a.object3D?.position.copy(p); }
   }
 
   // Far enough from the player for an enemy to appear, and out of their sight.
@@ -320,7 +330,7 @@ export function create(ctx) {
 
   function spawnOne(side, position = spawnPoint(side), role = 'line', weaponId = pickWeapon(side)) {
     if (alive(m.att) + alive(m.def) >= C.MAX_SOLDIERS) return null;
-    const actor = ctx.ai?.spawn?.(side, position, { weaponId, difficulty: ctx.difficulty });
+    const actor = ctx.ai?.spawn?.(side, position, { weaponId, difficulty: ctx.difficulty }); if (actor && side === 'germany' && m.battle.foe) actor.name = m.battle.foe.soldier;
     if (!actor) return null;
     m.units[side].push(actor);
     actor.missionRole = role;
@@ -533,7 +543,7 @@ export function create(ctx) {
     m.zones.forEach((z) => { z.progress = 0; });
     phase('retaken', zone);
     if (m.defend) {
-      say(`Retaken: ${zone.name}`, m.retake && m.front > m.floor ? `Keep going. Next: ${m.zones[m.front - 1].name}.` : `The forward line is back in ${NATION[m.def]} hands.`, 'good');
+      say(`Retaken: ${zone.name}`, m.retake && m.front > m.floor ? `Keep going. Next: ${m.zones[m.front - 1].name}.` : `The forward line is back in ${nation(m.def)} hands.`, 'good');
       if (m.retake && m.front <= m.floor) return endWave();
     } else {
       const o = find(`take-${zone.id}`);
@@ -638,7 +648,7 @@ export function create(ctx) {
   function startCounter(zone) {
     const again = zone.countered, time = (m.cfg.hold || C.COUNTER_TIME) * (again ? 0.6 : m.front === m.zones.length ? 0.75 : 1); zone.countered = true; // shorter and weaker when the place had to be taken twice
     m.counter = { zone, time, left: time, toSpawn: Math.min(again ? Math.ceil(m.cfg.counter / 2) : m.cfg.counter, m.reserve), timer: 0 };
-    say(`${NATION[m.def]} counterattack`, m.front === m.zones.length ? `Their last one. Hold ${zone.name}.` : `Hold ${zone.name}. More men have come up.`, 'warning');
+    say(`${nation(m.def)} counterattack`, m.front === m.zones.length ? `Their last one. Hold ${zone.name}.` : `Hold ${zone.name}. More men have come up.`, 'warning');
     phase('counterattack', zone);
   }
 
@@ -756,6 +766,7 @@ export function create(ctx) {
     briefingsFor: (id) => battleOf(id).briefings,
     get briefings() { return battleOf(ctx.battle).briefings; },
     get history() { return battleOf(ctx.battle).history; },
+    get foe() { return battleOf(ctx.battle).foe || null; },
 
     get current() {
       if (!m) return null;

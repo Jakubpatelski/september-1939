@@ -52,7 +52,7 @@ export function createVehicles(ctx, { route, bystanders, arrivals, wrecks, clean
     const s = Math.sin(yaw) * l * 0.4, c = Math.cos(yaw) * l * 0.4, nose = ground(x - s, z - c), tail = ground(x + s, z + c), k = dt ? Math.min(1, dt * 7) : 1, p = model.position;
     p.x = x; p.z = z; p.y += (Math.max((nose + tail) / 2, ground(x, z) - 0.12) - p.y) * k; model.rotation.y = yaw; model.rotation.x += (clamp(Math.atan2(nose - tail, l * 0.8), -0.4, 0.4) - model.rotation.x) * k;
   }
-  const chest = (a) => a.position.y + (a.crouching ? 0.75 : 1.2);
+  const chest = (a) => a.position.y + (a.prone ? 0.25 : a.crouching ? 0.75 : 1.2);
   const clear = (from, a, far) => { up.set(a.position.x, chest(a), a.position.z).sub(from); const d = up.length(); if (d > far || d < 3.5) return false; const hit = ctx.map.raycast(from, up.divideScalar(d), d); return !hit || hit.distance > d - 0.5 - (a.hitBox ? 1.5 : 0); };
 
   // ---------- armoured vehicles ----------

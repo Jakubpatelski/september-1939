@@ -8,6 +8,7 @@ const CELL = 1.25, HIGH = 26, WIDE = 1536, FAR_SHADOW = 4096;
 export const light = {
   airSky: { value: null }, airSkyFrom: { value: new THREE.Vector3() }, airSkySize: { value: new THREE.Vector4(1, 1, 1, 0) },
   airSunMap: { value: null }, airSunAt: { value: new THREE.Matrix4() }, airBounce: { value: new THREE.Color() },
+  airFloor: { value: 0.32 }, // the share of light left in the darkest room
 };
 
 // Open sky outside the measured box.
@@ -17,7 +18,7 @@ const SKY_AT = `
     return mix(vec4(0., 0., 1., 0.), textureLod(airSky, q.xzy, 0.), inside * airSkySize.w);
   }`;
 export const LIGHT_PARS = `
-  uniform mediump sampler3D airSky; uniform vec3 airSkyFrom, airBounce;
+  uniform mediump sampler3D airSky; uniform vec3 airSkyFrom, airBounce; uniform float airFloor;
   #ifdef AIR_CHEAP
   varying vec4 vAirSky;
   #endif
@@ -33,7 +34,7 @@ export const LIGHT_PARS = `
   }`;
 // Beyond the reach of the moving shadow map the still one takes over.
 export const LIGHT_SUN = `
-  if (airSkySize.w > 0.) { vec2 rim = abs(vDirectionalShadowCoord[ i ].xy - .5); float past = smoothstep(.42, .49, max(rim.x, rim.y)) * airSkySize.w;
+  if (airSkySize.w > 0. && airFlare.w <= 0.) { vec2 rim = abs(vDirectionalShadowCoord[ i ].xy - .5); float past = smoothstep(.42, .49, max(rim.x, rim.y)) * airSkySize.w;
     if (past > 0.) directLight.color *= mix(1., airFarShadow(geometryPosition * mat3(viewMatrix) + cameraPosition), past); }`;
 export const LIGHT_SKY = `
   #if defined(USE_FOG) && defined(RE_IndirectDiffuse)
@@ -45,7 +46,7 @@ export const LIGHT_SKY = `
     vec4 sky4 = airSkyAt(geometryPosition * mat3(viewMatrix) + cameraPosition + airN * .65);
     #endif
     float airUp = sky4.z * .5, airOpen = .5 + .5 * airN.y;
-    float airGet = max(sky4.z * .5 + dot(airN, vec3(sky4.x, airUp, sky4.y)), 0.), airLit = mix(.32, 1., pow(clamp((airGet + .22 * sky4.z) / (airOpen + .22), 0., 1.), .85));
+    float airGet = max(sky4.z * .5 + dot(airN, vec3(sky4.x, airUp, sky4.y)), 0.), airLit = mix(airFloor, 1., pow(clamp((airGet + .22 * sky4.z) / (airOpen + .22), 0., 1.), .85));
     irradiance *= airLit;
     irradiance += airBounce * sky4.w * smoothstep(0., .3, sky4.z) * (.65 - .35 * airN.y);
     #ifdef RE_IndirectSpecular

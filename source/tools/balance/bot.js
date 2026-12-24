@@ -11,7 +11,7 @@ window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) 
   const gauss = () => Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283*Math.random());
   let target = null, seen = 0, ex = 0, ey = 0, path = null, pathT = 0, look = 0, goalKey = '', goal = null, shotT = 0;
   const o = new T.Vector3(), d = new T.Vector3();
-  const sees = a => { o.copy(P.eye); d.set(a.position.x, a.position.y + (a.crouching ? .9 : 1.35), a.position.z).sub(o); const l = d.length(); if (l > 90) return false; d.divideScalar(l); const h = g.map.raycast(o, d, l); return !h || h.distance > l - .3; };
+  const sees = a => { o.copy(P.eye); d.set(a.position.x, a.position.y + (a.prone ? .3 : a.crouching ? .9 : 1.35), a.position.z).sub(o); const l = d.length(); if (l > 90) return false; d.divideScalar(l); const h = g.map.raycast(o, d, l); return !h || h.distance > l - .3; };
   const I = g.input, set = (k, on) => { if (I.isDown(k) !== on) I.simulate(k, on); };
   const start = performance.now(); let steps = 0;
   while (!res && t < cap) {
@@ -29,7 +29,7 @@ window.playOne = ({battle = 'mokra', side, difficulty, react, err, cap = 1500}) 
       if (key !== goalKey) { goalKey = key; const a = Math.random()*6.28; goal = new T.Vector3(Z.position.x + Math.cos(a)*5, Z.position.y, Z.position.z + Math.sin(a)*5); if (errand) goal.copy(errand.position); path = null; }
       let dist = Math.hypot(goal.x - P.position.x, goal.z - P.position.z), move = false;
       if (target) { seen += dt;
-        const dx = target.position.x - P.eye.x, dy = target.position.y + (target.crouching ? .75 : 1.15) - P.eye.y, dz = target.position.z - P.eye.z;
+        const dx = target.position.x - P.eye.x, dy = target.position.y + (target.prone ? .25 : target.crouching ? .75 : 1.15) - P.eye.y, dz = target.position.z - P.eye.z;
         const yaw = Math.atan2(-dx, -dz) + ex, pit = Math.atan2(dy, Math.hypot(dx, dz)) + ey;
         let dy2 = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw)); const m = 3.5*dt;
         P.yaw += Math.max(-m, Math.min(m, dy2)); P.pitch += Math.max(-m, Math.min(m, pit - P.pitch));

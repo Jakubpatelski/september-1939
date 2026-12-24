@@ -88,7 +88,7 @@ export function createPost(ctx, env) {
       gl_FragColor = vec4(s * 2. / float(COUNT) * uSun.z);
     }`, { uSun: { value: new THREE.Vector3() } }, { defines: { COUNT: 28 } });
   const final = pass(`${VIEW}
-    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye, tSoft; uniform float uGun, uSoft; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
+    uniform sampler2D tMap, tAo, tBloom, tRays, tGun, tEye, tSoft; uniform vec2 uEye; uniform float uGun, uSoft; uniform vec3 uSunView, uSun; uniform vec3 uSunTone; uniform float uTime; uniform vec2 uTexel;
     void main() {
       vec3 c = texture2D(tMap, vUv).rgb, p = viewPos(vUv), v = normalize(p);
       vec3 near = texture2D(tMap, vUv + vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv - vec2(uTexel.x, 0.)).rgb + texture2D(tMap, vUv + vec2(0., uTexel.y)).rgb + texture2D(tMap, vUv - vec2(0., uTexel.y)).rgb;
@@ -106,7 +106,7 @@ export function createPost(ctx, env) {
       vec4 gun = texture2D(tGun, vUv) * uGun;
       c = c * (1. - min(gun.a, 1.)) + gun.rgb;
       c += texture2D(tBloom, vUv).rgb * .16;
-      c *= clamp(pow(.17 / exp(texture2D(tEye, vec2(.5)).r), .55), .8, 3.);
+      c *= clamp(pow(uEye.x / exp(texture2D(tEye, vec2(.5)).r), .55), .8, uEye.y);
       vec2 corner = vUv - .5; c *= 1. - dot(corner, corner) * .55;
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
@@ -119,7 +119,7 @@ export function createPost(ctx, env) {
       float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
       gl_FragColor.rgb += n * .022;
     }`, {
-    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uGun: { value: 0 }, tSoft: { value: null }, uSoft: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
+    tMap: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null }, tGun: { value: null }, tEye: { value: null }, uEye: { value: new THREE.Vector2(0.17, 3) }, uGun: { value: 0 }, tSoft: { value: null }, uSoft: { value: 0 }, uSunView: { value: sunView }, uSun: { value: new THREE.Vector3() },
     uSunTone: { value: new THREE.Color() }, uTime: { value: 0 }, uTexel: { value: new THREE.Vector2() },
   }, { toneMapped: true });
 
@@ -214,6 +214,7 @@ export function createPost(ctx, env) {
     }
     if (level.rays && ahead > 0) { draw(rays, t.rays); f.tRays.value = t.rays.texture; }
     if (level.glow) f.tBloom.value = glow(t);
+    if (env.eye) f.uEye.value.fromArray(env.eye);
     f.uSunTone.value.copy(env.sun.color).multiplyScalar(env.rays ?? 1); f.uTime.value = (f.uTime.value + 0.017) % 7; texel(f, t.main);
     draw(final, null);
     renderer.info.autoReset = auto;

@@ -64,7 +64,7 @@ function material(gfx, U, blades = false) {
   return cheapLight(m);
 }
 
-/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), grows(x, z), open(x, z), dry(x, z), plants, starts, city }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
+/** land: { half, ground(x, z), cover(x, z), parcel(x, z), lane(x, z), clear(x, z), grows(x, z), open(x, z), dry(x, z), plants, starts, city, floor }. Returns { group, update(camera, quality, all), flatten(x, z, radius), reset() }. */
 export function createPlants(ctx, gfx, land, time) {
   const group = new THREE.Group(); group.name = 'map-plants';
   const quads = [], uv = [], index = []; // two crossed cards
@@ -77,8 +77,9 @@ export function createPlants(ctx, gfx, land, time) {
 
   // What grows at a spot: [look, size, red, green, blue], or null for bare ground.
   function small(R, x, z, [dirt, field, burnt, fourth = 0, needles = 0]) {
-    const paved = land.city ? fourth : 0, sand = land.city ? 0 : fourth, q = R();
+    const paved = land.city ? fourth : 0, sand = land.city ? 0 : land.floor === 'snow' ? smooth(0.12, 0.4, fourth) : fourth, q = R();
     const k = 0.8 + q * 0.4;
+    if (land.floor === 'desert') return null; // camel thorn comes from the layout
     if (dirt > 0.4 && !land.city && burnt < 0.1) { const d = land.lane(x, z); if (d < 0.5) return R() < 0.75 - d ? ['grass', 0.3 + q * 0.3, 1.1 * k, 1.05 * k, 0.8 * k] : null; } // the strip between the wheels
     if (R() < smooth(0.12, 0.6, dirt) + burnt * 0.9 + paved * 1.4) return null;
     const lush = fbm(x / 9 + 3, z / 9, 0, 2), dry = fbm(x / 14 + 70, z / 14 + 20, 0, 2);
@@ -87,7 +88,7 @@ export function createPlants(ctx, gfx, land, time) {
       if (balk > 0.25 + R() * 0.6) return ['wild', 0.7 + q * 0.6, 1.3 * k, 1.2 * k, 0.85 * k];
       if (kind < 2) return R() < (kind ? 0.985 : 0.95) ? null : lush > 0.5 ? ['nettle', 0.25 + q * 0.25, k, k, 0.9 * k] : ['wild', 0.35 + q * 0.3, 1.2 * k, 1.2 * k, 0.85 * k]; // weeds
     }
-    if (R() < sand) return R() < 0.72 + 0.6 * (0.5 - lush) ? null : ['wild', 0.8 + q * 0.7, 1.35 * k, 1.35 * k, 1.0 * k];
+    if (R() < sand) return land.floor ? null : R() < 0.72 + 0.6 * (0.5 - lush) ? null : ['wild', 0.8 + q * 0.7, 1.35 * k, 1.35 * k, 1.0 * k];
     if (R() < needles) return R() < 0.8 ? null : lush > 0.52 && q > 0.3 ? ['fern', 0.55 + q * 0.5, ...bracken(x, z, k)] : ['grass', 0.5 + q * 0.4, k * 1.05, k * 0.98, k * 0.8];
     if (dirt > 0.12) return ['wild', 0.35 + q * 0.4, 1.15 * k, 1.2 * k, 0.85 * k]; // thin tufts along the lanes
     if (lush > 0.62 && R() < 0.12) return ['nettle', 0.5 + q * 0.6, k * 1.05, k, k * 0.9];

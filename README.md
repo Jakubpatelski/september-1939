@@ -1,6 +1,6 @@
 # September 1939
 
-A first-person shooter for the browser, set in the Second World War. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw. Two story missions, Monte Cassino and the Warsaw Uprising, are played as Poland.
+A first-person shooter for the browser, set in the Second World War. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw. Four story missions, Ankenes (Norway), Tobruk, Monte Cassino and the Warsaw Uprising, are played as Poland.
 
 **Play:** https://jakubpatelski.github.io/september-1939/
 

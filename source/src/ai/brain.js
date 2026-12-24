@@ -1,10 +1,11 @@
 // How a soldier perceives and decides. think() runs about 4 times a second, fight() every frame.
-import { ATTACK_RADIUS, BODY, DEFEND_RADIUS, FOLLOW, GRENADE, MEMORY_SECONDS, PEEKS, WOUNDED, between, clamp, dist2D, gauss } from './config.js';
+import { ATTACK_RADIUS, BODY, DEFEND_RADIUS, FOLLOW, GRENADE, LYING, MEMORY_SECONDS, PEEKS, WOUNDED, between, clamp, dist2D, gauss } from './config.js';
 import { moveTo, halt } from './soldier.js';
 
-const eyeOf = a => a.position.y + (a.crouching ? BODY.eye.crouch : BODY.eye.stand);
+const poseOf = a => (a.prone ? 'prone' : a.crouching ? 'crouch' : 'stand');
+const eyeOf = a => a.position.y + BODY.eye[poseOf(a)];
 const speedOf = a => (a.velocity ? Math.hypot(a.velocity.x, a.velocity.z) : 0);
-const chestOf = a => a.position.y + (a.crouching ? BODY.chest.crouch : BODY.chest.stand);
+const chestOf = a => a.position.y + BODY.chest[poseOf(a)];
 
 export function createBrain(ctx, world, team) {
   const { THREE } = ctx;
@@ -38,16 +39,17 @@ export function createBrain(ctx, world, team) {
     for (const e of team.enemiesOf(s.side)) {
       if (!e.alive) continue;
       const d = dist2D(s.position, e.position);
-      if (d > s.skill.sight) continue;
+      const sight = s.skill.sight * (ctx.weather?.seen(e) ?? 1); // darkness, rain and snow hide people
+      if (d > sight) continue;
       const a = Math.atan2(-(e.position.x - s.position.x), -(e.position.z - s.position.z)) - s.yaw;
       const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
       if (off > 1.25 && d > 6 && !s.known.has(e)) continue;
-      near.push([d, e, off]);
+      near.push([d, e, off, sight]);
     }
     near.sort((a, b) => a[0] - b[0]);
-    for (const [d, e, off] of near.slice(0, 6)) {
+    for (const [d, e, off, sight] of near.slice(0, 6)) {
       if (!canSee(s, e)) continue;
-      let rate = 3.2 * clamp(1.15 - d / s.skill.sight, 0.12, 1) * (off > 0.6 ? 0.6 : 1) * (e.crouching ? 0.6 : 1);
+      let rate = 3.2 * clamp(1.15 - d / sight, 0.12, 1) * (off > 0.6 ? 0.6 : 1) * (e.prone ? LYING.noticed : e.crouching ? 0.6 : 1);
       if (speedOf(e) > 3) rate *= 1.5;
       if (d < 8) rate = 8;
       const before = s.known.get(e)?.awareness ?? 0;
@@ -76,10 +78,13 @@ export function createBrain(ctx, world, team) {
   // ---------- decisions ----------
   function takeCover(s, cover, pace = 'run') {
     world.claim(s, cover);
-    s.atCover = false; s.peeking = false; s.crouching = false; s.gaveUp = false; s.state = 'toCover'; s.peeks = 0; s.moveOn = Math.round(between(PEEKS));
+    s.atCover = false; s.peeking = false; s.crouching = s.prone = pace === 'crawl'; s.gaveUp = false; s.state = 'toCover'; s.peeks = 0; s.moveOn = Math.round(between(PEEKS));
     moveTo(s, cover.point, pace);
   }
-  function leaveCover(s) { world.release(s); s.atCover = false; s.peeking = false; s.step = null; s.crouching = false; }
+  function leaveCover(s) { world.release(s); s.atCover = false; s.peeking = false; s.step = null; s.crouching = s.prone = false; }
+
+  /** Can he lie down here with his head towards that place? */
+  const lies = (s, at) => world.canLie(s, at.x - s.position.x, at.z - s.position.z);
 
   /** Other enemies in plain view, besides the one he is fighting. */
   function others(s) {
@@ -107,7 +112,7 @@ export function createBrain(ctx, world, team) {
     if (s.badTime > 15) { s.badTime = 0; s.badCover = null; }
     chooseTarget(s);
 
-    s.restLeft = Math.max(0, (s.restLeft ?? 0) - dt);
+    s.restLeft = Math.max(0, (s.restLeft ?? 0) - dt); s.stayUp = Math.max(0, (s.stayUp ?? 0) - dt);
     if (s.target) { s.lastThreat = s.target.pos; s.lastThreatAt = 0; } else s.lastThreatAt = (s.lastThreatAt ?? 99) + dt;
     if (flee(s)) return;
     const order = team.orderOf(s);
@@ -150,7 +155,7 @@ export function createBrain(ctx, world, team) {
       if (!s.noticed.has(g)) s.noticed.set(g, Math.random() < s.skill.dodge);
       if (!s.noticed.get(g)) continue;
       if (s.state === 'flee' && s.fleeFrom === g) { // there already: stays down until it has gone off
-        if (!s.goal) s.crouching = true;
+        if (!s.goal && !s.prone) { s.crouching = true; s.prone = world.canLie(s, -Math.sin(s.yaw), -Math.cos(s.yaw)); }
         return true;
       }
       const to = shelter(s, g, safe);
@@ -192,10 +197,12 @@ export function createBrain(ctx, world, team) {
     if (s.state === 'toCover') {
       if (s.goal) { // caught in the open at close range: stop and fight
         if (s.target.visible && d < 9) { halt(s); leaveCover(s); s.state = 'open'; }
+        // too much fire to go on upright: down, and the rest of the way on his belly
+        else if (!s.prone && s.suppression > 0.6 && d > LYING.from && s.cover && dist2D(s.position, s.cover.point) < 7 && dist2D(s.position, s.cover.point) > 2 && lies(s, s.cover.point)) { s.crouching = s.prone = true; s.pace = 'crawl'; }
         return;
       }
       if (s.cover && dist2D(s.position, s.cover.point) < 1) {
-        s.state = 'cover'; s.atCover = true; s.coverTime = 0; s.advanceIn = between(s.skill.advance);
+        s.state = 'cover'; s.atCover = true; s.prone = false; s.coverTime = 0; s.advanceIn = between(s.skill.advance);
         s.nextInspect = 0; duck(s, 0.5);
       } else { leaveCover(s); s.state = 'open'; }
     }
@@ -223,7 +230,8 @@ export function createBrain(ctx, world, team) {
       const patience = (s.suppression > 0.6 ? 14 : 0) + (s.restLeft > 0 ? 9 : 0); // pinned and hurt men wait longer, but not forever
       if (attacking && post && toPost > (order.radius ?? ATTACK_RADIUS) * 0.6 && s.coverTime > s.advanceIn + patience && team.mayAdvance(s)) {
         const next = world.findCover(s, { threat, goal: post, minGain: 4, reach: 26, range: s.handling.range, others: others(s) });
-        if (next) return takeCover(s, next, 'sprint');
+        if (next) return takeCover(s, next, d > LYING.from && dist2D(s.position, next.point) < LYING.reach && (s.suppression > LYING.pinned || Math.random() < LYING.creep) && lies(s, next.point) ? 'crawl' : 'sprint');
+        if (d > LYING.from && s.suppression > LYING.pinned && lies(s, post)) { leaveCover(s); s.crouching = s.prone = true; s.state = 'crawl'; s.crawlLeft = between(LYING.crawl); moveTo(s, team.slot(s, order), 'crawl'); return; }
         leaveCover(s); s.state = 'rush'; s.rushLeft = 3; moveTo(s, team.slot(s, order), 'sprint'); return;
       }
       return;
@@ -235,23 +243,48 @@ export function createBrain(ctx, world, team) {
       s.state = 'open';
     }
 
-    // in the open: find cover, otherwise crouch and shoot
+    if (s.state === 'crawl') { // forward on his belly, then he fires again
+      s.crawlLeft -= dt;
+      if (s.goal && s.crawlLeft > 0 && !(s.target.visible && d < 14)) return;
+      halt(s); s.state = 'open'; s.recheck = 1;
+    }
+
+    // Fired at from afar in the open, many throw themselves down and shoot back before they look for anything better.
+    if (s.state !== 'open' && s.state !== 'down' && s.target.visible && d > LYING.from + 4 && d < s.handling.range && !(s.stayUp > 0) && Math.random() < (s.handling.role === 'mg' ? LYING.dropMg : LYING.drop)
+      && world.canLie(s, threat.x - s.position.x, threat.z - s.position.z, s.target.actor)) {
+      leaveCover(s); halt(s); s.state = 'down'; s.crouching = s.prone = true; s.downLeft = between(LYING.stay);
+    }
+    if (s.state === 'down') {
+      s.downLeft -= dt;
+      if (s.downLeft > 0 && s.target.visible && d > LYING.from * 0.7) return;
+      s.state = 'open'; s.recheck = 0; s.stayUp = 8;
+    }
+
+    // in the open: find cover, otherwise lie down or crouch and shoot
     if (s.state !== 'open' || !(s.recheck > 0)) {
       s.recheck = 2.5;
       const cover = world.findCover(s, { threat, centre: attacking ? null : post, leash, reach: d < 14 ? 9 : 24, goal: attacking ? post : null, range: s.handling.range, others: others(s) });
-      if (cover) return takeCover(s, cover, 'sprint');
+      const c = cover?.point; // lying under heavy fire with something solid close by, he crawls there
+      if (cover) return takeCover(s, cover, s.prone && s.suppression > LYING.pinned && cover.hidden && dist2D(s.position, c) < 8 && lies(s, c) ? 'crawl' : 'sprint');
     }
     s.recheck -= dt; s.state = 'open';
     // no cover to be had: attackers still go forward in short rushes while others fire
     s.openTime = (s.openTime ?? 0) + dt;
     if (attacking && post && toPost > (order.radius ?? ATTACK_RADIUS) * 0.6 && s.openTime > s.advanceIn * 0.6 && team.mayAdvance(s)) {
       s.openTime = 0; s.advanceIn = between(s.skill.advance);
+      const to = team.slot(s, order);
+      if (s.prone && (s.suppression > LYING.pinned || Math.random() < 0.25) && lies(s, to)) { s.state = 'crawl'; s.crawlLeft = between(LYING.crawl); moveTo(s, to, 'crawl'); return; }
       s.crouching = false; s.state = 'rush'; s.rushLeft = 2.5 + Math.random();
       moveTo(s, team.slot(s, order), 'sprint');
       return;
     }
-    if (s.target.visible && d < s.handling.range) { halt(s); s.crouching = d > 12; }
-    else if (!s.goal || s.crouching) { s.crouching = false; moveTo(s, attacking ? (post && Math.random() < 0.7 ? team.slot(s, order) : threat) : team.slot(s, order)); }
+    if (s.target.visible && d < s.handling.range) {
+      halt(s); s.crouching = d > 12;
+      if (s.prone) s.prone = d > LYING.from * 0.7;
+      else if (d > LYING.from && !(s.stayUp > 0) && world.canLie(s, threat.x - s.position.x, threat.z - s.position.z, s.target.actor)) s.prone = true;
+    } else if (!s.goal || s.crouching) {
+      if (s.prone) s.stayUp = 5; // he could not see enough from down there
+      s.crouching = false; moveTo(s, attacking ? (post && Math.random() < 0.7 ? team.slot(s, order) : threat) : team.slot(s, order)); }
   }
 
   function quiet(s, order) {
@@ -272,11 +305,14 @@ export function createBrain(ctx, world, team) {
       return;
     }
     if (order.type === 'follow') {
-      leaveCover(s); s.state = 'follow';
+      const lay = s.prone; leaveCover(s); s.state = 'follow';
       const slot = team.slot(s, order), off = dist2D(s.position, slot);
+      // The player crawls: whoever is close enough crawls along.
+      const crawl = !!ctx.player?.prone && away < 13 && off > (s.goal ? 1 : 2.5) && (lay || lies(s, slot));
+      if (crawl) { s.crouching = s.prone = true; moveTo(s, slot, 'crawl', 1.5); return; }
       // small steps of the player do not set the whole squad moving
       if (off > (s.goal ? 1 : 3) || team.inLane(s) || (away < 1.5 && off > 0.6)) moveTo(s, slot, away > 13 ? 'sprint' : off > 5 || (ctx.player.velocity?.length?.() ?? 0) > 3 ? 'run' : 'walk', 1.5);
-      else if (!s.goal) { s.crouching = !!ctx.player?.crouching; s.restYaw = team.watchYaw(s); }
+      else if (!s.goal) { s.crouching = !!ctx.player?.crouching; s.prone = !!ctx.player?.prone && (lay || world.canLie(s, -Math.sin(s.yaw), -Math.cos(s.yaw))); s.restYaw = team.watchYaw(s); }
       return;
     }
     if (s.state !== 'march' || !s.goal) { leaveCover(s); s.state = 'march'; moveTo(s, team.slot(s, order)); }
@@ -337,6 +373,7 @@ export function createBrain(ctx, world, team) {
     } else s.step = null;
     if (!k) return;
 
+    if (s.prone && s.moving) { s.lookYaw = null; return; } // both hands are busy
     const running = s.moving && !s.atCover;
     const aimAt = k.visible ? k.actor.position : k.pos;
     const d = dist2D(s.position, aimAt);
@@ -368,7 +405,7 @@ export function createBrain(ctx, world, team) {
     let error = s.skill.aimError * s.handling.spread * (1 + 2 * Math.exp(-s.targetTime / s.skill.settle)) * (1 + s.suppression);
     if (running) error *= 2;
     if (speedOf(e) > 3) error *= 1.5;
-    if (s.crouching || s.atCover) error *= 0.85;
+    if (s.prone) error *= LYING.error; else if (s.crouching || s.atCover) error *= 0.85;
     if (!k.visible) error *= 1.6;
     if (e === ctx.player) error *= s.skill.playerError * (team.playerSlot(s) ? 1 : 2.5);
     error *= Math.PI / 180;
@@ -400,7 +437,7 @@ export function createBrain(ctx, world, team) {
       const d = dist2D(s.position, shooter.position);
       if (d < 65 && Math.random() < 0.35) learn(s, shooter, 0.6, false);
       if (!from || !way) continue;
-      const x = s.position.x - from.x, y = s.position.y + 1 - from.y, z = s.position.z - from.z;
+      const x = s.position.x - from.x, y = s.position.y + (s.prone ? 0.3 : 1) - from.y, z = s.position.z - from.z;
       const along = x * way.x + y * way.y + z * way.z;
       if (along < 1 || along > 150) continue;
       if (x * x + y * y + z * z - along * along >= 2.6) continue;

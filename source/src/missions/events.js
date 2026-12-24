@@ -123,7 +123,7 @@ export function createEvents(ctx) {
       const place = () => { const p = model.position, t = Math.abs(Math.sin(model.rotation.y)), hx = (w + (l - w) * t) / 2, hz = (l + (w - l) * t) / 2; self.hitBox.min.set(p.x - hx, p.y, p.z - hz); self.hitBox.max.set(p.x + hx, p.y + h, p.z + hz); };
       // The nearest Pole in view from the turret. The player is only chosen when nobody else is about as near.
       const top = new THREE.Vector3(), to = new THREE.Vector3(), level = LEVEL[ctx.difficulty] || LEVEL.normal;
-      const chest = (a) => a.position.y + (a.crouching ? 0.75 : 1.2);
+      const chest = (a) => a.position.y + (a.prone ? 0.25 : a.crouching ? 0.75 : 1.2);
       function sees(a) { top.copy(model.position).setY(model.position.y + h); to.set(a.position.x, chest(a), a.position.z).sub(top); const d = to.length(); if (d > 75 || d < 4) return false; const hit = ctx.map.raycast(top, to.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
       function choose() {
         const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'poland'), q = ctx.player; if (q?.alive && q.side === 'poland') men.push(q); men.push(...bystanders.filter((b) => b.alive && b.side === 'poland' && ['tks', '7tp'].includes(b.id)));

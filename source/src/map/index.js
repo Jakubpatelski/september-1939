@@ -1,5 +1,5 @@
 // The battlefields. See README.md for what other parts can use.
-import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, FOREST, FRINGE, LOOK, STONY, LAYOUTS, useLayout } from './layout.js';
+import { HALF, NAME, SIGNS, OBJECTIVES, SPAWNS, PHASE_SPAWNS, BUILDINGS, ROADS, TRENCHES, EMBANKMENT, WINDMILL, VEHICLES, BLOCKS, WATER, NORTH, SCENE, CITY, SURFACES, MOOD, CIVILIANS, STREAM, PLANTS, FOREST, FRINGE, LOOK, STONY, GROUND, LAYOUTS, useLayout } from './layout.js';
 import { waterMesh } from './water.js';
 import { Terrain, cover, roadDist, parcel } from './terrain.js';
 import { Builder } from './builder.js';
@@ -48,7 +48,7 @@ function build(ctx) {
 
   for (const [a, b, c, d] of BLOCKS) B.solid(a, -5, b, c, 30, d, 'boundary').boundary = true;
 
-  const surface = (x, z) => { if (WATER != null && groundHeight(x, z) < WATER) return 'water'; const [dirt, field, burnt, paved = 0] = cover(x, z); if (paved > 0.5) return 'stone'; return dirt > 0.45 || field > 0.5 || burnt > 0.4 ? 'dirt' : 'grass'; };
+  const surface = (x, z) => { if (WATER != null && groundHeight(x, z) < WATER) return 'water'; const [dirt, field, burnt, paved = 0] = cover(x, z); if (paved > 0.5) return GROUND ? 'dirt' : 'stone'; return dirt > 0.45 || field > 0.5 || burnt > 0.4 ? 'dirt' : 'grass'; };
   const nav = new Nav(THREE, terrain, colliders, surface);
   const at = ([x, z]) => new V(x, groundHeight(x, z), z), both = (s) => ({ poland: s.poland.map(at), germany: s.germany.map(at) });
   const phases = Object.fromEntries(Object.entries(PHASE_SPAWNS).map(([k, s]) => [k, both(s)]));
@@ -63,7 +63,7 @@ function build(ctx) {
       if (o) { o.position.set(v.x, v.y, v.z); o.rotation.y = v.ry; root.add(o.userData.freeze?.() || o); } else B.box('metal', v.x - v.w / 2, v.y, v.z - v.l / 2, v.x + v.w / 2, v.y + v.hull, v.z + v.l / 2, 0x3a3631);
     }
     const gfx = ctx.gfx; gfx?.setLand(groundHeight, HALF); gfx?.setRooms?.(B.rooms, HALF);
-    const tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : new THREE.MeshStandardMaterial({ map: tex[t].map, normalMap: tex[t].normalMap, roughness: tex[t].roughness, metalness: tex[t].metalness, vertexColors: true, ...o });
+    const tex = gfx ? null : (textures ||= makeTextures(THREE, 4)), std = (t, o = {}) => gfx ? gfx.material(t, { vertexColors: true, ...o }) : painted(tex[t] || tex.plaster, o), painted = (q, o) => new THREE.MeshStandardMaterial({ map: q.map, normalMap: q.normalMap, roughness: q.roughness, metalness: q.metalness, vertexColors: true, ...o }); // some looks only exist as scans
     const mats = { plaster: std('plaster'), brick: std('brick'), wood: std('wood'), bark: std('bark'), thatch: std('thatch'), tile: std('tile'), stone: std('stone'), metal: std('metal'), hay: std('hay'), dirt: std('dirt'), gravel: std('gravel'), cloth: gfx ? std('cloth') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), paint: gfx ? std('paint') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 }), sand: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: gfx ? gfx.texture('sandN', { srgb: false }) : std('dirt').normalMap }), sign: new THREE.MeshStandardMaterial({ map: signs(THREE, SIGNS), vertexColors: true, roughness: 0.8 }) };
     if (SURFACES) Object.assign(mats, SURFACES(THREE, gfx, std, canvasTexture));
     // Where two materials lie in one plane, the one with the higher number is drawn, instead of both flickering.
@@ -76,7 +76,7 @@ function build(ctx) {
     const free = (x, z) => !BUILDINGS.some(({ r }) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) && (!EMBANKMENT || Math.abs(z - EMBANKMENT.z) > 1.9), open = (x, z) => nav.isClear(x, z) && free(x, z), grows = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && nav.grows(x, z) && free(x, z);
     const clear = (x, z) => (WATER == null || groundHeight(x, z) > WATER + 0.5) && open(x, z);
     if (gfx) {
-      growth = [gfx.trees(clumps.trees, time, CITY ? null : { half: HALF, ground: groundHeight, wood: (x, z, row) => woodland(groundHeight, x, z, row), clearing: (x, z) => clearing(groundHeight, x, z) }), gfx.plants({ half: HALF, ground: groundHeight, cover, parcel, lane: laneDist, clear, grows, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
+      growth = [gfx.trees(clumps.trees, time, CITY ? null : { half: HALF, ground: groundHeight, wood: (x, z, row) => woodland(groundHeight, x, z, row), clearing: (x, z) => clearing(groundHeight, x, z) }), gfx.plants({ half: HALF, floor: GROUND, ground: groundHeight, cover, parcel, lane: laneDist, clear, grows, dry: (x, z) => WATER == null || groundHeight(x, z) > WATER + 0.5, open, plants: PLANTS, starts: [SPAWNS, ...Object.values(PHASE_SPAWNS)].flatMap((s) => [...s.poland, ...s.germany]), city: CITY }, time)];
       root.add(...growth.map((g) => g.group)); return;
     }
     tiles = grassTiles(THREE, groundHeight, time, clear);
@@ -147,7 +147,7 @@ function groundMesh(THREE, terrain, tex, gfx) {
   const S = HALF > 100 ? 768 : 512, span = 2 * HALF, data = new Uint8Array(S * S * 4), more = new Uint8Array(S * S * 4);
   for (let j = 0, k = 0; j < S; j++) for (let i = 0; i < S; i++, k += 4) { const x = ((i + 0.5) / S) * span - HALF, z = ((j + 0.5) / S) * span - HALF, c = cover(x, z); data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = CITY || gfx ? (c[3] || 0) * 255 : 255; more[k] = (c[4] || 0) * 255; more[k + 1] = gfx && !CITY ? Math.min(1, laneDist(x, z) / 4) * 255 : 255; if (c[1] > 0) { const p = parcel(x, z); more[k + 2] = p.kind === 1 ? 255 * (1 - p.balk) : 0; more[k + 3] = p.kind === 2 ? 255 : p.balk * 255; } }
   const [mask, extra] = [data, more].map((d) => { const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; });
-  const m = gfx ? gfx.ground([mask, extra], HALF, { city: CITY, wet: MOOD?.wet || 0, mud: FOREST, stony: STONY }) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
+  const m = gfx ? gfx.ground([mask, extra], HALF, { city: CITY, wet: MOOD?.wet || 0, mud: FOREST, stony: STONY, kind: GROUND || '' }) : new THREE.MeshStandardMaterial({ map: tex.grass.map, normalMap: tex.dirt.normalMap, roughness: 1 });
   if (!gfx) m.onBeforeCompile = (s) => {
     s.uniforms.tMask = { value: mask }; s.uniforms.tDirt = { value: tex.dirt.map }; s.uniforms.tField = { value: tex.stubble.map };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask, tDirt, tField;')
@@ -180,7 +180,7 @@ function backdrop(B, ground, clumps) {
 
 // How tall the drawn woods are at a place around the map, from 0 for none to 1. Row 0 is close to the edge, the others are far away.
 function woodland(ground, x, z, row) {
-  if (STONY) return 0; // bare mountains
+  if (STONY || GROUND) return 0; // bare mountains
   const end = HALF + 74, k = (v) => Math.max(-end, Math.min(end, v)); // where there is forest all around, a stream runs into it
   if (WATER != null && !FOREST && ground(k(x), k(z)) < WATER + 0.6) return 0; return FRINGE && !FRINGE(x, z, 0.5) ? (row ? 0.5 : 0) : 1; // low behind open country, so that what stands there shows
 }

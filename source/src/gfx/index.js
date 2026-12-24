@@ -5,7 +5,7 @@ import { groundMaterial } from './ground.js';
 import { createTrees } from './trees.js';
 import { createPlants } from './plants.js';
 import { createLife } from './life.js';
-import { installAir, setAir, airTime } from './air.js';
+import { installAir, setAir, airTime, setWeather, setFlare, setGlow } from './air.js';
 import { createShafts } from './shafts.js';
 import { light, measureLight, useLight } from './skylight.js';
 
@@ -142,7 +142,7 @@ export async function loadGraphics(ctx) {
   }
 
   const api = {
-    material, texture, setLand, setRooms, setAir, airTime,
+    material, texture, setLand, setRooms, setAir, airTime, setWeather, setFlare, setGlow,
     ground: (masks, half, opts) => groundMaterial(THREE, { texture, image: (name) => images[name] }, masks, half, opts),
     trees: (list, time, around) => createTrees(ctx, api, list, time, around),
     plants: (land, time) => createPlants(ctx, api, land, time),
@@ -157,6 +157,8 @@ export async function loadGraphics(ctx) {
       const steps = measureLight(ctx.renderer, map.root, map.bounds.max + 1, sun, map.land ||= land, texture('branches', { repeat: false }), ctx.settings.quality === 'low' ? 20 : 40);
       job = () => { const s = steps.next(); if (s.done) done(s.value); }; job.stop = () => steps.return();
     },
+    /** New colours for the same direction of light, while night turns into day. */
+    tintLight(map, bounce, sunlight, floor) { light.airBounce.value.copy(bounce); light.airFloor.value = floor; map?.shafts?.material.uniforms.uLight.value.copy(sunlight).multiplyScalar(0.02); },
     get measuring() { return !!job; },
     /** Once per frame: one step of measuring, then the new light comes in softly. all: finish at once. */
     lightStep(dt, all) {

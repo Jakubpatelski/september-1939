@@ -1,6 +1,6 @@
 // Soldier bodies: one merged skinned mesh per side and variant, plus a light version for distance.
 import * as THREE from 'three';
-import { coarser, Builder, mat, KIND, box, loft, cylY, cylZ, cylX, ball, torus, plate, tube } from './geo.js';
+import { coarser, Builder, mat, KIND, box, loft, cylY, cylZ, cylX, ball, torus, plate, tube, fromArrays } from './geo.js';
 import { MESH } from './kit.js';
 
 // Unpack the draped uniform, heads and hands.
@@ -101,16 +101,20 @@ const KIT = {
   },
 };
 
-// What the Poles wear after 1939. brim: a flat steel helmet with a wide rim. band: white and red on the left sleeve.
+// What the Poles wear after 1939. brim: a flat steel helmet with a wide rim. comb: a French helmet with a ridge on top. band: white and red on the left sleeve.
 // coats and legs: clothes of their own, one colour per man. caps: which men wear a cloth cap.
 const LATER = {
+  highland: { tunic: 0x7f6b47, helmet: 0x57523c, pack: 0x8a7a55, strap: 0x5a3a22, wrap: 0x6f6244, boot: 0x33231a, comb: true },
+  desert: { tunic: 0xa38c5e, helmet: 0xa6946b, pack: 0xa09368, strap: 0x9a8d66, wrap: 0x958458, boot: 0x4a3626, brim: true },
   west: { tunic: 0x6f6047, helmet: 0x55553f, pack: 0x8c8768, strap: 0x857f60, wrap: 0x7d7758, boot: 0x1f1a17, brim: true },
-  rising: { tunic: 0x6b6250, helmet: 0x4c5150, pack: 0x6d6552, strap: 0x3a2a1e, wrap: 0x4b4438, boot: 0x2a1f18, band: true, caps: [1, 3, 5], coats: [0x5d5a4c, 0x3f4650, 0x6a5743, 0x554c44, 0x47503f, 0x6b6250], legs: [0x3f3c38, 0x4d463a, 0x36393e, 0x574d3e, 0x45423c, 0x3b352f] },
+  rising: { tunic: 0x6b6250, helmet: 0x4c5150, pack: 0x6d6552, strap: 0x3a2a1e, wrap: 0x4b4438, boot: 0x3a2718, band: true, caps: [1, 3, 5], coats: [0x5d5a4c, 0x3f4650, 0x6a5743, 0x554c44, 0x47503f, 0x6b6250], legs: [0x3f3c38, 0x4d463a, 0x36393e, 0x574d3e, 0x45423c, 0x3b352f] },
 };
 for (const [id, o] of Object.entries(LATER)) {
   const dye = (m, hex) => ({ ...m, c: mat(hex).c }), P = KIT.poland;
-  KIT[`poland:${id}`] = { ...P, tunic: dye(P.tunic, o.tunic), collar: dye(P.collar, o.tunic), trousers: dye(P.trousers, o.tunic), helmet: dye(P.helmet, o.helmet), pack: dye(P.pack, o.pack), canister: dye(P.canister, o.pack), leather: dye(P.leather, o.strap), wrap: dye(P.wrap, o.wrap), boot: dye(P.boot, o.boot), brim: o.brim, band: o.band, caps: o.caps, coats: o.coats, legs: o.legs };
+  KIT[`poland:${id}`] = { ...P, tunic: dye(P.tunic, o.tunic), collar: dye(P.collar, o.tunic), trousers: dye(P.trousers, o.tunic), helmet: dye(P.helmet, o.helmet), pack: dye(P.pack, o.pack), canister: dye(P.canister, o.pack), leather: dye(P.leather, o.strap), wrap: dye(P.wrap, o.wrap), boot: dye(P.boot, o.boot), brim: o.brim, comb: o.comb, band: o.band, caps: o.caps, coats: o.coats, legs: o.legs };
 }
+// Italian infantry of 1941 on the other side, in grey-green. round: a helmet without the German neck guard.
+KIT['germany:italy'] = { ...KIT.germany, tunic: { ...KIT.germany.tunic, c: mat(0x5f6a55).c }, trousers: { ...KIT.germany.trousers, c: mat(0x5a6450).c }, collar: { ...KIT.germany.collar, c: mat(0x4a5344).c }, helmet: { ...KIT.germany.helmet, c: mat(0x4e5a49).c }, wrap: { ...KIT.poland.wrap, c: mat(0x58624e).c }, round: true };
 let look = {}; // side -> one of the kits above; the soldiers of 1939 have none
 export const setLook = (next) => { look = next || {}; };
 export const lookOf = (side) => (look[side] ? `${side}:${look[side]}` : side);
@@ -190,7 +194,7 @@ export const FACE = { jaw: 18, lids: 19, brows: 20, eyeL: 21, eyeR: 22 };
 export function facePivots(side, v) { const e = MESH.people[headOf(side, v)].e; return [[0, e[1] - 0.024, e[2] + 0.068], [0, e[1], e[2]], [0, e[1] + 0.02, e[2]], e, [-e[0], e[1], e[2]]]; }
 
 function helmet(b, side, K, lo) {
-  const seg = lo ? 20 : 64, pos = [], idx = [], ger = side === 'germany', rows = lo ? 8 : 20, P = (x, y, z) => pos.push(x, y, z);
+  const seg = lo ? 20 : 64, pos = [], idx = [], ger = side === 'germany' && !K.round, rows = lo ? 8 : 20, P = (x, y, z) => pos.push(x, y, z);
   // dome that turns into a skirt: rim height and flare depend on the angle around the head
   for (let j = 0; j <= rows; j++) for (let i = 0; i < seg; i++) {
     const a = i / seg * Math.PI * 2, x = Math.sin(a), z = -Math.cos(a), t = j / rows, front = Math.max(0, -z), back = Math.max(0, z), sideK = Math.abs(x);
@@ -209,6 +213,7 @@ function helmet(b, side, K, lo) {
   if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
   const v0 = b.pos.length / 3; b.add(g, K.helmet, { w: 4 }); for (let j = 0; j < rows + 4; j++) for (let i = 0; i < seg; i++) b.map[(v0 + j * seg + i) * 2 + 1] = Math.max(0, 1 - Math.abs(rows + 0.5 - j) / (lo ? 1.5 : 3)); // how close to the edge: there the paint wears off
   b.open = [v0, v0 + (rows - 1) * seg]; // the dome lies open to the sky
+  if (K.comb) b.add(ball(1, lo ? 8 : 20, lo ? 5 : 10), K.helmet, { p: [0, 1.789, 0.006], s: [0.011, 0.034, 0.088], w: 4 }); // the ridge along a French helmet
   if (lo) return;
   for (const s of [-1, 1]) b.add(tube([[s * 0.092, 1.685, -0.005], [s * 0.081, 1.62, -0.018], [s * 0.052, 1.562, -0.045], [0, 1.538, -0.066]], 0.0028, 12, 5), K.leather, { s: [1, 1, 1], w: 4 });
   if (ger) {
@@ -249,25 +254,52 @@ export function arm(b, s, K, skin, lo, side, bare) {
   ribbon(b, [[s * 1.62, 1.452], [s * 1.60, 1.470], [s * 1.57, 1.485], [s * 1.55, 1.492]], 0.044, 0.003, side === 'germany' ? K.collar : K.tunic, 0.007, 8, () => [[chest, 1]]);
 }
 
+// A boot or shoe, pointing along -Z. Stations from heel to toe: z, half the width, height of the top.
+const LAST = [[0.081, 0.012, 0.062], [0.076, 0.024, 0.084], [0.060, 0.0335, 0.100], [0.030, 0.0365, 0.110], [-0.005, 0.0365, 0.112], [-0.035, 0.0375, 0.099], [-0.062, 0.0400, 0.084], [-0.090, 0.0440, 0.071], [-0.118, 0.0475, 0.0615], [-0.1335, 0.0480, 0.0580], [-0.1365, 0.0490, 0.0592], [-0.160, 0.0455, 0.0565], [-0.180, 0.0365, 0.0505], [-0.193, 0.0240, 0.0430], [-0.199, 0.0100, 0.0350]];
+const SOLE = [[0.088, 0.016], [0.080, 0.031], [0.060, 0.0405], [0.022, 0.0410], [0.0215, 0.0410], [-0.020, 0.0385], [-0.060, 0.0430], [-0.105, 0.0520], [-0.140, 0.0525], [-0.170, 0.0470], [-0.192, 0.0340], [-0.204, 0.0170]];
+function foot(b, x, s, bone, K, lo, laced) {
+  const turn = (z) => x - s * 0.007 * sm(-0.05, -0.17, z), thin = K.skirt ? 0.88 : 1, w = { w: bone }, pick = (a, ...n) => (lo ? n.map(i => a[i]) : a);
+  const over = pick(LAST, 1, 3, 5, 8, 12, 14), n = lo ? 5 : 13, pos = [], idx = [], base = 0.0235;
+  for (const [z, half, top] of over) for (let i = 0; i < n; i++) {
+    const t = i / (n - 1) * Math.PI, c = Math.cos(t), side = Math.sin(t), high = K.skirt ? Math.min(top, 0.078) : top, crease = lo ? 0 : 0.0016 * Math.sin((z + 0.094) * 420) * sm(0.030, 0.012, Math.abs(z + 0.092)) * side;
+    pos.push(turn(z) + Math.sign(c) * Math.abs(c) ** 0.72 * half * thin * (1 + 0.05 * side), base - 0.004 + (high - base + 0.004) * side ** (z < -0.05 ? 0.80 : 0.92) + crease, z);
+  }
+  for (let r = 0; r < over.length - 1; r++) for (let i = 0; i < n - 1; i++) { const a = r * n + i, c = a + n; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+  const last = (over.length - 1) * n; for (let i = 1; i < n - 1; i++) { idx.push(last, last + i + 1, last + i); idx.push(0, i, i + 1); }
+  b.add(fromArrays(pos, idx), K.boot, w);
+  // sole: a welt that stands out all round, a heel, and a hollow in between
+  const under = pick(SOLE, 0, 2, 3, 4, 6, 8, 11), ring = lo ? 6 : 10, heel = K.skirt ? 0.004 : 0;
+  const slab = (list, top, low, wide) => b.add(loft(list.map(([z, half]) => { const l = low(z), t = top(z); return [z, (half + wide) * thin, (t - l) / 2, turn(z), (t + l) / 2, 7]; }), ring, 'z'), mat(0x15110e, 0.85), w);
+  slab(under, () => 0.0205, (z) => (z > 0.0216 ? 0.012 : 0.0025 + 0.0095 * sm(-0.085, -0.02, z)), 0);
+  slab(under.filter(([z]) => z > 0.0216), () => 0.0125, () => 0.0005 - heel, -0.0015);
+  if (lo) return;
+  b.add(loft(under.map(([z, half]) => [z, (half + 0.0008) * thin, 0.0022, turn(z), 0.0222, 7]), ring, 'z'), { ...K.boot, c: K.boot.c.clone().multiplyScalar(0.7) }, w);
+  if (!laced) return;
+  // tongue, facings with their eyelets, laces crossed over them and tied
+  const top = (z) => { for (let i = 1; i < LAST.length; i++) if (z >= LAST[i][0]) { const [a, , p] = LAST[i - 1], [c, , q] = LAST[i]; return p + (q - p) * (a - z) / (a - c); } return 0.04; }, lace = mat(0x15100c, 0.85), at = (side, k) => { const z = -0.026 - k * 0.0135; return [x + side * (0.0125 + k * 0.0007), top(z) - 0.0010, z]; };
+  for (let k = 0; k < 5; k++) for (const side of [-1, 1]) {
+    const p = at(side, k), q = at(-side, k + 1); b.add(ball(0.0030, 6, 4), mat(0x2b2119, 0.5, 0.4), { p, s: [1, 0.6, 1], ...w });
+    if (k < 4) b.add(tube([p, [x, (p[1] + q[1]) / 2 + 0.0042, (p[2] + q[2]) / 2], q], 0.0014, 4, 4), lace, w);
+  }
+  const [, ty, tz] = at(0, 0); for (const side of [-1, 1]) { b.add(tube([[x, ty + 0.004, tz], [x + side * 0.015, ty + 0.007, tz - 0.004], [x + side * 0.021, ty - 0.004, tz - 0.013], [x + side * 0.009, ty + 0.002, tz - 0.008], [x, ty + 0.004, tz]], 0.0013, 8, 4), lace, w); }
+}
+
 function leg(b, s, K, side, lo) {
   const x = s * HX, [th, sh, ft] = s < 0 ? [11, 12, 13] : [14, 15, 16], seg = lo ? 8 : 18, ger = side === 'germany';
   const w = (_, y) => y > 0.7 ? two(th, 0, sm(0.88, 0.99, y) * 0.6) : y > 0.4 ? two(sh, th, sm(KY - 0.05, KY + 0.05, y)) : two(ft, sh, sm(0.075, 0.12, y));
-  if (!K.skirt) b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { above: 0.85, flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
+  if (!K.skirt) b.raw(part(lo ? 'leg_lo' : 'leg'), K.trousers, { above: 0.85, cut: ger || K.tall ? 0.392 : 0, flip: s > 0, bones: s > 0 ? toRight : undefined }); const v0 = b.pos.length / 3;
   const zc = HZ + 0.008;
   if (K.skirt) b.add(loft([[0.62, 0.066, 0.072, x, HZ], [0.48, 0.052, 0.058, x, zc], [0.40, 0.052, 0.060, x, zc], [0.32, 0.050, 0.060, x, zc], [0.2, 0.036, 0.042, x, zc], [0.10, 0.031, 0.037, x, zc], [0.06, 0.034, 0.045, x, zc]], seg), K.stocking, { w });
-  else if (side === 'civilian') { // wide trousers with a pressed crease, turned up at the hem
+  else if (side === 'civilian' || K.long) { // wide trousers with a pressed crease, turned up at the hem
     const rings = lo ? [[0.56, 0.062, 0.070], [0.47, 0.076, 0.084], [0.2, 0.070, 0.081], [0.075, 0.070, 0.084]] : [[0.585, 0.058, 0.066], [0.55, 0.070, 0.078], [0.50, 0.0765, 0.0845], [0.44, 0.0765, 0.0850], [0.36, 0.0735, 0.0830], [0.28, 0.0715, 0.0815], [0.20, 0.0700, 0.0805], [0.15, 0.0705, 0.0820], [0.118, 0.0720, 0.0850], [0.1165, 0.0755, 0.0885], [0.078, 0.0755, 0.0890], [0.074, 0.0735, 0.0870], [0.080, 0.0690, 0.0820]];
     b.add(loft(rings.map(([y, a, c]) => [y, a, c, x, zc + (y < 0.13 ? 0.004 : 0)]), lo ? 8 : 36, 'y', lo ? undefined : (an, y) => 1 + 0.030 * Math.abs(Math.cos(an)) ** 14 + 0.022 * Math.sin(an * 3 + y * 31) * sm(0.34, 0.14, y) + 0.012 * Math.sin(an * 5 - y * 50) * sm(0.60, 0.45, y)), K.trousers, { w });
   }
-  else if (ger) b.add(loft((lo ? [[0.385, 0.071, 0.078], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.388, 0.066, 0.073], [0.385, 0.0725, 0.0800], [0.33, 0.0685, 0.0765], [0.26, 0.0625, 0.0705], [0.2, 0.053, 0.059], [0.15, 0.048, 0.054], [0.11, 0.046, 0.056], [0.07, 0.045, 0.060]]).map(([y, a, c]) => [y, a, c, x, zc]), seg), K.boot, { w });
+  else if (ger || K.tall) b.add(loft((lo ? [[0.385, 0.071, 0.078], [0.2, 0.052, 0.058], [0.08, 0.044, 0.056]] : [[0.386, 0.074, 0.083], [0.390, 0.0800, 0.0890], [0.384, 0.0815, 0.0905], [0.370, 0.0795, 0.0885], [0.33, 0.0745, 0.0840], [0.30, 0.0720, 0.0815], [0.26, 0.0670, 0.0760], [0.225, 0.0610, 0.0690], [0.195, 0.0555, 0.0625], [0.170, 0.0520, 0.0590], [0.150, 0.0500, 0.0575], [0.132, 0.0485, 0.0570], [0.115, 0.0470, 0.0570], [0.098, 0.0445, 0.0575], [0.080, 0.0415, 0.0580], [0.062, 0.038, 0.0560]]).map(([y, a, c]) => [y, a, c + 0.005 * sm(0.30, 0.37, y), x, zc + 0.007 * sm(0.28, 0.37, y)]), seg, 'y', lo ? undefined : (an, y) => 1 + (0.030 * Math.sin(y * 210 + Math.sin(an) * 2.2 + s) + 0.015 * Math.sin(an * 3 + y * 90)) * sm(0.075, 0.12, y) * sm(0.25, 0.17, y)), K.boot, { w }); // creased where the ankle bends
   else {
-    const rings = []; const n = lo ? 3 : 26; for (let i = 0; i <= n; i++) { const t = i / n, y = 0.405 - t * 0.265, cal = 0.047 + 0.0155 * Math.sin(Math.min(1, (1 - t) * 1.25) * Math.PI * 0.62), r = lo ? 0 : (i % 3 === 0 ? 0.0022 : i % 3 === 1 ? 0.0008 : -0.0012); rings.push([y, cal + r, cal * 1.12 + r, x, zc]); }
-    b.add(loft(rings, seg), K.wrap, { w }); b.add(loft([[0.165, 0.044, 0.051, x, zc], [0.12, 0.045, 0.055, x, zc], [0.07, 0.045, 0.060, x, zc]], seg), K.boot, { w });
+    const rings = []; const n = lo ? 3 : 26; for (let i = 0; i <= n; i++) { const t = i / n, y = 0.405 - t * 0.265, cal = 0.047 + 0.0155 * Math.sin(Math.min(1, (1 - t) * 1.25) * Math.PI * 0.62), r = lo ? 0 : (i % 3 === 0 ? 0.0022 : i % 3 === 1 ? 0.0008 : -0.0012) - (lo ? 0 : 0.020 * sm(0.350, 0.385, y)); rings.push([y, cal + r, cal * 1.12 + r, x, zc]); }
+    b.add(loft(rings, seg), K.wrap, { w }); b.add(loft([[0.165, 0.044, 0.051, x, zc], [0.12, 0.0450, 0.0560, x, zc], [0.095, 0.0435, 0.0580, x, zc], [0.062, 0.038, 0.0560, x, zc]], seg), K.boot, { w });
   }
-  // foot along -Z
-  b.add(loft([[0.082, 0.024, 0.030, x, 0.045, 2.2], [0.072, 0.034, 0.042, x, 0.052, 2.3], [0.02, 0.040, 0.050, x, 0.062, 2.3], [-0.05, 0.042, 0.043, x, 0.055, 2.3], [-0.11, 0.047, 0.034, x, 0.046, 2.4], [-0.16, 0.044, 0.029, x, 0.042, 2.4], [-0.19, 0.030, 0.020, x, 0.036, 2.2]], lo ? 7 : 16, 'z'), K.boot, { w: ft });
-  b.add(loft([[0.086, 0.028, 0.009, x, 0.010, 3], [0.03, 0.041, 0.010, x, 0.010, 3], [-0.04, 0.040, 0.008, x, 0.012, 3], [-0.11, 0.050, 0.008, x, 0.010, 3], [-0.17, 0.046, 0.008, x, 0.010, 3], [-0.198, 0.028, 0.008, x, 0.011, 3]], lo ? 7 : 14, 'z'), mat(0x14110f, 0.9), { w: ft });
-  if (!lo && !ger && !K.skirt) for (let i = 0; i < 4; i++) b.add(cylX(0.0022, 0.045, 5), mat(0x1a1310, 0.8), { p: [x, 0.094 - i * 0.0045, -0.050 - i * 0.018], r: [0, i % 2 ? 0.25 : -0.25, 0], w: ft });
+  foot(b, x, s, ft, K, lo, !ger && !K.skirt && !K.tall);
   b.move(TO_BIND, v0);
 }
 
@@ -348,7 +380,7 @@ function torso(b, side, K, v, lo) {
     for (const s of [-1, 1]) { // collar patches, lying on the folded collar
       const m = collarAt(s * 0.44, 0.45), put = (g, k, x, y, z) => b.add(g, k, { m: m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), w: 3 });
       if (ger) { put(box(0.040, 0.021, 0.002, 0.0006), K.collar, 0, 0, 0.001); for (const y of [-0.005, 0.005]) put(box(0.034, 0.0055, 0.0016, 0.0005), mat(0x8f948b, 0.85, 0, C), 0, y, 0.0022); }
-      else { put(plate([[-0.019, -0.011], [0.019, -0.011], [0.019, 0.011], [-0.019, 0.011]], 0.0016), K.piping, 0, 0, 0); for (let i = 0; i < 4; i++) b.add(box(0.011, 0.0026, 0.0012, 0.0004), mat(0xb5b5ac, 0.55, 0.2), { m: m.clone().multiply(new THREE.Matrix4().makeTranslation(-0.012 + i * 0.008, 0, 0.0022)).multiply(new THREE.Matrix4().makeRotationZ(i % 2 ? 0.8 : -0.8)), w: 3 }); }
+      else if (!K.legs && !K.brim) { put(plate([[-0.019, -0.011], [0.019, -0.011], [0.019, 0.011], [-0.019, 0.011]], 0.0016), K.piping, 0, 0, 0); for (let i = 0; i < 4; i++) b.add(box(0.011, 0.0026, 0.0012, 0.0004), mat(0xb5b5ac, 0.55, 0.2), { m: m.clone().multiply(new THREE.Matrix4().makeTranslation(-0.012 + i * 0.008, 0, 0.0022)).multiply(new THREE.Matrix4().makeRotationZ(i % 2 ? 0.8 : -0.8)), w: 3 }); }
     }
   }
   // back equipment
@@ -544,6 +576,7 @@ export function soldierGeometry(side, v, lo) {
   const K = KIT[lookOf(side)], b = new Builder(), vox = lo ? 0.03 : 0.013, own = (list, m) => (list ? mat(list[v % list.length]).c : m.c.clone()), capped = K.caps ? K.caps.includes(v) : CAPS(v);
   const shade = [1, 0.88, 1.08, 0.95, 0.82, 1.02][v % MEN], K2 = { ...K, tunic: { ...K.tunic, c: own(K.coats, K.tunic).multiplyScalar(shade) }, trousers: { ...K.trousers, c: own(K.legs, K.trousers).multiplyScalar([1, 1.1, 0.92, 1.05, 0.88, 0.97][v % MEN]) } };
   if (side === 'poland') K2.collar = K2.tunic;
+  if (K.legs) { K2.long = v % 3 !== 1; K2.tall = v % 3 === 1; } // people of the city: long trousers over ankle boots, or tall boots
   torso(b, side, K2, v, lo); head(b, headOf(side, v), lo, capped ? capRoom : helmetRoom); (capped ? cap : helmet)(b, side, K2, lo); if (v === 2) foliage(b, side, lo); if (v === 5) leader(b, K2, lo); for (const s of [-1, 1]) leg(b, s, K2, side, lo);
   b.bake(vox, 0.9); softShade(b, lo);
   const skin = { ...skinFor(0), c: handTone([4, 5, 8].includes(headOf(side, v)) ? 0 : headOf(side, v), 1.75) };

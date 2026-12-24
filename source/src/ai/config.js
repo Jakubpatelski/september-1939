@@ -29,8 +29,8 @@ export const SKILL = {
 
 export const BODY = {
   radius: 0.35, step: 0.45,
-  eye: { stand: 1.6, crouch: 1.05 }, chest: { stand: 1.2, crouch: 0.7 }, height: { stand: 1.75, crouch: 1.2 },
-  speed: { sprint: 5.4, run: 4.4, walk: 2.2, crouch: 1.7 },
+  eye: { stand: 1.6, crouch: 1.05, prone: 0.42 }, chest: { stand: 1.2, crouch: 0.7, prone: 0.22 }, height: { stand: 1.75, crouch: 1.2, prone: 0.6 },
+  speed: { sprint: 5.4, run: 4.4, walk: 2.2, crouch: 1.7, crawl: 0.95 },
 };
 
 export const MEMORY_SECONDS = 12;     // how long a lost enemy is remembered
@@ -39,6 +39,10 @@ export const ATTACK_RADIUS = 5;       // attackers push on until this close to t
 export const FLANK_SECONDS = 45;      // after this a man who goes round the side attacks from wherever he is
 export const FOLLOW = { near: 7, leash: 11, far: 16 }; // the squad: starts to follow, fights within, drops everything to catch up
 export const PEEKS = [3, 6];          // looks round the same cover this often, then changes place
+// Lying down. from: metres to the enemy, nearer he stays on his knees. change: seconds to get down or up. crawl: seconds of one crawl forward.
+// drop, dropMg: how often a man caught in the open lies down and fires before he looks for cover, for stay seconds. creep: how often he crawls to the next cover though nobody pins him, if it is within reach metres.
+// pinned: under this much fire he crawls instead of running. error, noticed: how lying changes his aim and how fast he is seen.
+export const LYING = { from: 18, change: 0.65, crawl: [5, 9], pinned: 0.35, drop: 0.6, dropMg: 0.85, stay: [6, 13], creep: 0.35, reach: 13, error: 0.85, noticed: 0.35 };
 export const WOUNDED = 45;            // below this health a man falls back once
 // Choosing a way. look, range: metres. The costs are extra metres of detour a man accepts per metre of bad ground.
 export const DANGER = { look: 38, range: 90, cellsPerSecond: 260, seenSeconds: 14, seenCost: 2, lossSeconds: 30, lossCost: 1.2, usedSeconds: 9, usedCost: 0.35 };

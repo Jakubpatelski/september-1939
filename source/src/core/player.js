@@ -1,6 +1,7 @@
 const STAND = { height: 1.8, eye: 1.66 };
 const CROUCH = { height: 1.2, eye: 1.02 };
-const SPEED = { walk: 4.3, sprint: 6.8, crouch: 2.2, aim: 2.4 };
+const PRONE = { height: 0.6, eye: 0.42, step: 0.3 }; // a lying man also counts as crouching, for code that only knows that
+const SPEED = { walk: 4.3, sprint: 6.8, crouch: 2.2, aim: 2.4, crawl: 1.0 };
 const BASE_FOV = 75;
 const DAMAGE_SCALE = { easy: 0.45, normal: 0.75, hard: 1.1 };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -20,7 +21,7 @@ export function createPlayer(ctx) {
   const player = {
     id: 'player', isPlayer: true, side: 'poland',
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), eye: new THREE.Vector3(),
-    health: 100, alive: true, crouching: false, sprinting: false, onGround: true, moving: false,
+    health: 100, alive: true, crouching: false, prone: false, sprinting: false, onGround: true, moving: false,
     yaw: 0, pitch: 0, height: STAND.height, radius: 0.35, object3D,
 
     addRecoil(p = 0, y = 0) { recoil.pitch += p; recoil.yaw += y; },
@@ -53,7 +54,7 @@ export function createPlayer(ctx) {
       player.velocity.set(0, 0, 0);
       player.health = 100;
       player.alive = true;
-      player.crouching = false;
+      player.crouching = player.prone = false;
       player.height = STAND.height;
       eyeHeight = STAND.eye;
       recoil.pitch = recoil.yaw = 0;
@@ -139,12 +140,20 @@ export function createPlayer(ctx) {
       return;
     }
 
-    if (input.wasPressed('crouch')) player.crouching = !player.crouching;
+    if (input.wasPressed('prone')) {
+      if (player.prone) player.prone = player.crouching = false;
+      else if (player.onGround) player.prone = player.crouching = true;
+    } else if (input.wasPressed('crouch')) {
+      if (player.prone) player.prone = false; else player.crouching = !player.crouching;
+    }
+    if (player.prone && input.wasPressed('melee')) player.prone = false; // up on one knee for the blow
     const rising = player.crouching && input.wasPressed('jump'); // the first press only stands up
-    if (rising || (player.crouching && input.wasPressed('sprint'))) player.crouching = false;
-    const { x, y, z } = player.position;
-    if (!player.crouching && player.height < STAND.height && ctx.physics.blocked(x, y, z, player.radius, STAND.height, 0.45)) player.crouching = true;
-    player.height = player.crouching ? CROUCH.height : STAND.height;
+    if (rising || (player.crouching && input.wasPressed('sprint'))) player.crouching = player.prone = false;
+    const { x, y, z } = player.position, low = (h) => player.height < h && ctx.physics.blocked(x, y, z, player.radius, h, 0.45);
+    if (!player.crouching && low(STAND.height)) player.crouching = true; // no room to stand up here
+    if (!player.prone && low(CROUCH.height)) player.prone = player.crouching = true;
+    const pose = player.prone ? PRONE : player.crouching ? CROUCH : STAND;
+    player.height = pose.height;
 
     let f = (input.isDown('forward') ? 1 : 0) - (input.isDown('back') ? 1 : 0);
     let r = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
@@ -152,7 +161,7 @@ export function createPlayer(ctx) {
     if (len) { f /= len; r /= len; }
     player.moving = len > 0;
     player.sprinting = input.isDown('sprint') && f > 0.5 && !player.crouching && !aiming && !input.isDown('fire');
-    const speed = player.sprinting ? SPEED.sprint : player.crouching ? SPEED.crouch : aiming ? SPEED.aim : SPEED.walk;
+    const speed = player.sprinting ? SPEED.sprint : player.prone ? SPEED.crawl : player.crouching ? SPEED.crouch : aiming ? SPEED.aim : SPEED.walk;
     const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     const tx = (-sin * f + cos * r) * speed, tz = (-cos * f - sin * r) * speed;
     const grip = player.onGround ? 12 : 2;
@@ -162,7 +171,7 @@ export function createPlayer(ctx) {
 
     const fall = player.velocity.y;
     const wasAir = !player.onGround;
-    const res = ctx.physics.moveBody(player.position, player.velocity, dt, { radius: player.radius, height: player.height });
+    const res = ctx.physics.moveBody(player.position, player.velocity, dt, { radius: player.radius, height: player.height, step: pose.step ?? 0.45 });
     player.onGround = res.onGround;
     if (wasAir && res.onGround) {
       landDip = Math.min(0.22, -fall * 0.02);
@@ -173,8 +182,8 @@ export function createPlayer(ctx) {
     player.position.z = Math.max(-edge, Math.min(edge, player.position.z));
 
     const ground = Math.hypot(player.velocity.x, player.velocity.z);
-    bob += dt * (player.sprinting ? 11 : 8) * Math.min(1, ground / 3);
-    bobAmount = damp(bobAmount, player.onGround ? Math.min(1, ground / 5) * (aiming ? 0.2 : 1) : 0, 8, dt);
+    bob += player.prone ? dt * 3.2 * Math.min(1, ground) : dt * (player.sprinting ? 11 : 8) * Math.min(1, ground / 3); // crawling: one pull after the other
+    bobAmount = damp(bobAmount, player.onGround ? Math.min(1, player.prone ? ground * 1.1 : ground / 5) * (aiming ? 0.2 : 1) : 0, 8, dt);
     lean = damp(lean, -r * 0.012, 6, dt);
 
     sinceHit += dt;
@@ -183,7 +192,7 @@ export function createPlayer(ctx) {
 
     const fov = aiming ? ctx.weapons.playerState.aimFov || 50 : player.sprinting ? BASE_FOV + 5 : BASE_FOV;
     camera.fov = damp(camera.fov, fov, 14, dt);
-    eyeHeight = damp(eyeHeight, player.crouching ? CROUCH.eye : STAND.eye, 12, dt);
+    eyeHeight = damp(eyeHeight, pose.eye, pose === PRONE || eyeHeight < CROUCH.eye - 0.1 ? 7 : 12, dt); // down and up from the ground takes longer
   }
 
   function placeCamera(dt) {

@@ -59,7 +59,7 @@ export function createBallistics(ctx) {
     }
     const mid = oa.copy(a.position).sub(origin); mid.y += 0.9;
     const along = mid.dot(dir);
-    if (mid.lengthSq() - along * along > 1.7 * 1.7) return null; // nowhere near him
+    if (mid.lengthSq() - along * along > 2 * 2) return null; // nowhere near him
     const parts = bodyParts(a);
     if (parts) {
       let best = null;
@@ -69,7 +69,18 @@ export function createBallistics(ctx) {
       }
       return best;
     }
-    const p = a.position, headY = p.y + (a.crouching ? 1.2 : 1.65);
+    const p = a.position;
+    if (a.prone) { // no skeleton (the player): head at the eyes, body and legs stretched out behind
+      const x = Math.sin(a.yaw || 0), z = Math.cos(a.yaw || 0), ground = (gx, gz) => ctx.map?.groundHeight?.(gx, gz) ?? p.y, flat = Math.abs(ground(p.x, p.z) - p.y) > 0.12; // on a floor
+      const at = (o, back, up) => { o.set(p.x + x * back, 0, p.z + z * back); o.y = p.y + up + (flat ? 0 : Math.max(-0.7, Math.min(0.7, ground(o.x, o.z) - p.y))); return o; };
+      let best = null;
+      for (const [f, fy, t, ty, r, zone] of LYING) {
+        const d = hitCapsule(origin, dir, at(la, f, fy), f === t ? la : at(lb, t, ty), r);
+        if (d >= 0 && (!best || d < best.t)) best = { t: d, zone };
+      }
+      return best;
+    }
+    const headY = p.y + (a.crouching ? 1.2 : 1.65);
     const th = hitSphere(origin, dir, p.x, headY, p.z, HEAD_R);
     const tb = hitBody(origin, dir, p, BODY_R, headY - p.y - 0.13);
     if (th < 0 && tb < 0) return null;
@@ -82,6 +93,7 @@ export function createBallistics(ctx) {
   // The torso is a little generous on purpose. [from bone, to bone, radius, zone]
   const LIMBS = [['neck', 'hips', 0.22, 'body'], ['thL', 'shL', 0.12, 'legs'], ['shL', 'ftL', 0.1, 'legs'], ['thR', 'shR', 0.12, 'legs'], ['shR', 'ftR', 0.1, 'legs'],
     ['uaL', 'faL', 0.08, 'body'], ['faL', 'haL', 0.08, 'body'], ['uaR', 'faR', 0.08, 'body'], ['faR', 'haR', 0.08, 'body']];
+  const LYING = [[0, 0.4, 0, 0.4, HEAD_R, 'head'], [0.2, 0.26, 0.75, 0.16, 0.2, 'body'], [0.8, 0.14, 1.6, 0.1, 0.13, 'legs']], la = new THREE.Vector3(), lb = new THREE.Vector3(); // [back, up, back, up, radius, zone]
   const rigs = new WeakMap();
   function bodyParts(a) {
     if (!a.object3D) return null;
@@ -128,7 +140,7 @@ export function createBallistics(ctx) {
     let best = null;
     for (const a of targets()) {
       if (!a.alive || a.side === side || a.side === 'civilian' || a.armored || a === ctx.player) continue;
-      const mid = oa.copy(a.position).sub(origin); mid.y += a.crouching ? 0.7 : 1.1;
+      const mid = oa.copy(a.position).sub(origin); mid.y += a.prone ? 0.25 : a.crouching ? 0.7 : 1.1;
       const along = mid.dot(dir);
       if (along < 3 || along > maxDist || mid.addScaledVector(dir, -along).length() > 1.3 + reach(along)) continue;
       const parts = bodyParts(a); if (!parts) continue;
@@ -213,10 +225,10 @@ export function createBallistics(ctx) {
     for (const a of targets()) {
       if (!a.alive || (shooter && a !== shooter && a.side === shooter.side)) continue;
       const chest = a.hitBox ? a.hitBox.getCenter(new THREE.Vector3())
-        : a.position.clone().setY(a.position.y + (a.crouching ? 0.6 : 1.1));
+        : a.position.clone().setY(a.position.y + (a.prone ? 0.25 : a.crouching ? 0.6 : 1.1));
       const dist = a.hitBox ? a.hitBox.distanceToPoint(from) : chest.distanceTo(from);
       if (dist > radius) continue;
-      if (!a.hitBox && !clear(from, chest) && !clear(from, chest.clone().setY(a.position.y + (a.crouching ? 1.05 : 1.6)))) continue;
+      if (!a.hitBox && !clear(from, chest) && !clear(from, chest.clone().setY(a.position.y + (a.prone ? 0.45 : a.crouching ? 1.05 : 1.6)))) continue;
       const k = 1 - Math.max(0, dist - radius * 0.3) / (radius * 0.7);
       const scale = a.armored ? 0.35 : 1;
       a.takeDamage?.(damage * k * scale, { from: shooter, at: from, point: chest, headshot: false, weaponId, explosion: true });

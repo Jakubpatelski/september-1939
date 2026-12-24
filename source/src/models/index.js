@@ -75,7 +75,7 @@ export function create(ctx) {
     const mark = new THREE.Sprite(markMat); mark.name = 'friend-mark'; mark.scale.setScalar(0.028); mark.visible = false; mark.raycast = () => {}; object3D.add(mark);
     const cur = new Float32Array(NF), from = new Float32Array(NF);
     const S = { gait: gaitOf((n * 0.618) % 1), puff: 0, breath: n * 1.9, t: n * 1.37, phase: (n * 0.37) % 1, seed: (n * 0.618) % 1, speed: 0, mx: 0, mz: -1, pitch: 0, dieT: 0, dieV: 0, dieR: 0, dieX: 0, dieZ: 0 }, spring = { x: new Float32Array(NF), v: new Float32Array(NF) }, push = { x: 0, z: 0, turn: 0, yaw: NaN };
-    let stance = 'idle', blend = 1, blendLen = 0.25, aim = 0, aimHold = 0, forceAim = false, shotT = 9, reloadT = -1, pitch = 0, wasMoving = false, skip = 0, fresh = true, fireStamp = -1, wanted = null, manual = false, act = '', actT = 0, fall = null, falling = false, plant = NaN, stepT = 1, stepA = 0, stepB = 0, footL = 0, footR = 0, hipY = 0;
+    let stance = 'idle', blend = 1, blendLen = 0.25, aim = 0, aimHold = 0, forceAim = false, shotT = 9, reloadT = -1, pitch = 0, wasMoving = false, skip = 0, fresh = true, fireStamp = -1, wanted = null, manual = false, act = '', actT = 0, fall = null, falling = false, plant = NaN, stepT = 1, stepA = 0, stepB = 0, footL = 0, footR = 0, hipY = 0, lean = 0;
     const last = new THREE.Vector3(NaN, 0, 0), vel = new THREE.Vector3();
 
     const api = {
@@ -92,16 +92,16 @@ export function create(ctx) {
       muzzle(out = new THREE.Vector3()) { gunMesh.updateWorldMatrix(true, false); return out.fromArray(S.points.muzzle).applyMatrix4(gunMesh.matrixWorld); },
       play(name) {
         live.add(api);
-        if (stance === 'die' && ['idle', 'run', 'crouch', 'walk'].includes(name)) { fall = null; falling = false; for (const m of meshes) m.boundingSphere.radius = 1.7; }
+        if (stance === 'die' && ['idle', 'run', 'crouch', 'prone', 'walk'].includes(name)) { fall = null; falling = false; for (const m of meshes) m.boundingSphere.radius = 1.7; }
         if (name === 'fire') { if (stance === 'die' || clock === fireStamp) return api; fireStamp = clock; shotT = 0; aimHold = 1.6; reloadT = -1; if (aim < 0.4) aim = Math.max(aim, 0.4); return api; }
         if (name === 'reload') { if (stance !== 'die' && reloadT < 0) reloadT = 0; return api; }
         if (name === 'aim') { forceAim = true; return api; }
         if (name === 'walk') name = 'run';
-        if (!['idle', 'run', 'crouch', 'die'].includes(name)) { console.warn('models: unknown animation', name); return api; }
+        if (!['idle', 'run', 'crouch', 'prone', 'die'].includes(name)) { console.warn('models: unknown animation', name); return api; }
         if (name === stance) return api;
-        if (name === 'die') { falling = true; S.dieT = 0; { // a running man falls the way he runs, a standing one mostly backwards or in a heap
+        if (name === 'die') { falling = true; const lay = stance === 'prone'; S.dieT = 0; { // a running man falls the way he runs, a standing one mostly backwards or in a heap
           object3D.getWorldQuaternion(wq).invert(); tmp.copy(vel).applyQuaternion(wq); const sp = Math.min(1, 4.5 / (tmp.length() || 1)); S.dieX = tmp.x * sp; S.dieZ = tmp.z * sp; S.dieR = Math.random(); const r = Math.random();
-          S.dieV = S.dieZ < -1.5 ? (r < 0.7 ? 1 : 3) : S.dieZ > 1.5 ? (r < 0.6 ? 0 : 2) : r < 0.3 ? 0 : r < 0.5 ? 2 : r < 0.75 ? 3 : 4; } reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
+          S.dieV = lay ? 1 : S.dieZ < -1.5 ? (r < 0.7 ? 1 : 3) : S.dieZ > 1.5 ? (r < 0.6 ? 0 : 2) : r < 0.3 ? 0 : r < 0.5 ? 2 : r < 0.75 ? 3 : 4; } reloadT = -1; blendLen = 0.12; aimHold = 0; } else blendLen = stance === 'die' ? 0 : name === 'prone' || stance === 'prone' ? 0.65 : name === 'crouch' || stance === 'crouch' ? 0.32 : 0.2;
         from.set(cur); blend = blendLen ? 0 : 1; stance = name; if (!blendLen) { shotT = 9; aim = 0; showParts(); } return api;
       },
       // After a battle: one of ACTS in anim.js, or '' to stop. Stays until changed; works standing or walking.
@@ -126,13 +126,13 @@ export function create(ctx) {
       // follow the actor that ai attached: his weapon, and up or down towards his target
       const actor = object3D.userData.actor;
       if (actor) { if (actor.alive === false && stance !== 'die') api.play('die'); if (actor.weaponId && actor.weaponId !== wanted) { wanted = actor.weaponId; api.setWeapon(wanted); } const q = actor.target?.position; if (q && !manual) pitch = Math.max(-1, Math.min(1, Math.atan2(q.y - wpos.y, Math.hypot(q.x - wpos.x, q.z - wpos.z)))); }
-      mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.material = actor.missionRole === 'squad' ? squadMat : markMat; if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : 2.04, 0);
+      mark.visible = !!actor && actor.isAI !== false && actor.alive !== false && stance !== 'die' && side === (ctx.player?.side ?? ctx.side); if (mark.visible) mark.material = actor.missionRole === 'squad' ? squadMat : markMat; if (mark.visible) mark.position.set(0, stance === 'crouch' ? 1.62 : stance === 'prone' ? 0.95 : 2.04, 0);
       const dist = cam.distanceTo(wpos), lo = dist > LOW_DETAIL * (ctx.settings?.quality === 'low' ? 0.75 : 1) * 75 / (ctx.camera?.fov || 75); away = dist * (ctx.camera?.fov || 75) / 75; if (lo !== isFar) { isFar = lo; showParts(); }
       if (!lo && away < 14) face.update(dt, { dead: stance === 'die', aim: aim > 0.5, moving: S.speed > 2.5, fire: shotT < 0.12 });
       if (falling && !fall && dt > 0) { falling = false; letGo = 0; if (dist < RAGDOLL && !fresh) fall = startFall(actor); }
       if (fall) { if (!fall.done && fall.update(dt)) fall.pose(); if (letGo < 1) { letGo = Math.min(1, letGo + dt * 5); const g = S.grip; fingerL.pose(g ? g.L.bend : LOOSE, LOOSE, letGo); fingerR.pose(g ? g.R.bend : LOOSE, LOOSE, letGo); } return; }
       S.t += dt; shotT += dt; if (stance === 'die') S.dieT += dt; if (reloadT >= 0) { reloadT += dt; if (reloadT > (RELOAD[api.weaponId] || 2.4)) reloadT = -1; }
-      aimHold = Math.max(0, aimHold - dt); const want = stance !== 'die' && (forceAim || aimHold > 0) ? 1 : 0; aim += (want - aim) * (1 - Math.exp(-dt * (want ? 16 : 6))); if (aim < 0.002) aim = 0;
+      aimHold = Math.max(0, aimHold - dt); const want = stance !== 'die' && (forceAim || aimHold > 0) && !(stance === 'prone' && S.speed > 0.25) ? 1 : 0; aim += (want - aim) * (1 - Math.exp(-dt * (want ? 16 : 6))); if (aim < 0.002) aim = 0;
       S.pitch += (pitch - S.pitch) * (1 - Math.exp(-dt * 12));
       let sp = vel.length(); if (stance === 'run' && sp < 0.3) sp = 0;
       S.speed = stance === 'die' ? 0 : sp; const moving = S.speed > 0.25;
@@ -142,7 +142,7 @@ export function create(ctx) {
       if (blend < 1) blend = Math.min(1, blend + dt / blendLen);
       if (stance === 'die' && S.dieT > DIE_TIME && blend >= 1 && !fresh) return; // settled
       if (dist > SLOW_ANIM && !fresh && (skip = (skip + 1) % 3)) return;
-      S.crouch = stance === 'crouch'; S.dead = stance === 'die'; S.rTarget = null; S.rFree = 0; S.rPress = 0; S.lMag = 0; S.magOut = 0;
+      S.crouch = stance === 'crouch'; S.prone = stance === 'prone'; S.dead = stance === 'die'; S.rTarget = null; S.rFree = 0; S.rPress = 0; S.lMag = 0; S.magOut = 0;
       basePose(cur, stance, S); if (free) { const k = 1 - Math.exp(-dt * 9); for (const w in hands) hands[w] += ((w === wantHands ? 1 : 0) - hands[w]) * k; freeHands(cur, stance, S, hands); }
       if (stance !== 'die') {
         if (act) actPose(cur, act, S, actT += dt); else aimPose(cur, aim, S);
@@ -152,7 +152,7 @@ export function create(ctx) {
         push.yaw = yaw; if (fresh) settle(cur, spring); else follow(cur, spring, step, aim); if (reloadT >= 0) reloadPose(cur, reloadT / (RELOAD[api.weaponId] || 2.4), S); else if (S.boltGun && shotT > 0.22) boltCycle(cur, (shotT - 0.22) , S); recoil(cur, shotT, S);
       }
       if (blend < 1 && !fresh) { const k = smooth(blend); for (let i = 0; i < NF; i++) cur[i] = from[i] + (cur[i] - from[i]) * k; }
-      S.turnL = S.turnR = 0; if (stance !== 'die') { turnFeet(dt, moving); if (dist < FEET && dt > 0) feetOnGround(dt); }
+      S.turnL = S.turnR = 0; if (stance === 'prone') { plant = NaN; if (dist < FEET * 2 && dt > 0) lieOnGround(dt); } else if (stance !== 'die') { turnFeet(dt, moving); if (dist < FEET && dt > 0) feetOnGround(dt); }
       fresh = false; solve(cur, S, bones, gunMesh); if (!isFar) fingers();
     }
     // Fingers close where a hand is on the gun, pinch the bolt, take the magazine, and hang loose otherwise.
@@ -179,6 +179,16 @@ export function create(ctx) {
         l = lim(at(cur[F.flx], cur[F.flz])); r = lim(at(cur[F.frx], cur[F.frz])); slope = Math.atan2(lim(at(0, -0.2)) - lim(at(0, 0.2)), 0.4);
       }
       footL += (l - footL) * k; footR += (r - footR) * k; hipY += (Math.min(0, l, r) * 0.9 - hipY) * k; cur[F.fly] += footL; cur[F.fry] += footR; cur[F.py] += hipY; cur[F.flp] += slope * 0.8; cur[F.frp] += slope * 0.8;
+    }
+    // Lying: hips, chest and each foot follow the ground under them.
+    function lieOnGround(dt) {
+      const here = ground(wpos.x, wpos.z), k = 1 - Math.exp(-dt * 12); let l = 0, r = 0, hip = 0, tilt = 0;
+      if (Math.abs(here - wpos.y) < 0.12) {
+        const e = object3D.matrixWorld.elements, at = (x, z) => Math.max(-0.7, Math.min(0.7, ground(wpos.x + e[0] * x + e[8] * z, wpos.z + e[2] * x + e[10] * z) - wpos.y));
+        l = at(cur[F.flx], cur[F.flz]); r = at(cur[F.frx], cur[F.frz]); hip = at(cur[F.px], 0.45); tilt = Math.max(-0.6, Math.min(0.6, Math.atan2(at(0, -0.15) - hip, 0.6)));
+      }
+      footL += (l - footL) * k; footR += (r - footR) * k; hipY += (hip - hipY) * k; lean += (tilt - lean) * k;
+      cur[F.fly] += footL; cur[F.fry] += footR; cur[F.py] += hipY; cur[F.prx] += lean; cur[F.hrx] -= lean * 0.8;
     }
     function startFall(actor) {
       const e = actor && deaths.get(actor), hit = { x: 0, y: 0, z: 0, spot: 'body' }, from = e?.by?.position; let blast = null;

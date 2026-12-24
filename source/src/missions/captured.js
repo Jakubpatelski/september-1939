@@ -51,7 +51,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
 
   function board() {
     const q = ctx.player; state = 'player'; unblock(); engine(true); inside = 0; speed = 0;
-    q.vehicle = self; q.crouching = false; q.board = false; q.velocity.set(0, 0, 0); q.yaw = world(); q.pitch = 0; q.position.copy(p); onLeft();
+    q.vehicle = self; q.crouching = q.prone = false; q.board = false; q.velocity.set(0, 0, 0); q.yaw = world(); q.pitch = 0; q.position.copy(p); onLeft();
     if (!told) say('You have taken the tank', 'Drive with W A S D. Fire as with any gun. E gets you out.', 'good');
     told = true;
   }
@@ -120,7 +120,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
     const hit = ctx.map.raycast(from, way, 200); let d = hit ? hit.distance : 200;
     for (const a of [...(ctx.ai?.actors || []), ...(ctx.bystanders || []), ...(shooter === ctx.player ? [] : [ctx.player])]) {
       if (!a?.alive || a === self || a.side === 'poland') continue;
-      eye.copy(a.position).setY(a.position.y + 1).sub(from); const t = eye.dot(way); if (t < 2 || t > d) continue;
+      eye.copy(a.position).setY(a.position.y + (a.prone ? 0.3 : 1)).sub(from); const t = eye.dot(way); if (t < 2 || t > d) continue;
       if (eye.addScaledVector(way, -t).length() < (a.hitBox ? 1.6 : 0.7)) d = t;
     }
     ctx.fx?.visuals?.muzzle?.(from, way, { size: 2.2 }); ctx.fx?.play?.('cannon', from, { gain: 0.45, rate: 1.7 });
@@ -143,7 +143,7 @@ export function createCaptured(ctx, { model, hitBox, place, onLeft, onWreck, mis
     state = 'crew'; engine(true); onLeft();
     say(ctx.side === 'poland' ? 'Our men have taken the tank' : 'The Poles have taken the tank', ctx.side === 'poland' ? 'They are turning its gun on the Germans.' : 'Destroy it with grenades, or stay out of its sight.', ctx.side === 'poland' ? 'good' : 'bad');
   }
-  function sees(a) { eye.copy(p).setY(p.y + h); way.set(a.position.x, a.position.y + 1, a.position.z).sub(eye); const d = way.length(); if (d < 5 || d > 75) return false; const hit = ctx.map.raycast(eye, way.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
+  function sees(a) { eye.copy(p).setY(p.y + h); way.set(a.position.x, a.position.y + (a.prone ? 0.3 : 1), a.position.z).sub(eye); const d = way.length(); if (d < 5 || d > 75) return false; const hit = ctx.map.raycast(eye, way.divideScalar(d), d); return !hit || hit.distance > d - 0.4; }
   function crew(dt) {
     if ((look -= dt) <= 0) {
       look = 0.5; const men = (ctx.ai?.actors || []).filter((a) => a.alive && a.side === 'germany').concat((ctx.bystanders || []).filter((a) => a.alive && (a.id === 'tank' || a.id === 'sdkfz222'))), q = ctx.player; if (q?.alive && q.side === 'germany') men.push(q);

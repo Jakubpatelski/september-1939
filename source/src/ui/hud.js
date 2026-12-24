@@ -342,7 +342,7 @@ export function createHud(ctx, art) {
     if (tipYaw !== null) turned += Math.abs(Math.atan2(Math.sin(p.yaw - tipYaw), Math.cos(p.yaw - tipYaw))); tipYaw = p.yaw;
     if (id !== 'turn') turned = 0;
     if (tipFor < 1.5) return; // long enough to read it even when it is being done already
-    if ((id === 'move' && p.moving) || (id === 'turn' && turned > 0.8) || (id === 'aim' && s?.aiming) || (id === 'fire' && ctx.input?.isDown?.('fire')) || (id === 'crouch' && p.crouching) || (id === 'sprint' && p.sprinting) || tipFor > 14) { learnt(id); turned = 0; }
+    if ((id === 'move' && p.moving) || (id === 'turn' && turned > 0.8) || (id === 'aim' && s?.aiming) || (id === 'fire' && ctx.input?.isDown?.('fire')) || (id === 'crouch' && p.crouching) || (id === 'prone' && p.prone) || (id === 'sprint' && p.sprinting) || tipFor > 14) { learnt(id); turned = 0; }
   }
   const coach = () => (tips.length && tipFor > 0 && ctx.player?.alive ? tips[0][1] : '');
 

@@ -53,6 +53,8 @@ export const SOUNDS = {
   hit_kill: def((i) => S.killThud(96 + i), 0.5, 1, 2, { bus: 'ui', reverb: 0, jitter: 0.05 }),
   objective: def(() => S.objective(), 0.6, 1, 1, { bus: 'ui', jitter: 0 }),
   wind: def(() => S.windLoop(), 0.5, 1, 1, { reverb: 0, jitter: 0 }),
+  rain: def(() => S.rainLoop(), 0.62, 1, 1, { reverb: 0, jitter: 0 }),
+  flare: def(() => S.flarePop(), 0.8, 60, 1, { reverb: 0.5 }),
   front: def(() => S.frontLoop(), 0.8, 1, 1, { reverb: 0, jitter: 0 }),
   fire: def(() => S.fireLoop(), 0.6, 5, 1, { reverb: 0.05 }),
   engine: def(() => S.engineLoop(), 1, 12, 1, { reverb: 0.15 }),
@@ -233,6 +235,7 @@ export function createAudio(ctx) {
       const h = { name: soundName(name), target, opts, voice: null, dead: false, stop(fade = 0.4) {
         h.dead = true; loops.delete(h);
         if (h.voice && ac) { h.voice.out.gain.setTargetAtTime(0, ac.currentTime, fade / 3); h.voice.src.stop(ac.currentTime + fade * 2); }
+      }, setGain(g) { opts.gain = g; if (ac && h.voice && !h.target) h.voice.out.gain.setTargetAtTime(h.voice.s.vol * g, ac.currentTime, 0.25); // loops without a place
       }, setRate(r) { opts.rate = r; if (ac) h.voice?.src.playbackRate.setTargetAtTime(r, ac.currentTime, 0.15); } };
       if (h.name) loops.add(h);
       return h;

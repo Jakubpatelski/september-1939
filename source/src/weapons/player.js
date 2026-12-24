@@ -96,7 +96,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     const d = def(), p = ctx.player;
     const speed = p.velocity ? Math.hypot(p.velocity.x, p.velocity.z) : 0;
     let hip = d.hipSpread * (1 + d.moveSpread * Math.min(1, speed / 5));
-    if (p.crouching) hip *= 0.7;
+    hip *= p.prone ? 0.5 : p.crouching ? 0.7 : 1;
     if (p.onGround === false) hip *= 1.8;
     const aimed = d.adsSpread * (1 + Math.min(1, speed / 5)) * (p.onGround === false ? 6 : 1);
     const k = Math.min(1, ads / STEADY);
@@ -116,7 +116,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     if (d.bolt) { boltT = -BOLT_DELAY; boltDone = false; } else view.eject();
 
     bloom = Math.min(d.bloom * 6, bloom + d.bloom);
-    const k = (p.crouching ? 0.8 : 1) * (1 - 0.15 * ads);
+    const k = (p.prone ? 0.6 : p.crouching ? 0.8 : 1) * (1 - 0.15 * ads);
     const kp = d.recoil[0] * k * (0.85 + Math.random() * 0.3), ky = d.recoil[1] * k * (Math.random() * 2 - 1);
     p.addRecoil?.(kp, ky);
     duePitch += kp; dueYaw += ky; backPitch += kp; backYaw += ky;
@@ -205,7 +205,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
       const x = a.position.x - p.position.x, z = a.position.z - p.position.z, d = Math.hypot(x, z);
       if (d > nearest || Math.abs(a.position.y - p.position.y) > 1.3) continue;
       if (d > 0.6 && (x * dir.x + z * dir.z) / (d * flat) < 0.6) continue; // in front, about 50 degrees either way
-      const at = a.position.clone().setY(a.position.y + (a.crouching ? 0.7 : 1.3)), way = at.clone().sub(origin), len = way.length();
+      const at = a.position.clone().setY(a.position.y + (a.prone ? 0.25 : a.crouching ? 0.7 : 1.3)), way = at.clone().sub(origin), len = way.length();
       if (ballistics.wall(origin, way.divideScalar(len), len - 0.2)) continue;
       best = { a, at, way }; nearest = d;
     }
@@ -244,7 +244,7 @@ export function createPlayerWeapons(ctx, ballistics, grenades, view, pickups) {
     if (nade.phase !== 'pin' && !nade.thrown) nade.fuse -= dt;
     if (nade.phase === 'hold') {
       if (nade.fuse <= 0) { // held too long
-        const d = DEFS[state.grenadeId], at = ctx.player.position.clone(); at.y += 1.2;
+        const d = DEFS[state.grenadeId], at = ctx.player.position.clone(); at.y += ctx.player.prone ? 0.3 : 1.2;
         endGrenade();
         ballistics.explode(at, { radius: d.radius, damage: d.damage, shooter: ctx.player, weaponId: state.grenadeId });
         return;
