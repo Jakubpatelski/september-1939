@@ -1,12 +1,12 @@
 # September 1939
 
-A first-person shooter for the browser, set in the Second World War. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw. Six story missions, Ankenes (Norway), Tobruk, the Ghetto Uprising, Pilecki's escape, Monte Cassino and the Warsaw Uprising, are played on the Polish side.
+A first-person shooter for the browser, set in the Second World War. Play as Poland or Germany at Mokra, Westerplatte, Wizna or Warsaw. Seven story missions, Ankenes (Norway), Tobruk, the Ghetto Uprising, Pilecki's escape, Monte Cassino, Mont Ormel (Normandy) and the Warsaw Uprising, are played on the Polish side.
 
 **Play:** https://jakubpatelski.github.io/september-1939/
 
 ![Screenshot](screenshot.jpg)
 
-- `index.html` is the finished game in one file. GitHub Pages serves it.
+- `index.html` and `parts/` are the finished game. GitHub Pages serves them.
 - The game opens with a short film about September 1939, one soldier's story and the victims of Nazi Germany, told with historical photographs and film footage. It can be skipped. Sources are in `source/src/intro/README.md`.
 - `source/` holds the code of an earlier version.
 
